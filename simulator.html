@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NekoRover v1.0 — Full 3D &amp; Electrical Digital Twin Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0c0f14;
+    --panel: #131820;
+    --card: #1a202b;
+    --border: #262f3d;
+    --text: #e6edf5;
+    --muted: #8b97a8;
+    --cyan: #00e5ff;
+    --green: #2ee59d;
+    --amber: #ffb020;
+    --red: #ff4d5a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  }
+  #app {
+    display: grid;
+    grid-template-columns: 310px 1fr 330px;
+    grid-template-rows: 48px 1fr;
+    width: 100vw; height: 100vh;
+  }
+  header {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cyan); }
+  .hdr-pills { display: flex; gap: 8px; align-items: center; font-family: 'IBM Plex Mono', monospace; font-size: 11px; }
+  .pill {
+    padding: 4px 9px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); color: var(--muted);
+  }
+  .pill.ok { color: var(--green); border-color: #1f4d3b; }
+  .pill.warn { color: var(--amber); border-color: #543d14; }
+  .pill.alert { color: var(--red); border-color: #5c1f27; }
+
+  aside {
+    background: var(--panel); overflow-y: auto; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  aside.left { border-right: 1px solid var(--border); }
+  aside.right { border-left: 1px solid var(--border); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 11px;
+  }
+  .card h3 {
+    margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+  .btn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  button {
+    background: #222a38; color: var(--text); border: 1px solid #313c4f;
+    border-radius: 6px; padding: 7px 8px; font-size: 12px; font-weight: 500;
+    cursor: pointer; font-family: inherit; transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #2b3547; border-color: #45536b; }
+  button.active { background: #0c3540; border-color: var(--cyan); color: var(--cyan); }
+  button.danger { background: #331920; border-color: #6b2630; color: #ff8c95; }
+
+  .kv {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; padding: 3px 0; border-bottom: 1px solid #222a36;
+  }
+  .kv:last-child { border-bottom: none; }
+  .kv span:first-child { color: var(--muted); }
+  .kv span:last-child { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; }
+
+  .bar-row { margin: 5px 0; }
+  .bar-lbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .bar-track { height: 6px; background: #10141c; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--cyan); transition: width 0.08s linear; }
+
+  #viewport { position: relative; width: 100%; height: 100%; background: #0a0d12; overflow: hidden; }
+  #viewport canvas { display: block; width: 100%; height: 100%; }
+  .vp-hud {
+    position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; align-items: center;
+    background: rgba(15, 20, 28, 0.88); border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 8px; font-size: 12px; color: var(--muted);
+    backdrop-filter: blur(6px);
+  }
+  .vp-top {
+    position: absolute; top: 12px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; pointer-events: none;
+  }
+  .vp-badge {
+    background: rgba(15, 20, 28, 0.86); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 7px; font-family: 'IBM Plex Mono', monospace; font-size: 11.5px;
+    pointer-events: auto;
+  }
+  .eye-preview-wrap {
+    display: flex; justify-content: center; background: #05070a;
+    border-radius: 14px; border: 2px solid #2a3342; padding: 6px;
+  }
+  #eyeMirror { width: 210px; height: 180px; border-radius: 12px; image-rendering: auto; }
+
+  .dpad {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px;
+  }
+  .dpad button { padding: 10px 0; font-weight: 600; }
+  input[type="range"] { width: 100%; accent-color: var(--cyan); margin: 4px 0; }
+  .log-box {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; line-height: 1.45;
+    max-height: 120px; overflow-y: auto; color: #9fb0c4; background: #0e1218;
+    border-radius: 6px; padding: 7px; border: 1px solid #202836;
+  }
+  .log-box .ev-safe { color: var(--amber); }
+  .log-box .ev-ok { color: var(--green); }
+  .log-box .ev-crit { color: var(--red); }
+
+  @media (max-width: 1100px) {
+    #app { grid-template-columns: 260px 1fr 270px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="dot" id="hdrDot"></div>
+      <span>NekoRover 4WD v1.0 — Full Electrical, Body &amp; Behavior Simulator</span>
+    </div>
+    <div class="hdr-pills">
+      <div class="pill ok" id="pillCore">CORE 1: 100 Hz SAFETY</div>
+      <div class="pill" id="pillMode">MODE: AUTO</div>
+      <div class="pill" id="pillEmo">EMO: NEUTRAL</div>
+      <div class="pill" id="pillBat">VBAT: 8.10V (85%)</div>
+      <button id="btnAudio" style="padding:4px 10px;font-size:11px;">Sound: ON</button>
+    </div>
+  </header>
+
+  <!-- LEFT PANEL: INTERACTION & DRIVE CONTROLS -->
+  <aside class="left">
+    <div class="card">
+      <h3>Live 1.69" ST7789V2 IPS (280×240)</h3>
+      <div class="eye-preview-wrap">
+        <canvas id="eyeMirror" width="280" height="240"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Pet Mode &amp; Drive</h3>
+      <div class="btn-grid-3">
+        <button id="mAuto" class="active">Auto</button>
+        <button id="mManual">Manual</button>
+        <button id="mFollow">Follow</button>
+        <button id="mDance">Dance</button>
+        <button id="mSleep">Sleep</button>
+        <button id="mReset" class="danger">Re-Center</button>
+      </div>
+      <div class="dpad">
+        <div></div><button id="btnFwd">▲ W</button><div></div>
+        <button id="btnLeft">◀ A</button><button id="btnStop" class="danger">■</button><button id="btnRight">▶ D</button>
+        <div></div><button id="btnBack">▼ S</button><div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Sensors &amp; Pet Triggers</h3>
+      <div class="btn-grid">
+        <button id="tTap">Roof Tap (TTP223)</button>
+        <button id="tPet">Pet ×2 (Purr)</button>
+        <button id="tCuddle">Cuddle Hold</button>
+        <button id="tPoke">Grumpy Poke</button>
+        <button id="tClap">Double Clap (Mic)</button>
+        <button id="tStartle">Loud Noise</button>
+        <button id="tHand">Place Hand 130mm</button>
+        <button id="tCliffTest">Drive to Cliff Edge</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Direct Expression Test (12 Emotions)</h3>
+      <div class="btn-grid-3" id="emoBtns"></div>
+    </div>
+  </aside>
+
+  <!-- CENTER: 3D DESK + BODY + WHEELS + SENSOR RAYS -->
+  <main id="viewport">
+    <div class="vp-top">
+      <div class="vp-badge" id="vpReflex">TIER-0 SAFETY: ARMED (DESK OK)</div>
+      <div class="vp-badge" id="vpPos">X: 0 mm | Z: 0 mm | HDG: 0°</div>
+    </div>
+    <div class="vp-hud">
+      <span>Drag to orbit · Scroll to zoom · <b>W/A/S/D</b> manual drive · Click <b>Drive to Cliff Edge</b> to test 100 Hz cliff reflex</span>
+    </div>
+  </main>
+
+  <!-- RIGHT PANEL: ELECTRICAL TELEMETRY & POWER -->
+  <aside class="right">
+    <div class="card">
+      <h3>Electrical Power (2S Li-ion + MP1584EN 5V)</h3>
+      <div class="kv"><span>GPIO 1 VBAT (30k/15k)</span><span id="elVbat">8.10 V</span></div>
+      <div class="kv"><span>Battery SoC / State</span><span id="elSoc">85% (IDLE)</span></div>
+      <div class="kv"><span>Total System Load</span><span id="elCurr">295 mA (2.39 W)</span></div>
+      <div class="kv"><span>Motor Voltage Sag</span><span id="elSag">-0.00 V</span></div>
+      <div style="margin-top:6px;">
+        <div class="bar-lbl"><span>Simulate 2S Cell Voltage</span><span id="elVSliderLbl">8.10 V</span></div>
+        <input type="range" id="vbatSlider" min="6.35" max="8.40" step="0.05" value="8.10" />
+        <div class="btn-grid" style="margin-top:4px;">
+          <button id="btnChg">USB-C Charger: OFF</button>
+          <button id="btnFpv">OV2640 FPV: OFF</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>DRV8833 4WD Motors (20 kHz, 70% Cap)</h3>
+      <div class="kv"><span>Left (GPIO 41/42)</span><span id="elPwmL">0 / 0 (0%)</span></div>
+      <div class="kv"><span>Right (GPIO 45/46)</span><span id="elPwmR">0 / 0 (0%)</span></div>
+      <div class="kv"><span>Bridge State</span><span id="elBridge">COAST</span></div>
+      <div class="kv"><span>Reversal Dead-Time</span><span id="elDead">45 ms OK</span></div>
+    </div>
+
+    <div class="card">
+      <h3>Cliff IR Ladder &amp; VL53L0X ToF</h3>
+      <div class="kv"><span>GPIO 2 Cliff ADC</span><span id="elCliffMv">300 mV (SAFE)</span></div>
+      <div class="kv"><span>Left / Right IR</span><span id="elCliffLR">DESK / DESK</span></div>
+      <div class="kv"><span>GPIO 19/20 VL53L0X</span><span id="elTof">640 mm</span></div>
+      <div class="kv"><span>GPIO 48 WS2812B Bar</span><span id="elLed">BREATH #00E5FF</span></div>
+    </div>
+
+    <div class="card">
+      <h3>5-Drive Pet Brain (50 Hz)</h3>
+      <div class="bar-row"><div class="bar-lbl"><span>Energy</span><span id="dEn">85%</span></div><div class="bar-track"><div class="bar-fill" id="bEn" style="width:85%"></div></div></div>
+      <div class="bar-row"><div class="bar-lbl"><span>Curiosity</span><span id="dCu">55%</span></div><div class="bar-track"><div class="bar-fill" id="bCu" style="width:55%"></div></div></div>
+      <div class="bar-row"><div class="bar-lbl"><span>Affection</span><span id="dAf">50%</span></div><div class="bar-track"><div class="bar-fill" id="bAf" style="width:50%"></div></div></div>
+      <div class="bar-row"><div class="bar-lbl"><span>Arousal</span><span id="dAr">30%</span></div><div class="bar-track"><div class="bar-fill" id="bAr" style="width:30%"></div></div></div>
+      <div class="bar-row"><div class="bar-lbl"><span>Boredom</span><span id="dBo">15%</span></div><div class="bar-track"><div class="bar-fill" id="bBo" style="width:15%"></div></div></div>
+    </div>
+
+    <div class="card">
+      <h3>Real-Time Event Log</h3>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </aside>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// =============================================================================
+// 1. Procedural Web Audio Pet Voice (Matches audio_full_duplex.cpp)
+// =============================================================================
+let audioCtx = null;
+let soundEnabled = true;
+function playCue(name) {
+  if (!soundEnabled) return;
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  if (name === 'wake' || name === 'excited') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.22);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.start(now); osc.stop(now + 0.26);
+  } else if (name === 'purr') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.linearRampToValueAtTime(145, now + 0.35);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.start(now); osc.stop(now + 0.40);
+  } else if (name === 'gasp') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1100, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.18);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.13, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+    osc.start(now); osc.stop(now + 0.21);
+  } else if (name === 'grumpy') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.linearRampToValueAtTime(150, now + 0.24);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.start(now); osc.stop(now + 0.27);
+  } else {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(560, now);
+    osc.frequency.exponentialRampToValueAtTime(860, now + 0.14);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.10, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.start(now); osc.stop(now + 0.17);
+  }
+}
+
+// =============================================================================
+// 2. Real-Time 280x240 Cyan-Blue EMO SDF Eye Renderer (Mirrors eye_renderer.cpp)
+// =============================================================================
+const eyeCanvas = document.getElementById('eyeMirror');
+const eyeCtx = eyeCanvas.getContext('2d');
+const EMOTIONS = [
+  'neutral','happy','excited','curious','startled','grumpy',
+  'sleepy','sleeping','shy','dizzy','alert','exploring'
+];
+const EMO_SPECS = {
+  neutral:  { rw:36, rh:40, top:0.0,  bot:0.0,  slope:0.0,  dim:1.0,  spark:false, zzz:false },
+  happy:    { rw:40, rh:36, top:0.0,  bot:0.68, slope:0.0,  dim:1.0,  spark:false, zzz:false },
+  excited:  { rw:42, rh:44, top:0.0,  bot:0.50, slope:0.0,  dim:1.0,  spark:true,  zzz:false },
+  curious:  { rw:38, rh:36, top:0.18, bot:0.0,  slope:-0.14,dim:1.0,  spark:false, zzz:false },
+  startled: { rw:27, rh:50, top:0.0,  bot:0.0,  slope:0.0,  dim:1.0,  spark:false, zzz:false },
+  grumpy:   { rw:38, rh:32, top:0.35, bot:0.0,  slope:0.34, dim:0.9,  spark:false, zzz:false },
+  sleepy:   { rw:38, rh:26, top:0.62, bot:0.0,  slope:-0.12,dim:0.58, spark:false, zzz:false },
+  sleeping: { rw:36, rh:16, top:0.78, bot:0.0,  slope:0.0,  dim:0.42, spark:false, zzz:true  },
+  shy:      { rw:36, rh:34, top:0.20, bot:0.56, slope:-0.20,dim:0.95, spark:false, zzz:false },
+  dizzy:    { rw:34, rh:34, top:0.0,  bot:0.0,  slope:0.0,  dim:0.95, spark:false, zzz:false },
+  alert:    { rw:40, rh:46, top:0.0,  bot:0.0,  slope:0.0,  dim:1.0,  spark:false, zzz:false },
+  exploring:{ rw:38, rh:38, top:0.08, bot:0.0,  slope:-0.08,dim:1.0,  spark:false, zzz:false },
+};
+
+class Spring {
+  constructor(v = 0) { this.val = v; this.vel = 0; }
+  step(t, k, c, dt) {
+    const a = k * (t - this.val) - c * this.vel;
+    this.vel += a * dt;
+    this.val += this.vel * dt;
+    return this.val;
+  }
+}
+const sp = {
+  rw: new Spring(36), rh: new Spring(40),
+  top: new Spring(0), bot: new Spring(0), slope: new Spring(0),
+  gx: new Spring(0), gy: new Spring(0), blink: new Spring(0)
+};
+let nextBlinkMs = 2800;
+
+function renderEyeCanvas(dt, nowMs, state) {
+  const s = EMO_SPECS[state.emotion] || EMO_SPECS.neutral;
+  const isSleep = state.emotion === 'sleeping';
+  let blinkT = 0;
+  if (!isSleep && nowMs > nextBlinkMs) {
+    blinkT = 1;
+    if (nowMs > nextBlinkMs + 130) nextBlinkMs = nowMs + 2200 + Math.random() * 2600;
+  }
+  const rw = Math.max(10, Math.min(44, sp.rw.step(s.rw, 190, 26, dt)));
+  const rh = Math.max(5, Math.min(48, sp.rh.step(s.rh * (1 - 0.88 * sp.blink.step(blinkT, 480, 32, dt)), 200, 28, dt)));
+  const top = sp.top.step(s.top, 160, 24, dt);
+  const bot = sp.bot.step(s.bot, 160, 24, dt);
+  const slope = sp.slope.step(s.slope, 160, 24, dt);
+  const gx = sp.gx.step(state.gazeX * 16, 170, 24, dt);
+  const gy = sp.gy.step(state.gazeY * 10, 170, 24, dt);
+
+  eyeCtx.fillStyle = '#000000';
+  eyeCtx.fillRect(0, 0, 280, 240);
+
+  // Low-battery halt overlay
+  if (state.lowBattHalt) {
+    eyeCtx.fillStyle = '#ff4d5a';
+    eyeCtx.font = 'bold 20px "IBM Plex Mono", monospace';
+    eyeCtx.textAlign = 'center';
+    eyeCtx.fillText('LOW BATTERY < 5%', 140, 112);
+    eyeCtx.fillStyle = '#9aa4b2';
+    eyeCtx.font = '13px "IBM Plex Mono", monospace';
+    eyeCtx.fillText('DEEP SLEEP HALT', 140, 138);
+    return;
+  }
+
+  // Top rounded-corner-safe HUD (safe_x: 44..236)
+  if (state.fpvLive) {
+    eyeCtx.fillStyle = '#ff3848';
+    eyeCtx.beginPath(); eyeCtx.arc(52, 18, 4.5, 0, Math.PI * 2); eyeCtx.fill();
+    eyeCtx.font = 'bold 11px "IBM Plex Mono", monospace';
+    eyeCtx.textAlign = 'left';
+    eyeCtx.fillText('LIVE', 62, 22);
+  } else {
+    eyeCtx.fillStyle = '#00e5ff';
+    eyeCtx.beginPath(); eyeCtx.arc(50, 18, 3, 0, Math.PI * 2); eyeCtx.fill();
+    eyeCtx.fillStyle = '#4f9dff';
+    eyeCtx.beginPath(); eyeCtx.arc(62, 18, 3, 0, Math.PI * 2); eyeCtx.fill();
+  }
+  // Battery pill
+  const bcol = state.soc <= 10 ? '#ff4d5a' : (state.soc <= 20 ? '#ffb020' : '#00e5ff');
+  eyeCtx.fillStyle = '#9ab0c4';
+  eyeCtx.font = '11px "IBM Plex Mono", monospace';
+  eyeCtx.textAlign = 'right';
+  eyeCtx.fillText(`${state.soc}%`, 202, 22);
+  eyeCtx.strokeStyle = bcol; eyeCtx.lineWidth = 1.5;
+  eyeCtx.strokeRect(206, 12, 24, 12);
+  eyeCtx.fillStyle = bcol;
+  eyeCtx.fillRect(208, 14, Math.max(2, Math.round(20 * state.soc / 100)), 8);
+
+  // Draw Left & Right Cyan-Blue Glossy Eyes
+  const breath = Math.sin(nowMs * 0.0028) * 2.2;
+  for (let side = -1; side <= 1; side += 2) {
+    const cx = 140 + side * 56 + gx;
+    const cy = 122 + gy + breath + (state.emotion === 'dizzy' ? Math.sin(nowMs * 0.012 + side) * 7 : 0);
+    const w = rw * (state.emotion === 'curious' && side > 0 ? 0.78 : 1.0);
+    const h = Math.max(5, rh * (state.emotion === 'curious' && side > 0 ? 0.78 : 1.0));
+
+    eyeCtx.save();
+    eyeCtx.beginPath();
+    eyeCtx.roundRect(cx - w, cy - h, w * 2, h * 2, Math.min(w * 0.55, 22));
+    eyeCtx.clip();
+
+    const grad = eyeCtx.createLinearGradient(cx, cy - h, cx, cy + h);
+    const a = s.dim;
+    grad.addColorStop(0, `rgba(184,250,255,${a})`);
+    grad.addColorStop(0.24, `rgba(0,229,255,${a})`);
+    grad.addColorStop(1, `rgba(0,185,220,${a})`);
+    eyeCtx.fillStyle = grad;
+    eyeCtx.fillRect(cx - w - 2, cy - h - 2, w * 2 + 4, h * 2 + 4);
+
+    // Top eyelid mask (with brow slope)
+    if (top > 0.02 || Math.abs(slope) > 0.02) {
+      eyeCtx.fillStyle = '#000000';
+      const lidY = cy - h + top * (h * 2);
+      const sl = slope * side * 34;
+      eyeCtx.beginPath();
+      eyeCtx.moveTo(cx - w - 4, cy - h - 6);
+      eyeCtx.lineTo(cx + w + 4, cy - h - 6);
+      eyeCtx.lineTo(cx + w + 4, lidY - sl);
+      eyeCtx.lineTo(cx - w - 4, lidY + sl);
+      eyeCtx.closePath();
+      eyeCtx.fill();
+    }
+
+    // Bottom happy cheek arc mask
+    if (bot > 0.05) {
+      eyeCtx.fillStyle = '#000000';
+      eyeCtx.beginPath();
+      eyeCtx.ellipse(cx, cy + h * (1.42 - bot * 0.78), w * 1.18, h * 0.92, 0, 0, Math.PI * 2);
+      eyeCtx.fill();
+    }
+    eyeCtx.restore();
+
+    if (s.spark) {
+      const sx = cx + side * (w + 6), sy = cy - h + 4;
+      eyeCtx.fillStyle = '#b8faff';
+      eyeCtx.fillRect(sx - 5, sy - 1, 10, 2);
+      eyeCtx.fillRect(sx - 1, sy - 5, 2, 10);
+    }
+  }
+  if (s.zzz) {
+    const ph = Math.floor((nowMs / 240) % 12);
+    eyeCtx.fillStyle = '#00a8c8';
+    eyeCtx.font = `bold ${ph > 6 ? 15 : 11}px "IBM Plex Mono", monospace`;
+    eyeCtx.textAlign = 'center';
+    eyeCtx.fillText('z', 220, 48 - ph);
+  }
+}
+
+// =============================================================================
+// 3. 3D Three.js Scene: Desk (with Cliffs!) + NekoRover 4WD Body + Obstacles
+// =============================================================================
+const vp = document.getElementById('viewport');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0e14);
+scene.fog = new THREE.Fog(0x0b0e14, 1.4, 3.2);
+
+const camera = new THREE.PerspectiveCamera(42, vp.clientWidth / vp.clientHeight, 0.01, 10);
+camera.position.set(0.46, 0.42, 0.56);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(vp.clientWidth, vp.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+vp.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 0.04, 0);
+
+// Studio Lighting
+scene.add(new THREE.HemisphereLight(0xdce8ff, 0x202633, 0.95));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+dirLight.position.set(0.7, 1.2, 0.8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+scene.add(dirLight);
+
+// Desk Surface (900 x 640 mm suspended over dark void -> REAL CLIFF EDGES!)
+const DESK_W = 0.90;
+const DESK_D = 0.64;
+const deskGeo = new THREE.BoxGeometry(DESK_W, 0.024, DESK_D);
+const deskMat = new THREE.MeshStandardMaterial({ color: 0x262c38, roughness: 0.78, metalness: 0.05 });
+const desk = new THREE.Mesh(deskGeo, deskMat);
+desk.position.y = -0.012;
+desk.receiveShadow = true;
+scene.add(desk);
+
+// Subtle grid + red danger border around desk cliff edge
+const grid = new THREE.GridHelper(0.90, 18, 0x344055, 0x1e2532);
+grid.position.y = 0.0006;
+scene.add(grid);
+
+const borderGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(DESK_W, 0.002, DESK_D));
+const borderMat = new THREE.LineBasicMaterial({ color: 0xff4d5a, transparent: true, opacity: 0.65 });
+const borderLines = new THREE.LineSegments(borderGeo, borderMat);
+borderLines.position.y = 0.001;
+scene.add(borderLines);
+
+// Movable Desk Obstacles (2 coffee-cup/block obstacles + toggleable Hand)
+const obstacles = [
+  { x: 0.24, z: -0.14, r: 0.036, h: 0.075, color: 0x3b4960 },
+  { x: -0.25, z: 0.14, r: 0.032, h: 0.065, color: 0x455166 }
+];
+obstacles.forEach(o => {
+  const m = new THREE.Mesh(
+    new THREE.CylinderGeometry(o.r, o.r, o.h, 28),
+    new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.55 })
+  );
+  m.position.set(o.x, o.h / 2, o.z);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+  o.mesh = m;
+});
+
+// Toggleable Hand obstacle for VL53L0X curiosity test
+const handMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(0.055, 0.075, 0.018),
+  new THREE.MeshStandardMaterial({ color: 0xd9a27c, roughness: 0.7 })
+);
+handMesh.visible = false;
+handMesh.castShadow = true;
+scene.add(handMesh);
+
+// =============================================================================
+// 4. Build Exact-Dimension 3D NekoRover 4WD Model (78 x 109 x 71.5 mm)
+// =============================================================================
+const rover = new THREE.Group();
+scene.add(rover);
+
+const matWhite = new THREE.MeshStandardMaterial({ color: 0xf0f2f5, roughness: 0.62, metalness: 0.02 });
+const matBlack = new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.52, metalness: 0.08 });
+const matTire  = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.88, metalness: 0.02 });
+const matHub   = new THREE.MeshStandardMaterial({ color: 0xd8dce3, roughness: 0.45 });
+const matBrass = new THREE.MeshStandardMaterial({ color: 0xc9a24b, roughness: 0.35, metalness: 0.75 });
+const matLed   = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.4, roughness: 0.3 });
+
+// Lower black chassis base (78 x 17 x 107 mm, 9 mm ground clearance)
+const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.017, 0.107), matBlack);
+baseMesh.position.y = 0.009 + 0.0085;
+baseMesh.castShadow = true;
+rover.add(baseMesh);
+
+// Upper matte white shell (77.6 x 54.5 x 108.3 mm)
+const shellMesh = new THREE.Mesh(new THREE.BoxGeometry(0.0776, 0.0545, 0.1083), matWhite);
+shellMesh.position.y = 0.026 + 0.02725;
+shellMesh.castShadow = true;
+rover.add(shellMesh);
+
+// Flush Obsidian Front Visor (at +Z front face = +0.0545 m)
+const visorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.047, 0.004), matBlack);
+visorMesh.position.set(0, 0.046, 0.0535);
+rover.add(visorMesh);
+
+// Live 1.69" IPS Screen Texture mapped directly onto the Visor!
+const eyeTex = new THREE.CanvasTexture(eyeCanvas);
+eyeTex.colorSpace = THREE.SRGBColorSpace;
+const screenMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.035, 0.030),
+  new THREE.MeshBasicMaterial({ map: eyeTex })
+);
+screenMesh.position.set(0, 0.041, 0.0558);
+rover.add(screenMesh);
+
+// OV2640 Camera Lens + VL53L0X Forehead Window
+const camRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.003, 20), matHub);
+camRing.rotation.x = Math.PI / 2;
+camRing.position.set(0, 0.062, 0.0555);
+rover.add(camRing);
+
+// Top WS2812B Light Diffuser Bar
+const ledBarMesh = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.003, 0.007), matLed);
+ledBarMesh.position.set(0, 0.0808, 0.033);
+rover.add(ledBarMesh);
+
+// 4x 44x18 mm Rubber Tires + Brass N20 Shafts
+const wheelsL = [];
+const wheelsR = [];
+const wheelPos = [
+  [-0.049, 0.022,  0.033, wheelsL],
+  [-0.049, 0.022, -0.029, wheelsL],
+  [ 0.049, 0.022,  0.033, wheelsR],
+  [ 0.049, 0.022, -0.029, wheelsR],
+];
+for (const [wx, wy, wz, arr] of wheelPos) {
+  const wg = new THREE.Group();
+  wg.position.set(wx, wy, wz);
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 32), matTire);
+  tire.rotation.z = Math.PI / 2;
+  tire.castShadow = true;
+  wg.add(tire);
+  // Tread bars so wheel rotation is super obvious!
+  for (let i = 0; i < 8; ++i) {
+    const a = (i / 8) * Math.PI * 2;
+    const lug = new THREE.Mesh(new THREE.BoxGeometry(0.0185, 0.003, 0.005), matHub);
+    lug.position.set(0, Math.cos(a) * 0.021, Math.sin(a) * 0.021);
+    lug.rotation.x = a;
+    wg.add(lug);
+  }
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.016, 12), matBrass);
+  axle.rotation.z = Math.PI / 2;
+  axle.position.x = wx > 0 ? -0.010 : 0.010;
+  wg.add(axle);
+  rover.add(wg);
+  arr.push(wg);
+}
+
+// Sensor Visualizations: VL53L0X Laser Beam + 2x TCRT5000 Cliff IR Cones
+const tofRayMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 });
+const tofRayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0.3)]);
+const tofRayLine = new THREE.Line(tofRayGeo, tofRayMat);
+tofRayLine.position.set(0.010, 0.062, 0.056);
+rover.add(tofRayLine);
+
+const cliffConeGeo = new THREE.ConeGeometry(0.008, 0.016, 12);
+const cliffLMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d, transparent: true, opacity: 0.55 });
+const cliffRMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d, transparent: true, opacity: 0.55 });
+const cliffLCone = new THREE.Mesh(cliffConeGeo, cliffLMat);
+cliffLCone.position.set(-0.022, 0.008, 0.044);
+rover.add(cliffLCone);
+const cliffRCone = new THREE.Mesh(cliffConeGeo, cliffRMat);
+cliffRCone.position.set(0.022, 0.008, 0.044);
+rover.add(cliffRCone);
+
+// =============================================================================
+// 5. Full Electrical + Safety + Behavior Simulation Engine
+// =============================================================================
+const sim = {
+  x: 0, z: 0, hdg: 0,            // Pose on desk (meters, rad; +Z forward at hdg=0)
+  mode: 'auto',
+  emotion: 'neutral',
+  emoHoldUntil: 0,
+  gazeX: 0, gazeY: 0,
+  // 5 Drives
+  energy: 0.85, curiosity: 0.55, affection: 0.50, arousal: 0.30, boredom: 0.15,
+  // Electrical
+  vbatRest: 8.10, vbatLoad: 8.10, soc: 85, charging: false, fpvLive: false, lowBattHalt: false,
+  currMa: 295, sagV: 0,
+  // DRV8833 Motor channels
+  velL: 0, velR: 0, dirL: 0, dirR: 0, deadL: 0, deadR: 0,
+  pwmL1: 0, pwmL2: 0, pwmR1: 0, pwmR2: 0, bridgeState: 'COAST',
+  // Sensors
+  cliffL: false, cliffR: false, cliffMv: 300, tofMm: 640,
+  // Tier-0 Reflex FSM
+  reflex: 'none', reflexUntil: 0, reflexDir: 1,
+  // Autonomous primitive (with 90 ms Pixar Gaze Anticipation!)
+  prim: null, primStart: 0, primDur: 0, primDir: 1, nextRoam: 2200,
+  // Manual keys
+  keys: { w:false, a:false, s:false, d:false },
+  driveToCliff: false,
+  handActive: false,
+  ledHex: '#00e5ff', ledMode: 'BREATH'
+};
+
+const logBox = document.getElementById('logBox');
+function addLog(msg, cls = '') {
+  const t = (performance.now() / 1000).toFixed(1).padStart(5, ' ');
+  const div = document.createElement('div');
+  if (cls) div.className = cls;
+  div.textContent = `[${t}s] ${msg}`;
+  logBox.prepend(div);
+  while (logBox.children.length > 40) logBox.removeChild(logBox.lastChild);
+}
+addLog('Boot OK: Core 1 Safety 100Hz + Eye 60Hz + Brain 50Hz', 'ev-ok');
+
+function setEmotion(e, durMs = 2400) {
+  sim.emotion = e;
+  sim.emoHoldUntil = performance.now() + durMs;
+}
+function setLed(hex, mode) {
+  sim.ledHex = hex; sim.ledMode = mode;
+  matLed.color.set(hex); matLed.emissive.set(hex);
+}
+
+// Compute 2S SoC LUT (exact match to sensors_safety.cpp)
+function voltsToSoc(v) {
+  if (v >= 8.40) return 100;
+  if (v <= 6.40) return 0;
+  return Math.round(((v - 6.40) / 2.0) * 100);
+}
+
+// Check if a local chassis point (lx, lz) is off the desk edge
+function isOffDesk(lx, lz) {
+  const wx = sim.x + lx * Math.cos(sim.hdg) + lz * Math.sin(sim.hdg);
+  const wz = sim.z - lx * Math.sin(sim.hdg) + lz * Math.cos(sim.hdg);
+  return (Math.abs(wx) > DESK_W / 2 - 0.008) || (Math.abs(wz) > DESK_D / 2 - 0.008);
+}
+
+// Raycast VL53L0X laser forward from forehead
+function measureTofMm() {
+  const fx = Math.sin(sim.hdg), fz = Math.cos(sim.hdg);
+  const ox = sim.x + fx * 0.056, oz = sim.z + fz * 0.056;
+  let best = 0.80;
+  const targets = [...obstacles];
+  if (sim.handActive) {
+    targets.push({ x: handMesh.position.x, z: handMesh.position.z, r: 0.032 });
+  }
+  for (const o of targets) {
+    const dx = o.x - ox, dz = o.z - oz;
+    const proj = dx * fx + dz * fz;
+    if (proj > 0 && proj < best) {
+      const perp = Math.abs(dx * fz - dz * fx);
+      if (perp < o.r + 0.014) {
+        best = Math.max(0.035, proj - o.r);
+      }
+    }
+  }
+  return Math.round(best * 1000);
+}
+
+// Main 60 Hz Physics + Electrical + Safety + Behavior Tick
+let lastT = performance.now();
+function stepSimulation(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  // 1. Update Hand Position if active
+  if (sim.handActive) {
+    handMesh.visible = true;
+    handMesh.position.set(sim.x + Math.sin(sim.hdg) * 0.185, 0.042, sim.z + Math.cos(sim.hdg) * 0.185);
+    handMesh.rotation.y = sim.hdg;
+  } else {
+    handMesh.visible = false;
+  }
+
+  // 2. Poll Virtual Sensors (GPIO 2 Cliff Ladder + GPIO 19/20 VL53L0X)
+  sim.cliffL = isOffDesk(-0.022, 0.046);
+  sim.cliffR = isOffDesk( 0.022, 0.046);
+  sim.cliffMv = (sim.cliffL && sim.cliffR) ? 3020 : (sim.cliffL ? 1960 : (sim.cliffR ? 1010 : 300));
+  cliffLMat.color.set(sim.cliffL ? 0xff4d5a : 0x2ee59d);
+  cliffRMat.color.set(sim.cliffR ? 0xff4d5a : 0x2ee59d);
+
+  sim.tofMm = measureTofMm();
+  const rayLen = Math.min(0.55, sim.tofMm / 1000);
+  tofRayGeo.setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, rayLen)]);
+  tofRayMat.color.set(sim.tofMm < 75 ? 0xff4d5a : (sim.tofMm < 250 ? 0xffb020 : 0x00e5ff));
+
+  // 3. Electrical 2S Battery + Load Sag Model
+  const effort = (Math.abs(sim.velL) + Math.abs(sim.velR)) * 0.5;
+  const baseMa = sim.mode === 'sleep' ? 106 : 210;
+  const motorMa = Math.round(effort * 460);
+  const fpvMa = sim.fpvLive ? 240 : 0;
+  sim.currMa = baseMa + motorMa + fpvMa;
+  sim.sagV = (sim.currMa / 1000) * 0.35;  // Realistic 0.35 ohm 2S 6F22 internal resistance
+  sim.vbatLoad = Math.max(6.20, sim.vbatRest - sim.sagV + (sim.charging ? 0.18 : 0));
+  sim.soc = voltsToSoc(sim.vbatRest);
+  sim.lowBattHalt = (sim.soc < 5 && !sim.charging);
+
+  // 4. Tier-0 100 Hz Safety Reflex Arbitrator (Overrides EVERYTHING!)
+  let cmdLin = 0, cmdAng = 0;
+  let emergencyBrake = false;
+  sim.gazeX = 0; sim.gazeY = 0;
+
+  if (sim.lowBattHalt) {
+    emergencyBrake = true;
+    sim.reflex = 'none';
+    setLed('#ff4d5a', 'HALT');
+  } else if (sim.reflex === 'none' && (sim.cliffL || sim.cliffR)) {
+    sim.reflex = 'brake';
+    sim.reflexUntil = now + 110;
+    sim.reflexDir = sim.cliffL ? 1 : -1;
+    sim.driveToCliff = false;
+    sim.prim = null;
+    setEmotion('startled', 1900);
+    setLed('#ff7020', 'ALERT');
+    playCue('gasp');
+    addLog(`TIER-0 CLIFF REFLEX (${sim.cliffL && sim.cliffR ? 'BOTH' : (sim.cliffL ? 'LEFT' : 'RIGHT')} ${sim.cliffMv}mV) -> SHORT BRAKE!`, 'ev-crit');
+  } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.handActive) {
+    sim.reflex = 'obs_back';
+    sim.reflexUntil = now + 240;
+    sim.reflexDir = Math.random() > 0.5 ? 1 : -1;
+    sim.prim = null;
+    setEmotion('startled', 1400);
+    setLed('#ffb020', 'ALERT');
+    playCue('gasp');
+    addLog(`TIER-0 OBSTACLE (${sim.tofMm}mm < 75mm) -> BRAKE & EVADE`, 'ev-safe');
+  }
+
+  if (sim.reflex !== 'none') {
+    sim.gazeY = 0.72;
+    if (sim.reflex === 'brake') {
+      emergencyBrake = true;
+      if (now >= sim.reflexUntil) { sim.reflex = 'reverse'; sim.reflexUntil = now + 260; }
+    } else if (sim.reflex === 'reverse') {
+      cmdLin = -0.62;
+      if (now >= sim.reflexUntil) { sim.reflex = 'turn'; sim.reflexUntil = now + 420; }
+    } else if (sim.reflex === 'turn') {
+      cmdAng = sim.reflexDir * 0.68;
+      if (now >= sim.reflexUntil) { sim.reflex = 'none'; setLed('#00e5ff', 'BREATH'); }
+    } else if (sim.reflex === 'obs_back') {
+      cmdLin = -0.48;
+      if (now >= sim.reflexUntil) { sim.reflex = 'turn'; sim.reflexUntil = now + 360; }
+    }
+  } else if (!sim.lowBattHalt) {
+    // 5. Tier-1 / Tier-2 Behavior Brain (50 Hz Drives + 90 ms Pixar Gaze Anticipation)
+    if (sim.mode === 'sleep') {
+      sim.energy = Math.min(1, sim.energy + dt * 0.04);
+      sim.emotion = 'sleeping';
+    } else {
+      sim.energy = Math.max(0.05, sim.energy - dt * 0.004);
+      sim.boredom = Math.min(1, sim.boredom + dt * 0.008);
+      if (sim.driveToCliff) {
+        cmdLin = 0.65;
+        if (now > sim.emoHoldUntil) sim.emotion = 'exploring';
+      } else if (sim.mode === 'manual') {
+        cmdLin = (sim.keys.w ? 0.75 : 0) + (sim.keys.s ? -0.65 : 0);
+        cmdAng = (sim.keys.d ? 0.70 : 0) + (sim.keys.a ? -0.70 : 0);
+        sim.gazeX = cmdAng;
+        if (now > sim.emoHoldUntil && (cmdLin || cmdAng)) sim.emotion = 'exploring';
+      } else if (sim.prim) {
+        const el = now - sim.primStart;
+        if (el >= sim.primDur) {
+          sim.prim = null;
+        } else if (sim.prim === 'roam') {
+          sim.gazeX = sim.primDir * 0.60;
+          if (el >= 90) { cmdLin = 0.42; cmdAng = sim.primDir * 0.24; } // 90 ms Pixar gaze anticipation!
+        } else if (sim.prim === 'wiggle') {
+          const step = Math.floor(el / 110);
+          const sgn = (step & 1) ? -1 : 1;
+          sim.gazeX = sgn * 0.5;
+          cmdAng = step < 3 ? sgn * 0.55 : 0;
+          cmdLin = step === 3 ? 0.30 : 0;
+        } else if (sim.prim === 'shake') {
+          const sgn = (Math.floor(el / 90) & 1) ? -1 : 1;
+          sim.gazeX = sgn * 0.6;
+          cmdAng = el < 270 ? sgn * 0.6 : 0;
+          cmdLin = el >= 270 ? -0.35 : 0;
+        }
+      } else if (sim.mode === 'dance') {
+        const beat = Math.floor(now / 320);
+        cmdAng = (beat & 1) ? 0.52 : -0.52;
+        sim.gazeX = cmdAng;
+        sim.emotion = 'excited';
+      } else if (sim.handActive && sim.tofMm >= 85 && sim.tofMm <= 340) {
+        if (now > sim.emoHoldUntil) sim.emotion = 'curious';
+        sim.gazeY = 0.22;
+        if (sim.tofMm > 140) cmdLin = 0.30;
+        else if (sim.tofMm < 105) cmdLin = -0.22;
+      } else if (sim.mode === 'auto' || sim.mode === 'follow') {
+        if (now > sim.nextRoam && now > sim.emoHoldUntil) {
+          sim.prim = 'roam'; sim.primStart = now; sim.primDur = 1200;
+          sim.primDir = Math.random() > 0.5 ? 1 : -1;
+          sim.nextRoam = now + 2600 + Math.random() * 2000;
+          sim.emotion = 'exploring';
+        } else if (now > sim.emoHoldUntil) {
+          sim.emotion = sim.affection > 0.72 ? 'happy' : 'neutral';
+        }
+      }
+    }
+  }
+
+  // 6. DRV8833 20 kHz PWM + 70% Cap (716/1023) + 45 ms Reversal Dead-Time
+  const capScale = sim.soc <= 10 ? 0.50 : (sim.soc <= 20 ? 0.70 : 1.0);
+  const maxDuty = Math.round(716 * capScale);
+  const tgtL = Math.max(-1, Math.min(1, cmdLin + cmdAng));
+  const tgtR = Math.max(-1, Math.min(1, cmdLin - cmdAng));
+
+  if (emergencyBrake) {
+    sim.velL = 0; sim.velR = 0;
+    sim.pwmL1 = 1023; sim.pwmL2 = 1023; sim.pwmR1 = 1023; sim.pwmR2 = 1023;
+    sim.bridgeState = 'SHORT-BRAKE';
+  } else {
+    const stepCh = (cur, tgt, dirKey, deadKey) => {
+      const wantDir = tgt > 0.02 ? 1 : (tgt < -0.02 ? -1 : 0);
+      if (wantDir !== 0 && sim[dirKey] !== 0 && wantDir !== sim[dirKey]) {
+        sim[deadKey] = now + 45; // 45 ms reversal dead-time!
+        cur = 0;
+      }
+      if (now < sim[deadKey]) return { v: 0, p1: 0, p2: 0, dead: true };
+      const nv = cur + (tgt - cur) * Math.min(1, dt * 10);
+      if (Math.abs(nv) < 0.02) return { v: 0, p1: 0, p2: 0, dead: false };
+      sim[dirKey] = nv > 0 ? 1 : -1;
+      const d = Math.min(maxDuty, Math.round(330 + Math.abs(nv) * (maxDuty - 330)));
+      return nv > 0 ? { v: nv, p1: d, p2: 0, dead: false } : { v: nv, p1: 0, p2: d, dead: false };
+    };
+    const l = stepCh(sim.velL, tgtL, 'dirL', 'deadL');
+    const r = stepCh(sim.velR, tgtR, 'dirR', 'deadR');
+    sim.velL = l.v; sim.velR = r.v;
+    sim.pwmL1 = l.p1; sim.pwmL2 = l.p2; sim.pwmR1 = r.p1; sim.pwmR2 = r.p2;
+    sim.bridgeState = (l.dead || r.dead) ? '45ms DEAD-TIME' : ((l.p1 || l.p2 || r.p1 || r.p2) ? '20kHz PWM' : 'COAST');
+  }
+
+  // 7. Integrate 4WD Kinematics on Desk (200 RPM * 44mm wheel => ~0.32 m/s max @ 70% cap)
+  const vL = sim.velL * 0.28 * capScale;
+  const vR = sim.velR * 0.28 * capScale;
+  const vLin = (vL + vR) * 0.5;
+  const vAng = (vL - vR) / 0.115; // track width 115 mm
+  sim.hdg += vAng * dt;
+  sim.x += Math.sin(sim.hdg) * vLin * dt;
+  sim.z += Math.cos(sim.hdg) * vLin * dt;
+
+  // Keep center safely inside desk bounds (visual safety clamp)
+  sim.x = Math.max(-DESK_W / 2 + 0.01, Math.min(DESK_W / 2 - 0.01, sim.x));
+  sim.z = Math.max(-DESK_D / 2 + 0.01, Math.min(DESK_D / 2 - 0.01, sim.z));
+
+  rover.position.set(sim.x, 0, sim.z);
+  rover.rotation.y = sim.hdg;
+  for (const w of wheelsL) w.rotation.x += (vL / 0.022) * dt;
+  for (const w of wheelsR) w.rotation.x += (vR / 0.022) * dt;
+
+  // Breathing top WS2812B LED bar
+  const pulse = sim.ledMode === 'ALERT' ? ((Math.floor(now / 120) & 1) ? 2.0 : 0.2) : (0.7 + 0.6 * Math.sin(now * 0.004));
+  matLed.emissiveIntensity = sim.lowBattHalt ? 0.15 : pulse;
+
+  // 8. Render Live 280x240 Eye Canvas & Push to 3D Visor Texture
+  renderEyeCanvas(dt, now, sim);
+  eyeTex.needsUpdate = true;
+
+  // 9. Update Telemetry UI
+  document.getElementById('pillMode').textContent = `MODE: ${sim.mode.toUpperCase()}`;
+  document.getElementById('pillEmo').textContent = `EMO: ${sim.emotion.toUpperCase()}`;
+  const pb = document.getElementById('pillBat');
+  pb.textContent = `VBAT: ${sim.vbatLoad.toFixed(2)}V (${sim.soc}%)`;
+  pb.className = 'pill ' + (sim.soc <= 10 ? 'alert' : (sim.soc <= 20 ? 'warn' : 'ok'));
+
+  const vr = document.getElementById('vpReflex');
+  if (sim.lowBattHalt) { vr.textContent = 'POWER: <5% DEEP-SLEEP HALT'; vr.style.color = '#ff4d5a'; }
+  else if (sim.reflex !== 'none') { vr.textContent = `TIER-0 REFLEX ACTIVE: ${sim.reflex.toUpperCase()}`; vr.style.color = '#ff4d5a'; }
+  else { vr.textContent = 'TIER-0 SAFETY: ARMED (DESK OK)'; vr.style.color = '#2ee59d'; }
+  document.getElementById('vpPos').textContent = `X:${Math.round(sim.x*1000)}mm Z:${Math.round(sim.z*1000)}mm HDG:${Math.round(((sim.hdg*180/Math.PI)%360+360)%360)}°`;
+
+  document.getElementById('elVbat').textContent = `${sim.vbatLoad.toFixed(2)} V`;
+  document.getElementById('elSoc').textContent = `${sim.soc}% (${sim.charging ? 'CHARGING' : (sim.lowBattHalt ? 'HALT' : 'ACTIVE')})`;
+  document.getElementById('elCurr').textContent = `${sim.currMa} mA (${(sim.currMa * sim.vbatLoad / 1000).toFixed(2)} W)`;
+  document.getElementById('elSag').textContent = `-${sim.sagV.toFixed(2)} V`;
+  document.getElementById('elPwmL').textContent = `${sim.pwmL1} / ${sim.pwmL2} (${Math.round(Math.max(sim.pwmL1, sim.pwmL2)*100/1023)}%)`;
+  document.getElementById('elPwmR').textContent = `${sim.pwmR1} / ${sim.pwmR2} (${Math.round(Math.max(sim.pwmR1, sim.pwmR2)*100/1023)}%)`;
+  document.getElementById('elBridge').textContent = sim.bridgeState;
+  document.getElementById('elCliffMv').textContent = `${sim.cliffMv} mV (${sim.cliffL||sim.cliffR ? 'CLIFF!' : 'SAFE'})`;
+  document.getElementById('elCliffLR').textContent = `${sim.cliffL ? 'DROP' : 'DESK'} / ${sim.cliffR ? 'DROP' : 'DESK'}`;
+  document.getElementById('elTof').textContent = `${sim.tofMm} mm`;
+  document.getElementById('elLed').textContent = `${sim.ledMode} ${sim.ledHex.toUpperCase()}`;
+
+  const setBar = (idT, idB, val) => {
+    const p = Math.round(val * 100);
+    document.getElementById(idT).textContent = `${p}%`;
+    document.getElementById(idB).style.width = `${p}%`;
+  };
+  setBar('dEn','bEn',sim.energy); setBar('dCu','bCu',sim.curiosity);
+  setBar('dAf','bAf',sim.affection); setBar('dAr','bAr',sim.arousal); setBar('dBo','bBo',sim.boredom);
+
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(stepSimulation);
+}
+
+// =============================================================================
+// 6. Wire Up UI Buttons & Keyboard
+// =============================================================================
+const emoWrap = document.getElementById('emoBtns');
+EMOTIONS.forEach(e => {
+  const b = document.createElement('button');
+  b.textContent = e[0].toUpperCase() + e.slice(1);
+  b.onclick = () => { setEmotion(e, 3200); addLog(`Emotion -> ${e}`); };
+  emoWrap.appendChild(b);
+});
+
+function setMode(m) {
+  sim.mode = m; sim.driveToCliff = false;
+  ['mAuto','mManual','mFollow','mDance','mSleep'].forEach(id => document.getElementById(id).classList.remove('active'));
+  const map = { auto:'mAuto', manual:'mManual', follow:'mFollow', dance:'mDance', sleep:'mSleep' };
+  if (map[m]) document.getElementById(map[m]).classList.add('active');
+  addLog(`Mode -> ${m.toUpperCase()}`, 'ev-ok');
+}
+document.getElementById('mAuto').onclick = () => setMode('auto');
+document.getElementById('mManual').onclick = () => setMode('manual');
+document.getElementById('mFollow').onclick = () => setMode('follow');
+document.getElementById('mDance').onclick = () => setMode('dance');
+document.getElementById('mSleep').onclick = () => setMode('sleep');
+document.getElementById('mReset').onclick = () => {
+  sim.x = 0; sim.z = 0; sim.hdg = 0; sim.reflex = 'none'; sim.driveToCliff = false;
+  addLog('Pose reset to desk center', 'ev-ok');
+};
+
+document.getElementById('tTap').onclick = () => { setEmotion('curious', 2400); playCue('curious'); addLog('TTP223 Roof Tap -> Curious'); };
+document.getElementById('tPet').onclick = () => {
+  sim.affection = Math.min(1, sim.affection + 0.18);
+  setEmotion('happy', 3200); setLed('#00ffc8', 'BREATH');
+  sim.prim = 'wiggle'; sim.primStart = performance.now(); sim.primDur = 560;
+  playCue('purr'); addLog('TTP223 Pet x2 -> Happy Purr + Wiggle', 'ev-ok');
+};
+document.getElementById('tCuddle').onclick = () => {
+  sim.affection = Math.min(1, sim.affection + 0.22);
+  setEmotion('shy', 3500); playCue('purr'); addLog('TTP223 Cuddle Hold -> Shy Affectionate');
+};
+document.getElementById('tPoke').onclick = () => {
+  sim.affection = Math.max(0, sim.affection - 0.12);
+  setEmotion('grumpy', 2600); setLed('#ff4d5a', 'ALERT');
+  sim.prim = 'shake'; sim.primStart = performance.now(); sim.primDur = 420;
+  playCue('grumpy'); addLog('TTP223 Rapid Poke -> Grumpy Shake', 'ev-safe');
+};
+document.getElementById('tClap').onclick = () => {
+  if (sim.mode === 'sleep') setMode('auto');
+  setEmotion('excited', 3000); sim.prim = 'wiggle'; sim.primStart = performance.now(); sim.primDur = 560;
+  playCue('excited'); addLog('INMP441 Double-Clap -> Excited Wiggle!', 'ev-ok');
+};
+document.getElementById('tStartle').onclick = () => {
+  setEmotion('startled', 2200); setLed('#ffffff', 'SOLID');
+  playCue('gasp'); addLog('INMP441 Loud Peak -> Startled Recoil', 'ev-safe');
+};
+document.getElementById('tHand').onclick = (ev) => {
+  sim.handActive = !sim.handActive;
+  ev.target.classList.toggle('active', sim.handActive);
+  addLog(sim.handActive ? 'Virtual Hand placed 130mm in front of VL53L0X' : 'Virtual Hand removed');
+};
+document.getElementById('tCliffTest').onclick = () => {
+  sim.mode = 'auto'; sim.driveToCliff = true; sim.prim = null;
+  addLog('Driving straight toward desk cliff edge to test Tier-0 reflex...', 'ev-safe');
+};
+
+document.getElementById('vbatSlider').oninput = (ev) => {
+  sim.vbatRest = parseFloat(ev.target.value);
+  document.getElementById('elVSliderLbl').textContent = `${sim.vbatRest.toFixed(2)} V`;
+};
+document.getElementById('btnChg').onclick = (ev) => {
+  sim.charging = !sim.charging;
+  ev.target.textContent = `USB-C Charger: ${sim.charging ? 'ON' : 'OFF'}`;
+  ev.target.classList.toggle('active', sim.charging);
+};
+document.getElementById('btnFpv').onclick = (ev) => {
+  sim.fpvLive = !sim.fpvLive;
+  ev.target.textContent = `OV2640 FPV: ${sim.fpvLive ? 'LIVE' : 'OFF'}`;
+  ev.target.classList.toggle('active', sim.fpvLive);
+  addLog(sim.fpvLive ? 'OV2640 Port 81 FPV LIVE (+240 mA, BLE adv paused)' : 'OV2640 Camera OFF (soft-sleep)');
+};
+document.getElementById('btnAudio').onclick = (ev) => {
+  soundEnabled = !soundEnabled;
+  ev.target.textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
+};
+
+const bindHold = (id, key) => {
+  const b = document.getElementById(id);
+  const dn = () => { setMode('manual'); sim.keys[key] = true; };
+  const up = () => { sim.keys[key] = false; };
+  b.onmousedown = dn; b.onmouseup = up; b.onmouseleave = up;
+  b.ontouchstart = (e) => { e.preventDefault(); dn(); }; b.ontouchend = up;
+};
+bindHold('btnFwd','w'); bindHold('btnBack','s'); bindHold('btnLeft','a'); bindHold('btnRight','d');
+document.getElementById('btnStop').onclick = () => { sim.keys = {w:false,a:false,s:false,d:false}; sim.driveToCliff = false; };
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k in sim.keys) { if (sim.mode !== 'manual') setMode('manual'); sim.keys[k] = true; }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k in sim.keys) sim.keys[k] = false;
+});
+window.addEventListener('resize', () => {
+  camera.aspect = vp.clientWidth / vp.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(vp.clientWidth, vp.clientHeight);
+});
+
+requestAnimationFrame(stepSimulation);
+</script>
+</body>
+</html>

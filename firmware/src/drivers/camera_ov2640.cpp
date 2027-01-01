@@ -1,0 +1,395 @@
+#include "drivers/camera_ov2640.h"
+#include "config/pins.h"
+#include "core/shared_state.h"
+#include "drivers/audio_full_duplex.h"
+
+#include <Arduino.h>
+#include <atomic>
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <math.h>
+#include <string.h>
+
+namespace {
+
+constexpr int kGridW = 20;  // 160 / 8
+constexpr int kGridH = 15;  // 120 / 8
+
+SemaphoreHandle_t    g_cam_mutex    = nullptr;
+std::atomic<uint8_t> g_req_mode{static_cast<uint8_t>(CameraMode::Off)};
+std::atomic<uint8_t> g_cur_mode{static_cast<uint8_t>(CameraMode::Off)};
+std::atomic<bool>    g_settings_dirty{false};
+bool                 g_cam_inited   = false;
+bool                 g_prev_valid   = false;
+uint8_t              g_prev_grid[kGridW * kGridH]{};
+
+framesize_t mapRes(uint8_t cam_res) {
+    if (cam_res == 0) return FRAMESIZE_QQVGA;
+    if (cam_res == 2) return FRAMESIZE_VGA;
+    return FRAMESIZE_QVGA;
+}
+
+void publishNeutralVision(bool cam_active) {
+    VisionSnapshot vs{};
+    vs.cam_active      = cam_active;
+    vs.ambient_luma    = 128;  // Neutral luma prevents false dark-room sleep
+    vs.motion_detected = false;
+    vs.motion_x        = 0.0f;
+    vs.motion_y        = 0.0f;
+    vs.timestamp_ms    = millis();
+    g_state.vision.write(vs);
+}
+
+void applySensorRegsLocked(const NekoConfig& cfg) {
+    sensor_t* s = esp_camera_sensor_get();
+    if (!s) return;
+    s->set_vflip(s, cfg.cam_vflip ? 1 : 0);
+    s->set_hmirror(s, cfg.cam_hmirror ? 1 : 0);
+    s->set_brightness(s, cfg.cam_brightness);
+    s->set_quality(s, cfg.cam_quality);
+}
+
+bool initCameraLocked(CameraMode mode, const NekoConfig& cfg) {
+    if (g_cam_inited) {
+        esp_camera_deinit();
+        g_cam_inited = false;
+        vTaskDelay(pdMS_TO_TICKS(15));
+    }
+    if (mode == CameraMode::Off) {
+        return true;
+    }
+
+    camera_config_t c{};
+    c.ledc_channel = LEDC_CHANNEL_7;  // Dedicated XCLK channel (motors use 0..3)
+    c.ledc_timer   = LEDC_TIMER_3;
+    c.pin_d0       = Pins::CAM_Y2;
+    c.pin_d1       = Pins::CAM_Y3;
+    c.pin_d2       = Pins::CAM_Y4;
+    c.pin_d3       = Pins::CAM_Y5;
+    c.pin_d4       = Pins::CAM_Y6;
+    c.pin_d5       = Pins::CAM_Y7;
+    c.pin_d6       = Pins::CAM_Y8;
+    c.pin_d7       = Pins::CAM_Y9;
+    c.pin_xclk     = Pins::CAM_XCLK;
+    c.pin_pclk     = Pins::CAM_PCLK;
+    c.pin_vsync    = Pins::CAM_VSYNC;
+    c.pin_href     = Pins::CAM_HREF;
+    c.pin_sccb_sda = Pins::CAM_SIOD;
+    c.pin_sccb_scl = Pins::CAM_SIOC;
+    c.pin_pwdn     = Pins::CAM_PWDN;
+    c.pin_reset    = Pins::CAM_RESET;
+    c.xclk_freq_hz = 20000000;
+    c.fb_location  = CAMERA_FB_IN_PSRAM;  // 8 MB Octal PSRAM (saves internal SRAM!)
+    c.grab_mode    = CAMERA_GRAB_LATEST;
+    c.fb_count     = 2;
+
+    if (mode == CameraMode::AutoCv) {
+        c.pixel_format = PIXFORMAT_GRAYSCALE;
+        c.frame_size   = FRAMESIZE_QQVGA;  // 160x120 = 19.2 KB
+        c.jpeg_quality = 16;
+    } else {
+        c.pixel_format = PIXFORMAT_JPEG;
+        c.frame_size   = mapRes(cfg.cam_res);
+        c.jpeg_quality = cfg.cam_quality;
+    }
+
+    if (esp_camera_init(&c) != ESP_OK) {
+        Serial.println("[CAM] esp_camera_init failed!");
+        return false;
+    }
+
+    // Clear ONLY bit 4 (COM2_SOFT_SLEEP_MODE), preserving output drive-strength bits [1:0]!
+    sensor_t* s = esp_camera_sensor_get();
+    if (s) {
+        s->set_reg(s, 0xFF, 0xFF, 0x01);
+        s->set_reg(s, 0x09, 0x10, 0x00);
+        applySensorRegsLocked(cfg);
+    }
+
+    g_cam_inited = true;
+    g_prev_valid = false;
+    return true;
+}
+
+void deinitCameraLocked(const NekoConfig& cfg) {
+    if (!g_cam_inited) return;
+    sensor_t* s = esp_camera_sensor_get();
+    if (s) {
+        s->set_reg(s, 0xFF, 0xFF, 0x01);
+        if (cfg.cam_soft_sleep_ok) {
+            // Set ONLY bit 4 (COM2 soft-sleep) preserving drive-strength bits [1:0]
+            s->set_reg(s, 0x09, 0x10, 0x10);
+            vTaskDelay(pdMS_TO_TICKS(10));
+        } else {
+            s->set_reg(s, 0x11, 0xFF, 0x3F);
+        }
+    }
+    esp_camera_deinit();
+    g_cam_inited = false;
+    g_prev_valid = false;
+}
+
+void markCameraFailedLocked() {
+    g_cam_inited = false;
+    g_prev_valid = false;
+    g_req_mode.store(static_cast<uint8_t>(CameraMode::Off));
+    g_cur_mode.store(static_cast<uint8_t>(CameraMode::Off));
+    publishNeutralVision(false);
+}
+
+void processGrayscaleCv(const camera_fb_t* fb, uint32_t now_ms) {
+    if (!fb || !fb->buf || fb->format != PIXFORMAT_GRAYSCALE ||
+        fb->width != 160 || fb->height != 120 || fb->len < (160u * 120u)) {
+        return;
+    }
+
+    uint8_t  cur_grid[kGridW * kGridH];
+    uint32_t luma_sum  = 0;
+    float    mot_sum_w = 0.0f;
+    float    mot_sum_x = 0.0f;
+    float    mot_sum_y = 0.0f;
+
+    // 8x8 block subsampling (4 pixels per block = 1,200 reads -> < 1 ms on Core 0)
+    for (int gy = 0; gy < kGridH; ++gy) {
+        const int y0 = gy * 8;
+        for (int gx = 0; gx < kGridW; ++gx) {
+            const int x0 = gx * 8;
+            const uint32_t p =
+                static_cast<uint32_t>(fb->buf[(y0 + 2) * 160 + (x0 + 2)]) +
+                static_cast<uint32_t>(fb->buf[(y0 + 2) * 160 + (x0 + 5)]) +
+                static_cast<uint32_t>(fb->buf[(y0 + 5) * 160 + (x0 + 2)]) +
+                static_cast<uint32_t>(fb->buf[(y0 + 5) * 160 + (x0 + 5)]);
+            const uint8_t avg = static_cast<uint8_t>(p >> 2);
+            const int     idx = gy * kGridW + gx;
+            cur_grid[idx]     = avg;
+            luma_sum += avg;
+
+            if (g_prev_valid) {
+                const int diff = abs(static_cast<int>(avg) - static_cast<int>(g_prev_grid[idx]));
+                if (diff > 18) {
+                    const float w = static_cast<float>(diff - 18);
+                    mot_sum_w += w;
+                    mot_sum_x += w * ((static_cast<float>(gx) + 0.5f) / static_cast<float>(kGridW) * 2.0f - 1.0f);
+                    mot_sum_y += w * ((static_cast<float>(gy) + 0.5f) / static_cast<float>(kGridH) * 2.0f - 1.0f);
+                }
+            }
+        }
+    }
+
+    memcpy(g_prev_grid, cur_grid, sizeof(cur_grid));
+    g_prev_valid = true;
+
+    VisionSnapshot vs{};
+    vs.cam_active      = true;
+    vs.ambient_luma    = static_cast<uint8_t>(luma_sum / (kGridW * kGridH));
+    vs.motion_detected = (mot_sum_w > 140.0f);
+    if (vs.motion_detected) {
+        vs.motion_x = mot_sum_x / mot_sum_w;
+        vs.motion_y = mot_sum_y / mot_sum_w;
+    }
+    vs.timestamp_ms = now_ms;
+    g_state.vision.write(vs);
+}
+
+void cameraTask(void* /*param*/) {
+    while (true) {
+        const CameraMode want = static_cast<CameraMode>(g_req_mode.load());
+        const CameraMode cur  = static_cast<CameraMode>(g_cur_mode.load());
+
+        if (want != cur) {
+            if (xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+                const NekoConfig cfg = g_state.config.read();
+                if (want == CameraMode::Off) {
+                    deinitCameraLocked(cfg);
+                    g_cur_mode.store(static_cast<uint8_t>(CameraMode::Off));
+                    publishNeutralVision(false);
+                } else if (initCameraLocked(want, cfg)) {
+                    g_cur_mode.store(static_cast<uint8_t>(want));
+                    if (want == CameraMode::FpvJpeg) {
+                        publishNeutralVision(true);
+                    }
+                } else {
+                    markCameraFailedLocked();
+                }
+                xSemaphoreGive(g_cam_mutex);
+            }
+        }
+
+        // Apply live settings (including resolution re-init in FpvJpeg) only after acquiring mutex!
+        if (g_settings_dirty.load()) {
+            if (xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
+                g_settings_dirty.store(false);
+                if (g_cam_inited) {
+                    const NekoConfig fresh_cfg = g_state.config.read();
+                    sensor_t*        s         = esp_camera_sensor_get();
+                    if (static_cast<CameraMode>(g_cur_mode.load()) == CameraMode::FpvJpeg &&
+                        s && s->status.framesize != mapRes(fresh_cfg.cam_res)) {
+                        if (!initCameraLocked(CameraMode::FpvJpeg, fresh_cfg)) {
+                            markCameraFailedLocked();
+                        }
+                    } else {
+                        applySensorRegsLocked(fresh_cfg);
+                    }
+                }
+                xSemaphoreGive(g_cam_mutex);
+            }
+        }
+
+        if (static_cast<CameraMode>(g_cur_mode.load()) == CameraMode::AutoCv) {
+            if (xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+                if (g_cam_inited) {
+                    camera_fb_t* fb = esp_camera_fb_get();
+                    if (fb) {
+                        processGrayscaleCv(fb, millis());
+                        esp_camera_fb_return(fb);
+                    }
+                }
+                xSemaphoreGive(g_cam_mutex);
+            }
+            vTaskDelay(pdMS_TO_TICKS(125));  // 8 Hz CV
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(60));
+        }
+    }
+}
+
+}  // namespace
+
+namespace CameraOv2640 {
+
+bool start() {
+    g_cam_mutex = xSemaphoreCreateMutex();
+    if (!g_cam_mutex) return false;
+
+    publishNeutralVision(false);
+
+    const BaseType_t ok = xTaskCreatePinnedToCore(
+        cameraTask, "CameraTask", 6144, nullptr, 3, nullptr, 0);
+    return ok == pdPASS;
+}
+
+void setMode(CameraMode mode) {
+    g_req_mode.store(static_cast<uint8_t>(mode));
+}
+
+CameraMode getMode() {
+    return static_cast<CameraMode>(g_cur_mode.load());
+}
+
+void applySettings(const NekoConfig& /*cfg*/) {
+    g_settings_dirty.store(true);
+}
+
+// Note: grabFpvFrame() & releaseFpvFrame() MUST be called from the same FreeRTOS task
+// with a short HTTP socket timeout so g_cam_mutex is never held indefinitely.
+camera_fb_t* grabFpvFrame(uint32_t timeout_ms) {
+    if (static_cast<CameraMode>(g_cur_mode.load()) != CameraMode::FpvJpeg) return nullptr;
+    if (!g_cam_mutex || xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) return nullptr;
+    if (!g_cam_inited || static_cast<CameraMode>(g_cur_mode.load()) != CameraMode::FpvJpeg) {
+        xSemaphoreGive(g_cam_mutex);
+        return nullptr;
+    }
+    camera_fb_t* fb = esp_camera_fb_get();
+    if (!fb) {
+        xSemaphoreGive(g_cam_mutex);
+        return nullptr;
+    }
+    if (!fb->buf || fb->len == 0 || fb->format != PIXFORMAT_JPEG) {
+        esp_camera_fb_return(fb);
+        xSemaphoreGive(g_cam_mutex);
+        return nullptr;
+    }
+    return fb;
+}
+
+void releaseFpvFrame(camera_fb_t* fb) {
+    if (fb) {
+        esp_camera_fb_return(fb);
+        if (g_cam_mutex) xSemaphoreGive(g_cam_mutex);
+    }
+}
+
+bool captureSnapshot(uint8_t** out_buf, size_t* out_len) {
+    if (!out_buf || !out_len || !g_cam_mutex) return false;
+    *out_buf = nullptr;
+    *out_len = 0;
+
+    if (xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(800)) != pdTRUE) return false;
+
+    const NekoConfig cfg       = g_state.config.read();
+    const CameraMode prev_mode = static_cast<CameraMode>(g_cur_mode.load());
+    bool             temp_init = false;
+
+    if (prev_mode != CameraMode::FpvJpeg) {
+        if (!initCameraLocked(CameraMode::FpvJpeg, cfg)) {
+            markCameraFailedLocked();
+            xSemaphoreGive(g_cam_mutex);
+            return false;
+        }
+        temp_init = true;
+        vTaskDelay(pdMS_TO_TICKS(80));  // Let AE/AWB settle 1-2 frames
+    }
+
+    AudioFullDuplex::playCue(AudioCueId::ShutterClick, 1.0f);
+    camera_fb_t* fb = esp_camera_fb_get();
+    bool         ok = false;
+    if (fb) {
+        if (fb->buf && fb->len > 0 && fb->format == PIXFORMAT_JPEG) {
+            uint8_t* copy = static_cast<uint8_t*>(
+                heap_caps_malloc(fb->len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+            if (copy) {
+                memcpy(copy, fb->buf, fb->len);
+                *out_buf = copy;
+                *out_len = fb->len;
+                ok       = true;
+            } else {
+                Serial.printf("[CAM] Snapshot PSRAM alloc failed (%u B)\n", static_cast<unsigned>(fb->len));
+            }
+        }
+        esp_camera_fb_return(fb);  // Always return DMA framebuffer!
+    }
+
+    if (temp_init) {
+        if (prev_mode == CameraMode::Off) {
+            deinitCameraLocked(cfg);
+        } else if (!initCameraLocked(prev_mode, cfg)) {
+            markCameraFailedLocked();
+        }
+    }
+    xSemaphoreGive(g_cam_mutex);
+    return ok;
+}
+
+bool probeSoftSleep() {
+    if (!g_cam_mutex || xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) return false;
+    const NekoConfig cfg       = g_state.config.read();
+    const CameraMode prev_mode = static_cast<CameraMode>(g_cur_mode.load());
+
+    bool ok = false;
+    if (initCameraLocked(CameraMode::AutoCv, cfg)) {
+        NekoConfig test_cfg        = cfg;
+        test_cfg.cam_soft_sleep_ok = 1;
+        deinitCameraLocked(test_cfg);
+        vTaskDelay(pdMS_TO_TICKS(50));
+        if (initCameraLocked(CameraMode::AutoCv, cfg)) {
+            camera_fb_t* fb = esp_camera_fb_get();
+            if (fb) {
+                ok = (fb->len > 0);
+                esp_camera_fb_return(fb);
+            }
+        }
+    }
+
+    if (prev_mode == CameraMode::Off) {
+        NekoConfig restore_cfg        = cfg;
+        restore_cfg.cam_soft_sleep_ok = ok ? 1 : 0;
+        deinitCameraLocked(restore_cfg);
+    } else if (!initCameraLocked(prev_mode, cfg)) {
+        markCameraFailedLocked();
+    }
+    xSemaphoreGive(g_cam_mutex);
+    return ok;
+}
+
+}  // namespace CameraOv2640

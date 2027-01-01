@@ -1,0 +1,543 @@
+#include "behavior/behavior_brain.h"
+#include "config/nvs_store.h"
+#include "core/event_queues.h"
+#include "drivers/audio_full_duplex.h"
+#include "drivers/led_ws2812.h"
+#include "drivers/sensors_safety.h"
+#include "net/ota_manager.h"
+#include "net/wifi_ble_manager.h"
+#include "safety/safety_task.h"
+
+#include <Arduino.h>
+#include <atomic>
+#include <esp_task_wdt.h>
+#include <math.h>
+#include <string.h>
+
+namespace {
+
+// =============================================================================
+// 1. Pet-Like Motion Primitive Sequencer (Pixar 90 ms Gaze Anticipation!)
+// =============================================================================
+enum class PrimitiveType : uint8_t {
+    None = 0,
+    GazeTurn,
+    HappyWiggle,
+    StartledRecoil,
+    GrumpyShake,
+    SleepySettle,
+    CuriousRoamArc
+};
+
+struct ActivePrimitive {
+    PrimitiveType type      = PrimitiveType::None;
+    uint32_t      start_ms  = 0;
+    uint32_t      dur_ms    = 0;
+    int8_t        dir       = 1;
+    float         speed     = 0.45f;
+};
+
+struct ExternalCmd {
+    std::atomic<uint8_t>  mode_req{static_cast<uint8_t>(PetMode::Auto)};
+    std::atomic<bool>     mode_dirty{false};
+    std::atomic<uint8_t>  emo_req{static_cast<uint8_t>(EmotionId::Neutral)};
+    std::atomic<uint32_t> emo_dur_ms{0};
+    std::atomic<bool>     emo_dirty{false};
+    std::atomic<float>    teleop_lin{0.0f};
+    std::atomic<float>    teleop_ang{0.0f};
+    std::atomic<uint32_t> teleop_ms{0};
+};
+
+ExternalCmd g_ext;
+
+inline float clamp01(float v) {
+    return (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
+}
+
+inline float randJitter(uint32_t& rng) {
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+    return 0.94f + 0.12f * (static_cast<float>(rng & 0xFFu) / 255.0f);
+}
+
+void behaviorBrainTask(void* /*param*/) {
+    esp_task_wdt_add(nullptr);
+    TickType_t       last_wake = xTaskGetTickCount();
+    const TickType_t period    = pdMS_TO_TICKS(20);  // 50 Hz (20 ms)
+
+    const NekoConfig init_cfg = g_state.config.read();
+    PetMoodSnapshot  mood{};
+    mood.mode      = PetMode::Auto;
+    mood.emotion   = EmotionId::Neutral;
+    mood.energy    = 0.85f;
+    mood.curiosity = 0.55f;
+    mood.affection = init_cfg.affection;
+    mood.arousal   = 0.30f;
+    mood.boredom   = 0.15f;
+
+    ActivePrimitive prim{};
+    uint32_t        rng               = micros() ^ 0x5EED1234u;
+    uint32_t        emo_hold_until_ms = 0;
+    bool            emo_hold_active   = false;
+    uint32_t        next_roam_ms      = millis() + 4500u;
+    uint32_t        dark_since_ms     = 0;
+    uint32_t        last_nvs_save_ms  = millis();
+    uint32_t        pending_pet_count = 0;
+    uint32_t        last_clap_seq     = 0;
+    uint32_t        last_startle_seq  = 0;
+    uint32_t        last_beat_seq     = 0;
+    uint32_t        last_vad_ms       = 0;
+    uint32_t        pairing_until_ms  = 0;
+    bool            cuddling          = false;
+    bool            is_sleeping       = false;
+
+    auto setEmoHold = [&](EmotionId em, uint32_t dur_ms, uint32_t now) {
+        mood.emotion      = em;
+        emo_hold_until_ms = now + dur_ms;
+        emo_hold_active   = true;
+    };
+    auto emoHoldExpired = [&](uint32_t now) -> bool {
+        if (!emo_hold_active) return true;
+        if (static_cast<int32_t>(now - emo_hold_until_ms) >= 0) {
+            emo_hold_active = false;
+            return true;
+        }
+        return false;
+    };
+
+    // Wake-up greeting chirp
+    AudioFullDuplex::playCue(AudioCueId::WakeChirp, 1.0f);
+
+    while (true) {
+        const uint32_t           now_ms = millis();
+        const SensorSnapshot     sens   = g_state.sensors.read();
+        const VisionSnapshot     vis    = g_state.vision.read();
+        const AudioSenseSnapshot aud    = g_state.audio_sense.read();
+        const NekoConfig         cfg    = g_state.config.read();
+
+        // 1. Apply external mode / emotion commands (from Web/BLE)
+        if (g_ext.mode_dirty.exchange(false)) {
+            mood.mode = static_cast<PetMode>(g_ext.mode_req.load());
+            prim.type = PrimitiveType::None;
+            if (mood.mode == PetMode::Sleep) {
+                is_sleeping = true;
+                SafetySensors::setTofSleepMode(true);
+                mood.emotion = EmotionId::SleepingSnoring;
+                LedBar::setPattern(LedPattern::Breath, 0, 80, 180, 24);
+            } else if (is_sleeping) {
+                is_sleeping = false;
+                SafetySensors::setTofSleepMode(false);
+                AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
+            }
+        }
+        if (g_ext.emo_dirty.exchange(false)) {
+            setEmoHold(static_cast<EmotionId>(g_ext.emo_req.load()), g_ext.emo_dur_ms.load(), now_ms);
+        }
+
+        // 2. Integrate 5 Organic Drives at 50 Hz (dt = 0.02s -> per-min / 3000)
+        constexpr float kPerMinStep = 0.02f / 60.0f;
+        if (is_sleeping) {
+            mood.energy  = clamp01(mood.energy + 0.060f * kPerMinStep);
+            mood.arousal = clamp01(mood.arousal * 0.996f);
+        } else {
+            const bool driving = (prim.type != PrimitiveType::None);
+            mood.energy    = clamp01(mood.energy - (driving ? 0.030f : 0.015f) * kPerMinStep);
+            mood.curiosity = clamp01(mood.curiosity + ((mood.energy > 0.35f) ? 0.025f : -0.010f) * kPerMinStep);
+            mood.affection = clamp01(mood.affection - 0.003f * kPerMinStep);
+            mood.boredom   = clamp01(mood.boredom + 0.030f * kPerMinStep);
+            mood.arousal   = clamp01(mood.arousal + (0.25f - mood.arousal) * 0.0008f);
+        }
+
+        // Auto audio ducking when battery <= 20% or FPV active
+        AudioFullDuplex::setDucking((sens.battery_pct <= 20) || vis.cam_active);
+
+        // 3. Process Tier-0 Safety Events (highest priority emotion & sound reaction)
+        SafetyEvent sev{};
+        while (EventQueues::recvSafety(sev)) {
+            prim.type         = PrimitiveType::None;
+            is_sleeping       = false;
+            SafetySensors::setTofSleepMode(false);
+            mood.arousal      = clamp01(mood.arousal + 0.50f);
+            mood.boredom      = clamp01(mood.boredom - 0.40f);
+
+            switch (sev.type) {
+                case SafetyEventType::CliffLeft:
+                case SafetyEventType::CliffRight:
+                case SafetyEventType::CliffBoth:
+                case SafetyEventType::ObstacleEmergency:
+                    mood.emotion      = EmotionId::StartledScared;
+                    emo_hold_until_ms = now_ms + 1800u;
+                    AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 110, 20, 88);
+                    break;
+                case SafetyEventType::LedgeTrap:
+                case SafetyEventType::MotorStall:
+                    mood.emotion      = EmotionId::DizzyConfused;
+                    emo_hold_until_ms = now_ms + 2800u;
+                    AudioFullDuplex::playCue(AudioCueId::DizzyWhimper, randJitter(rng));
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 55, 30, 80);
+                    break;
+                case SafetyEventType::LowBattery20:
+                case SafetyEventType::LowBattery10:
+                    mood.emotion      = EmotionId::SleepyDrowsy;
+                    emo_hold_until_ms = now_ms + 2500u;
+                    AudioFullDuplex::playCue(AudioCueId::LowBatteryChime, 1.0f);
+                    LedBar::setPattern(LedPattern::Breath, 255, 140, 20, 60);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        // 4. Process Tier-1 Touch Events (TTP223 roof gestures)
+        TouchEvent tev{};
+        while (EventQueues::recvTouch(tev)) {
+            mood.boredom = clamp01(mood.boredom - 0.45f);
+            if (is_sleeping && tev.type != TouchEventType::FactoryResetProgress &&
+                tev.type != TouchEventType::FactoryResetTrigger) {
+                is_sleeping = false;
+                SafetySensors::setTofSleepMode(false);
+                AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
+            }
+
+            switch (tev.type) {
+                case TouchEventType::Tap:
+                    if (OtaManager::getOverlayOverride() == OverlayMode::OtaConfirmTap) {
+                        OtaManager::confirmByRoofTap();
+                        AudioFullDuplex::playCue(AudioCueId::PairingChime, 1.0f);
+                        break;
+                    }
+                    mood.emotion      = EmotionId::CuriousInspecting;
+                    emo_hold_until_ms = now_ms + 2200u;
+                    AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
+                    LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 72);
+                    break;
+                case TouchEventType::OtaConfirmTap:
+                    OtaManager::confirmByRoofTap();
+                    AudioFullDuplex::playCue(AudioCueId::PairingChime, 1.0f);
+                    break;
+                case TouchEventType::Pet:
+                    ++pending_pet_count;
+                    mood.affection = clamp01(mood.affection + 0.18f);
+                    mood.arousal   = clamp01(mood.arousal - 0.10f);
+                    setEmoHold(EmotionId::HappyPurring, 3200u, now_ms);
+                    AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                    LedBar::setPattern(LedPattern::Breath, 0, 255, 200, 76);
+                    prim = {PrimitiveType::HappyWiggle, now_ms, 560u, 1, 0.42f};
+                    break;
+                case TouchEventType::CuddleStart:
+                    ++pending_pet_count;
+                    cuddling       = true;
+                    mood.affection = clamp01(mood.affection + 0.22f);
+                    setEmoHold(EmotionId::ShyAffectionate, 4000u, now_ms);
+                    AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng));
+                    LedBar::setPattern(LedPattern::Breath, 120, 220, 255, 56);
+                    break;
+                case TouchEventType::CuddleEnd:
+                    cuddling = false;
+                    break;
+                case TouchEventType::GrumpyPoke:
+                    mood.affection    = clamp01(mood.affection - 0.12f);
+                    mood.emotion      = EmotionId::GrumpyAnnoyed;
+                    emo_hold_until_ms = now_ms + 2600u;
+                    AudioFullDuplex::playCue(AudioCueId::GrumpyGrumble, randJitter(rng));
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 70, 25, 78);
+                    prim = {PrimitiveType::GrumpyShake, now_ms, 420u, 1, 0.58f};
+                    break;
+                case TouchEventType::PairingHold: {
+                    WifiBleManager::enterPairingMode(180000u);
+                    OverlayState ov = g_state.overlay.read();
+                    ov.mode         = OverlayMode::PairingPin;
+                    strncpy(ov.pin_text, cfg.setup_pin_plain, sizeof(ov.pin_text) - 1);
+                    ov.pin_text[sizeof(ov.pin_text) - 1] = '\0';
+                    g_state.overlay.write(ov);
+                    pairing_until_ms = now_ms + 180000u;  // 3-min pairing window
+                    AudioFullDuplex::playCue(AudioCueId::PairingChime, 1.0f);
+                    LedBar::setPattern(LedPattern::PairingPulse, 0, 140, 255, 80);
+                    break;
+                }
+                case TouchEventType::FactoryResetProgress: {
+                    OverlayState ov = g_state.overlay.read();
+                    ov.mode         = OverlayMode::FactoryResetCountdown;
+                    ov.progress_pct = tev.param;
+                    g_state.overlay.write(ov);
+                    break;
+                }
+                case TouchEventType::FactoryResetCancel: {
+                    OverlayState ov = g_state.overlay.read();
+                    if (ov.mode == OverlayMode::FactoryResetCountdown) {
+                        ov.mode = OverlayMode::None;
+                        g_state.overlay.write(ov);
+                    }
+                    break;
+                }
+                case TouchEventType::FactoryResetTrigger: {
+                    // Brake motors immediately & unsubscribe TWDT before terminal flash wipe + reboot!
+                    g_state.motion.write({0.0f, 0.0f, true, now_ms ? now_ms : 1u});
+                    esp_task_wdt_delete(nullptr);
+                    AudioFullDuplex::playCue(AudioCueId::ResetBeep, 1.0f);
+                    vTaskDelay(pdMS_TO_TICKS(150));
+                    NvsStore::factoryReset();
+                    ESP.restart();
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+
+        // Auto-dismiss Pairing PIN overlay after 3 min
+        if (pairing_until_ms != 0 && static_cast<int32_t>(now_ms - pairing_until_ms) >= 0) {
+            pairing_until_ms = 0;
+            OverlayState ov  = g_state.overlay.read();
+            if (ov.mode == OverlayMode::PairingPin) {
+                ov.mode = OverlayMode::None;
+                g_state.overlay.write(ov);
+            }
+        }
+
+        // 5. Process Tier-1 Acoustic Events (Startle / Double-Clap / Voice Activity / Beat)
+        if (aud.startle_seq != last_startle_seq) {
+            last_startle_seq  = aud.startle_seq;
+            is_sleeping       = false;
+            SafetySensors::setTofSleepMode(false);
+            mood.arousal      = clamp01(mood.arousal + 0.65f);
+            mood.emotion      = EmotionId::StartledScared;
+            emo_hold_until_ms = now_ms + 2000u;
+            AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
+            LedBar::setPattern(LedPattern::Solid, 220, 250, 255, 92);
+            prim = {PrimitiveType::StartledRecoil, now_ms, 340u, 1, 0.68f};
+        } else if (aud.clap_seq != last_clap_seq) {
+            last_clap_seq     = aud.clap_seq;
+            is_sleeping       = false;
+            SafetySensors::setTofSleepMode(false);
+            mood.arousal      = clamp01(mood.arousal + 0.35f);
+            mood.boredom      = clamp01(mood.boredom - 0.50f);
+            mood.emotion      = EmotionId::ExcitedPlayful;
+            emo_hold_until_ms = now_ms + 3000u;
+            AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+            LedBar::setPattern(LedPattern::Chase, 0, 229, 255, 84);
+            const int8_t d = (vis.motion_detected && vis.motion_x < -0.15f) ? -1 : 1;
+            prim           = {PrimitiveType::HappyWiggle, now_ms, 560u, d, 0.48f};
+        } else if (aud.vad_active && !is_sleeping && (now_ms - last_vad_ms) > 3500u &&
+                   static_cast<int32_t>(now_ms - emo_hold_until_ms) >= 0) {
+            last_vad_ms       = now_ms;
+            mood.emotion      = EmotionId::AlertListening;
+            emo_hold_until_ms = now_ms + 2000u;
+            AudioFullDuplex::playCue(AudioCueId::ListeningHmm, randJitter(rng));
+            LedBar::setPattern(LedPattern::Solid, 0, 210, 255, 64);
+            if (vis.motion_detected && fabsf(vis.motion_x) > 0.25f) {
+                prim = {PrimitiveType::GazeTurn, now_ms, 360u,
+                        static_cast<int8_t>(vis.motion_x > 0.0f ? 1 : -1), 0.42f};
+            }
+        }
+
+        // Dance Mode beat-reactive wiggles (cliff-safe in-place wiggle)
+        if (mood.mode == PetMode::Dance && aud.beat_seq != last_beat_seq) {
+            last_beat_seq = aud.beat_seq;
+            mood.emotion  = EmotionId::ExcitedPlayful;
+            LedBar::setPattern(LedPattern::Chase, 0, 240, 255, 88);
+            if (prim.type == PrimitiveType::None) {
+                const int8_t d = (aud.beat_seq & 1u) ? 1 : -1;
+                prim           = {PrimitiveType::GazeTurn, now_ms, 240u, d, 0.45f};
+            }
+        }
+
+        // 6. Compute MotionIntent & Synchronized Eye Gaze (Pixar 90 ms Anticipation!)
+        float out_lin  = 0.0f;
+        float out_ang  = 0.0f;
+        float gaze_x   = 0.0f;
+        float gaze_y   = 0.0f;
+
+        if (SafetyTask::isReflexActive()) {
+            // Tier-0 owns motors; eyes look down toward cliff
+            gaze_y = 0.70f;
+        } else if (mood.mode == PetMode::Manual) {
+            const uint32_t t_ms = g_ext.teleop_ms.load();
+            if (t_ms != 0u && (now_ms - t_ms) <= 300u) {
+                out_lin = g_ext.teleop_lin.load();
+                out_ang = g_ext.teleop_ang.load();
+                gaze_x  = out_ang;
+                if (static_cast<int32_t>(now_ms - emo_hold_until_ms) >= 0) {
+                    mood.emotion = (fabsf(out_lin) > 0.70f) ? EmotionId::ExcitedPlayful : EmotionId::Exploring;
+                }
+            }
+        } else if (prim.type != PrimitiveType::None) {
+            const uint32_t el = now_ms - prim.start_ms;
+            if (el >= prim.dur_ms) {
+                prim.type = PrimitiveType::None;
+            } else {
+                switch (prim.type) {
+                    case PrimitiveType::GazeTurn:
+                        // First 90 ms = pure eye anticipation BEFORE body turns!
+                        gaze_x = static_cast<float>(prim.dir) * 0.85f;
+                        if (el >= 90u) {
+                            out_ang = static_cast<float>(prim.dir) * prim.speed;
+                        }
+                        break;
+                    case PrimitiveType::HappyWiggle: {
+                        const uint32_t step = el / 110u;
+                        const int8_t   sgn  = (step & 1u) ? -1 : 1;
+                        gaze_x              = static_cast<float>(sgn) * 0.45f;
+                        out_ang             = (step < 3u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
+                        out_lin             = (step == 3u) ? 0.35f : 0.0f;
+                        break;
+                    }
+                    case PrimitiveType::StartledRecoil:
+                        gaze_y  = -0.25f;
+                        out_lin = (el < 180u) ? -prim.speed : 0.0f;
+                        out_ang = (el >= 220u && el < 320u) ? (((el / 50u) & 1u) ? 0.30f : -0.30f) : 0.0f;
+                        break;
+                    case PrimitiveType::GrumpyShake: {
+                        const int8_t sgn = ((el / 90u) & 1u) ? -1 : 1;
+                        gaze_x           = static_cast<float>(sgn) * 0.55f;
+                        out_ang          = (el < 270u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
+                        out_lin          = (el >= 270u) ? -0.35f : 0.0f;
+                        break;
+                    }
+                    case PrimitiveType::SleepySettle:
+                        gaze_y  = 0.45f;
+                        out_ang = (el < 400u) ? 0.25f : ((el < 700u) ? -0.20f : 0.0f);
+                        break;
+                    case PrimitiveType::CuriousRoamArc:
+                        gaze_x = static_cast<float>(prim.dir) * 0.55f;
+                        if (el >= 90u) {
+                            out_lin = prim.speed;
+                            out_ang = static_cast<float>(prim.dir) * 0.22f;
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+        } else if (mood.mode == PetMode::Auto || mood.mode == PetMode::Follow) {
+            // Tier-1 Hand Inspection via VL53L0X (85..340 mm) -> curious approach stopping at ~120 mm!
+            if (!is_sleeping && !sens.tof_fault && sens.tof_mm >= 85 && sens.tof_mm <= 340) {
+                if (static_cast<int32_t>(now_ms - emo_hold_until_ms) >= 0) {
+                    mood.emotion = EmotionId::CuriousInspecting;
+                }
+                gaze_y = (sens.tof_mm < 150) ? 0.25f : 0.0f;
+                if (sens.tof_mm > 135) {
+                    out_lin = 0.28f;
+                } else if (sens.tof_mm < 105) {
+                    out_lin = -0.24f;
+                }
+            } else {
+                // Tier-2 Autonomous Pet Life (Dark-room / Low-energy sleep + Curious desk roams)
+                if (vis.cam_active && vis.ambient_luma < 25) {
+                    if (dark_since_ms == 0) dark_since_ms = now_ms;
+                } else {
+                    dark_since_ms = 0;
+                }
+
+                const bool should_sleep = (mood.energy < 0.16f) ||
+                                          (dark_since_ms != 0 && (now_ms - dark_since_ms) > 20000u && mood.arousal < 0.35f);
+                if (!is_sleeping && should_sleep) {
+                    is_sleeping  = true;
+                    mood.emotion = EmotionId::SleepingSnoring;
+                    SafetySensors::setTofSleepMode(true);
+                    AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
+                    LedBar::setPattern(LedPattern::Breath, 0, 70, 170, 22);
+                    prim = {PrimitiveType::SleepySettle, now_ms, 850u, 1, 0.25f};
+                } else if (!is_sleeping && !cuddling && sens.battery_pct > 10 && emoHoldExpired(now_ms)) {
+                    if (mood.energy < 0.28f) {
+                        mood.emotion = EmotionId::SleepyDrowsy;
+                    } else if (static_cast<int32_t>(now_ms - next_roam_ms) >= 0 && mood.curiosity > 0.45f) {
+                        // Advance PRNG every roam so direction & interval stay organically varied
+                        rng ^= rng << 13;
+                        rng ^= rng >> 17;
+                        rng ^= rng << 5;
+                        mood.emotion   = EmotionId::Exploring;
+                        const int8_t d = ((rng & 1u) ? 1 : -1);
+                        prim           = {PrimitiveType::CuriousRoamArc, now_ms, 1100u, d, 0.38f};
+                        next_roam_ms   = now_ms + 3800u + (rng % 2600u);
+                        LedBar::setPattern(LedPattern::Breath, 0, 220, 255, 56);
+                    } else if (mood.affection > 0.72f) {
+                        mood.emotion = EmotionId::HappyPurring;
+                    } else {
+                        mood.emotion = EmotionId::Neutral;
+                    }
+                }
+            }
+        }
+
+        // 7. Publish synchronized MotionIntent, EyeStateSnapshot, and PetMoodSnapshot
+        MotionIntent mi{};
+        mi.linear          = out_lin;
+        mi.angular         = out_ang;
+        mi.emergency_brake = false;
+        mi.seq_ms          = (now_ms == 0u) ? 1u : now_ms;
+        g_state.motion.write(mi);
+
+        EyeStateSnapshot es = g_state.eye.read();
+        es.emotion          = mood.emotion;
+        es.gaze_x           = gaze_x;
+        es.gaze_y           = gaze_y;
+        es.arousal          = mood.arousal;
+        g_state.eye.write(es);
+
+        g_state.mood.write(mood);
+
+        // Sync live battery/charging into HUD
+        OverlayState ov = g_state.overlay.read();
+        if (ov.battery_pct != sens.battery_pct || ov.charging != sens.charging) {
+            ov.battery_pct = sens.battery_pct;
+            ov.charging    = sens.charging;
+            g_state.overlay.write(ov);
+        }
+
+        // Rate-limited persistent pet memory save (every 15 min, ONLY when stationary & safe so flash erase never stalls driving!)
+        const bool stationary_safe = (prim.type == PrimitiveType::None) &&
+                                     (out_lin == 0.0f) && (out_ang == 0.0f) &&
+                                     !SafetyTask::isReflexActive();
+        if (stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u)) {
+            struct MemSaveCtx {
+                float    affection;
+                uint32_t pets;
+            } save_ctx{mood.affection, pending_pet_count};
+            auto mut = [](NekoConfig& c, void* p) {
+                const auto* m = static_cast<const MemSaveCtx*>(p);
+                c.affection   = m->affection;
+                c.pet_count += m->pets;
+                c.uptime_minutes += 15u;
+            };
+            if (NvsStore::update(mut, &save_ctx)) {
+                last_nvs_save_ms  = now_ms;
+                pending_pet_count = 0;
+            }
+        }
+
+        esp_task_wdt_reset();
+        vTaskDelayUntil(&last_wake, period);
+    }
+}
+
+}  // namespace
+
+namespace BehaviorBrain {
+
+bool start() {
+    const BaseType_t ok = xTaskCreatePinnedToCore(
+        behaviorBrainTask, "BehaviorBrain", 4096, nullptr, 4, nullptr, 1);
+    return ok == pdPASS;
+}
+
+void setMode(PetMode mode) {
+    g_ext.mode_req.store(static_cast<uint8_t>(mode));
+    g_ext.mode_dirty.store(true);
+}
+
+void triggerEmotion(EmotionId emo, uint32_t duration_ms) {
+    g_ext.emo_req.store(static_cast<uint8_t>(emo));
+    g_ext.emo_dur_ms.store(duration_ms);
+    g_ext.emo_dirty.store(true);
+}
+
+void setTeleopVelocity(float linear, float angular, uint32_t now_ms) {
+    g_ext.teleop_lin.store(linear);
+    g_ext.teleop_ang.store(angular);
+    g_ext.teleop_ms.store(now_ms == 0u ? 1u : now_ms);
+}
+
+}  // namespace BehaviorBrain

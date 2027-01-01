@@ -90,10 +90,21 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 4. Seat the 1.69" IPS display into the rear guide rails of `04_visor_bezel_BLACK.stl` together with the OV2640 camera and VL53L0X sensor. Route the 20 mm camera ribbon into the ESP32-S3-CAM and connect the display harness through the front opening, then press the bezel flush into the shell.
 5. Press the four 44 mm rubber wheels onto the N20 D-shafts, plug in the 9V 2S battery, and close `03_battery_door_BLACK.stl` with 1× M2 × 6 mm screw.
 
+## Firmware and mobile app
+
+The ESP32-S3 PlatformIO firmware lives in [`firmware/`](firmware/) (built on `pioarduino` / ESP-IDF 5.3 with FreeRTOS dual-core separation).
+
+- **Real-time Core 1:** 100 Hz cliff and ToF obstacle safety reflex (`DRV8833` 20 kHz PWM capped at 70% on 2S `VBAT`, 45 ms reversal brake dead-time), 60 FPS procedural cyan-blue SDF eye engine (12 emotions with 2nd-order spring physics), 50 Hz 5-drive autonomous pet brain with 90 ms gaze anticipation, and 16 kHz shared full-duplex I2S audio (14 procedural pet cues + clap/VAD/beat sensing).
+- **Network Core 0:** Automatic 3-slot Wi-Fi with fallback to low-power `BLE_OFFLINE` (works without any router), NimBLE v2.1.2 LESC 6-digit passkey + MITM bonding, WebSocket + HTTP Bearer/Cookie auth, on-demand Port 81 MJPEG FPV stream with red `LIVE` privacy dot, and roof-tap confirmed dual-slot OTA with 10 s rollback protection.
+- **Documentation:** See [`WIRING.md`](WIRING.md) for the exact 17-pin ESP32-S3-CAM wiring map and [`PROTOCOL.md`](PROTOCOL.md) for the unified Wi-Fi WebSocket / HTTP / BLE GATT API designed for the companion Flutter mobile app.
+
 ## Repository layout
 
 ```text
 ├── index.html                          # Interactive 3D web viewer (GitHub Pages)
+├── WIRING.md                           # Exact 17-GPIO hardware wiring and resistor ladders
+├── PROTOCOL.md                         # Unified Wi-Fi + BLE GATT API for Flutter app
+├── firmware/                           # PlatformIO ESP32-S3 firmware (Cores 0 & 1)
 ├── cad/
 │   ├── build_printable_stls.py         # Parametric Blender script for the 6 STLs and fit audit
 │   ├── build_showcase.py               # Parametric Blender script for .blend, .glb and renders

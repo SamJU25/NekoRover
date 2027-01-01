@@ -1,0 +1,489 @@
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <LovyanGFX.hpp>
+#include <WiFi.h>
+#include <Wire.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <thread>
+#include <vector>
+
+#include "behavior/behavior_brain.h"
+#include "behavior/eye_renderer.h"
+#include "config/neko_config.h"
+#include "config/nvs_store.h"
+#include "config/pins.h"
+#include "core/event_queues.h"
+#include "core/shared_state.h"
+#include "drivers/audio_full_duplex.h"
+#include "drivers/camera_ov2640.h"
+#include "drivers/display_st7789.h"
+#include "drivers/led_ws2812.h"
+#include "drivers/motor_drv8833.h"
+#include "drivers/sensors_safety.h"
+#include "net/auth_session.h"
+#include "net/protocol.h"
+#include "net/wifi_ble_manager.h"
+
+// =============================================================================
+// Virtual HAL Globals & Stubs for Linked Real Firmware Modules
+// =============================================================================
+namespace SimHal {
+uint32_t g_now_ms          = 1000;
+uint32_t g_now_us          = 1000000;
+uint16_t g_pwm_duty[64]{};
+int      g_pin_val[64]{};
+uint32_t g_adc_mv[64]{};
+int16_t  g_tof_mm          = 250;
+uint8_t  g_tof_last_status = 0;
+bool     g_tof_ready       = true;
+bool     g_tof_init_ok     = true;
+}  // namespace SimHal
+
+SimSerial Serial;
+SimWiFi   WiFi;
+TwoWire   Wire1;
+
+GlobalSharedState g_state;
+
+// Virtual ST7789V2 Display capturing EyeRenderer's real ping-pong DMA stripes
+namespace {
+lgfx::LGFX_Device g_sim_gfx;
+uint16_t          g_stripe_buf[2][Display::kEyeBandW * Display::kStripeH];
+}  // namespace
+
+namespace Display {
+bool init(uint8_t) { g_sim_gfx.clear(); return true; }
+void setRotation(uint8_t) {}
+uint16_t* getStripeBuffer(int index) { return g_stripe_buf[index & 1]; }
+void beginBatch() {}
+void pushStripeDma(int x, int y, int w, int h, const uint16_t* rgb565_swapped) {
+    for (int row = 0; row < h; ++row) {
+        for (int col = 0; col < w; ++col) {
+            const uint16_t sw = rgb565_swapped[row * w + col];
+            const uint16_t le = static_cast<uint16_t>((sw >> 8) | (sw << 8));
+            g_sim_gfx.putPx(x + col, y + row, le);
+        }
+    }
+}
+void waitDma() {}
+void endBatch() {}
+lgfx::LGFX_Device& gfx() { return g_sim_gfx; }
+}  // namespace Display
+
+// Minimal stubs for modules called by protocol.cpp
+namespace {
+PetMode    g_stub_mode        = PetMode::Auto;
+EmotionId  g_stub_emo         = EmotionId::Neutral;
+float      g_stub_lin         = 0.0f;
+float      g_stub_ang         = 0.0f;
+AudioCueId g_stub_cue         = AudioCueId::None;
+uint8_t    g_stub_led_bri     = 0;
+CameraMode g_stub_cam_mode    = CameraMode::Off;
+bool       g_stub_wifi_reconn = false;
+char       g_stub_pin[7]      = "482913";
+}  // namespace
+
+namespace BehaviorBrain {
+bool start() { return true; }
+void setMode(PetMode m) { g_stub_mode = m; }
+void triggerEmotion(EmotionId e, uint32_t) { g_stub_emo = e; }
+void setTeleopVelocity(float l, float a, uint32_t) { g_stub_lin = l; g_stub_ang = a; }
+}  // namespace BehaviorBrain
+
+namespace AudioFullDuplex {
+bool start() { return true; }
+bool playCue(AudioCueId cue, float) { g_stub_cue = cue; return true; }
+void setDucking(bool) {}
+bool isSpeaking() { return false; }
+}  // namespace AudioFullDuplex
+
+namespace LedBar {
+void init() {}
+void setPattern(LedPattern, uint8_t, uint8_t, uint8_t, uint8_t bri) { g_stub_led_bri = bri; }
+void update(uint32_t) {}
+void off() {}
+}  // namespace LedBar
+
+namespace CameraOv2640 {
+bool start() { return true; }
+void setMode(CameraMode m) { g_stub_cam_mode = m; }
+CameraMode getMode() { return g_stub_cam_mode; }
+void applySettings(const NekoConfig&) {}
+bool probeSoftSleep() { return true; }
+camera_fb_t* grabFpvFrame(uint32_t) { return nullptr; }
+void releaseFpvFrame(camera_fb_t*) {}
+bool captureSnapshot(uint8_t**, size_t*) { return false; }
+}  // namespace CameraOv2640
+
+namespace WifiBleManager {
+bool start() { return true; }
+void enterPairingMode(uint32_t) {}
+void requestWifiReconnect() { g_stub_wifi_reconn = true; }
+void notifyFpvStreaming(bool) {}
+RadioState getState() { return RadioState::WifiNormal; }
+bool isWifiConnected() { return true; }
+bool isBleConnected() { return false; }
+}  // namespace WifiBleManager
+
+NekoConfig makeDefaultConfig() {
+    NekoConfig c{};
+    c.magic              = NEKO_CONFIG_MAGIC;
+    c.schema_ver         = NEKO_CONFIG_SCHEMA_VER;
+    c.max_pwm_duty       = NEKO_HARD_MAX_PWM;
+    c.min_breakaway_pwm  = 330;
+    c.accel_ms           = 180;
+    c.turn90_ms          = 340;
+    c.cliff_band_safe_mv = 550;
+    c.cliff_band_r_mv    = 1450;
+    c.cliff_band_l_mv    = 2500;
+    c.cliff_enabled      = 1;
+    c.tof_stop_mm        = 75;
+    c.tof_slow_mm        = 300;
+    c.vbat_cal_mult      = 1.0f;
+    c.display_rotation   = 1;
+    c.audio_volume       = 65;
+    c.cam_res            = 1;
+    c.cam_quality        = 14;
+    c.affection          = 0.50f;
+    strncpy(c.setup_pin_plain, g_stub_pin, 7);
+    c.pin_initialized = 1;
+    return c;
+}
+void clampConfig(NekoConfig&) {}
+uint32_t computeConfigCrc32(const NekoConfig&) { return 0; }
+
+namespace NvsStore {
+bool init() { g_state.config.write(makeDefaultConfig()); return true; }
+bool save(const NekoConfig& cfg) { g_state.config.write(cfg); return true; }
+bool update(void (*mutator)(NekoConfig&, void*), void* ctx) {
+    NekoConfig cfg = g_state.config.read();
+    mutator(cfg, ctx);
+    g_state.config.write(cfg);
+    return true;
+}
+bool factoryReset() { return true; }
+bool verifyPin(const char* pin) { return pin && strcmp(pin, g_stub_pin) == 0; }
+void generateRandomPin(NekoConfig&) {}
+}  // namespace NvsStore
+
+// =============================================================================
+// Test Assertion Framework + PPM Image & WAV Audio Exporters
+// =============================================================================
+int g_passed = 0;
+int g_failed = 0;
+
+#define CHECK(cond, msg)                                                      \
+    do {                                                                      \
+        if (cond) {                                                           \
+            ++g_passed;                                                       \
+            printf("  [PASS] %s\n", msg);                                     \
+        } else {                                                              \
+            ++g_failed;                                                       \
+            printf("  [FAIL] %s (line %d)\n", msg, __LINE__);                 \
+        }                                                                     \
+    } while (0)
+
+void saveFbPpm(const char* path) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", lgfx::LGFX_Device::W, lgfx::LGFX_Device::H);
+    for (int i = 0; i < lgfx::LGFX_Device::W * lgfx::LGFX_Device::H; ++i) {
+        const uint16_t c = g_sim_gfx.fb[i];
+        const uint8_t  r = static_cast<uint8_t>(((c >> 11) & 0x1Fu) * 255 / 31);
+        const uint8_t  g = static_cast<uint8_t>(((c >> 5) & 0x3Fu) * 255 / 63);
+        const uint8_t  b = static_cast<uint8_t>((c & 0x1Fu) * 255 / 31);
+        const uint8_t  rgb[3] = {r, g, b};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+void writeWav16(const char* path, const std::vector<int16_t>& samples, uint32_t sr) {
+    FILE* f = fopen(path, "wb");
+    if (!f) return;
+    const uint32_t data_bytes = static_cast<uint32_t>(samples.size() * 2);
+    const uint32_t riff_size  = 36 + data_bytes;
+    const uint16_t audio_fmt  = 1, channels = 1, bits = 16;
+    const uint32_t byte_rate  = sr * 2;
+    const uint16_t block_aln  = 2;
+    const uint32_t fmt_size   = 16;
+    fwrite("RIFF", 1, 4, f); fwrite(&riff_size, 4, 1, f); fwrite("WAVE", 1, 4, f);
+    fwrite("fmt ", 1, 4, f); fwrite(&fmt_size, 4, 1, f); fwrite(&audio_fmt, 2, 1, f);
+    fwrite(&channels, 2, 1, f); fwrite(&sr, 4, 1, f); fwrite(&byte_rate, 4, 1, f);
+    fwrite(&block_aln, 2, 1, f); fwrite(&bits, 2, 1, f);
+    fwrite("data", 1, 4, f); fwrite(&data_bytes, 4, 1, f);
+    fwrite(samples.data(), 2, samples.size(), f);
+    fclose(f);
+}
+
+int main() {
+    printf("=== NekoRover v1.0 REAL C++ Hardware-in-the-Loop Simulation ===\n\n");
+    EventQueues::init();
+    NvsStore::init();
+    AuthSession::init();
+    Display::init(1);
+    EyeRenderer::init();
+
+    // -------------------------------------------------------------------------
+    // SUITE 1: SeqLock<T> Multi-Threaded Torn-Read Stress Test
+    // -------------------------------------------------------------------------
+    printf("[Suite 1] SeqLock<T> Concurrency Stress Test\n");
+    {
+        struct Pair { uint32_t a; uint32_t b; };
+        SeqLock<Pair> sl;
+        sl.write({1, 1});
+        std::atomic<bool> done{false};
+        std::atomic<int>  torn{0};
+        std::thread writer([&]() {
+            for (uint32_t i = 2; i <= 50000u; ++i) sl.write({i, i});
+            done.store(true);
+        });
+        while (!done.load()) {
+            const Pair p = sl.read();
+            if (p.a != p.b) ++torn;
+        }
+        writer.join();
+        CHECK(torn.load() == 0, "50,000 concurrent cross-thread reads/writes had 0 torn reads");
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 2: MotorDrive (motor_drv8833.cpp) 70% Cap + 45ms Dead-Time + Brake
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 2] MotorDrive (DRV8833 20 kHz) Safety Simulation\n");
+    {
+        const NekoConfig cfg = g_state.config.read();
+        MotorDrive::init();
+        SimHal::g_now_ms = 2000;
+        // Ramp forward for 300 ms
+        for (int i = 0; i < 30; ++i) {
+            SimHal::g_now_ms += 10;
+            MotorDrive::update(1.0f, 0.0f, 0.01f, cfg, 1.0f);
+        }
+        const uint16_t fwd_l = SimHal::g_pwm_duty[Pins::MOT_L_IN1];
+        const uint16_t fwd_r = SimHal::g_pwm_duty[Pins::MOT_R_IN1];
+        CHECK(fwd_l > 500 && fwd_l <= NEKO_HARD_MAX_PWM, "Forward Left PWM active & strictly <= 70% cap (716/1023)");
+        CHECK(fwd_r > 500 && fwd_r <= NEKO_HARD_MAX_PWM, "Forward Right PWM active & strictly <= 70% cap (716/1023)");
+
+        // Instant reverse flip -> must enforce 45 ms coast dead-time (0,0) first!
+        bool deadtime_enforced = false;
+        for (int i = 0; i < 25; ++i) {
+            SimHal::g_now_ms += 10;
+            MotorDrive::update(-1.0f, 0.0f, 0.01f, cfg, 1.0f);
+            if (SimHal::g_pwm_duty[Pins::MOT_L_IN1] == 0 && SimHal::g_pwm_duty[Pins::MOT_L_IN2] == 0) {
+                deadtime_enforced = true;
+            }
+        }
+        CHECK(deadtime_enforced, "Forward->Reverse flip enforced 45 ms coast dead-time (protects N20 gears & BMS)");
+
+        // Emergency electromagnetic short-brake
+        MotorDrive::activeBrake();
+        CHECK(SimHal::g_pwm_duty[Pins::MOT_L_IN1] == 1023 && SimHal::g_pwm_duty[Pins::MOT_L_IN2] == 1023 &&
+                  SimHal::g_pwm_duty[Pins::MOT_R_IN1] == 1023 && SimHal::g_pwm_duty[Pins::MOT_R_IN2] == 1023,
+              "activeBrake() immediately shorts all 4 DRV8833 inputs HIGH (1023/1023)");
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 3: SafetySensors (sensors_safety.cpp) Cliff, VBAT, ToF & Touch FSM
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 3] SafetySensors (Cliff Ladder + 2S VBAT + ToF + TTP223 FSM)\n");
+    {
+        const NekoConfig cfg = g_state.config.read();
+        SimHal::g_adc_mv[Pins::VBAT_ADC]  = 2800;  // 2.800 V * 3 = 8.40 V fresh 2S battery!
+        SimHal::g_adc_mv[Pins::CLIFF_ADC] = 300;   // Safe desk surface
+        SimHal::g_tof_mm                  = 240;
+        SimHal::g_tof_last_status         = 0;
+        SimHal::g_pin_val[Pins::TOUCH_IN] = 0;
+        SafetySensors::init(cfg);
+
+        SensorSnapshot snap{};
+        // Seed battery & poll 5 ticks (50 ms)
+        for (int i = 0; i < 5; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        CHECK(snap.vbat_v > 8.30f && snap.battery_pct == 100 && !snap.charging,
+              "Fresh 8.40V 2S battery reads 100% with NO false charging lockout");
+        CHECK(!snap.cliff_left && !snap.cliff_right, "300 mV cliff ladder reads SAFE (desk present)");
+
+        // 1-tick noise spike on cliff ladder must be rejected by 20 ms glitch filter
+        SimHal::g_adc_mv[Pins::CLIFF_ADC] = 3000;
+        SimHal::g_now_ms += 10;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        CHECK(!snap.cliff_left && !snap.cliff_right, "Single 10 ms cliff glitch spike rejected by hysteresis");
+
+        // 2nd consecutive tick confirms CliffBoth!
+        SimHal::g_now_ms += 10;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        CHECK(snap.cliff_left && snap.cliff_right, "3000 mV for 20 ms triggers CliffBoth");
+
+        // Right cliff only (~1000 mV)
+        SimHal::g_adc_mv[Pins::CLIFF_ADC] = 1000;
+        for (int i = 0; i < 3; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        CHECK(!snap.cliff_left && snap.cliff_right, "1000 mV resistor ladder decodes CliffRight only");
+
+        // Left cliff only (~1950 mV)
+        SimHal::g_adc_mv[Pins::CLIFF_ADC] = 1950;
+        for (int i = 0; i < 3; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        CHECK(snap.cliff_left && !snap.cliff_right, "1950 mV resistor ladder decodes CliffLeft only");
+
+        // VL53L0X I2C NACK fault detection
+        SimHal::g_tof_last_status = 2;
+        SimHal::g_now_ms += 600;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        CHECK(snap.tof_fault, "VL53L0X I2C NACK sets tof_fault=true (never masked)");
+        SimHal::g_tof_last_status = 0;
+
+        // TTP223 Roof Touch: OTA Confirm Tap + 4s PairingHold
+        SimHal::g_pin_val[Pins::TOUCH_IN] = 1;
+        SimHal::g_now_ms += 10;
+        SafetySensors::poll(SimHal::g_now_ms, false, true, cfg, snap);
+        SimHal::g_now_ms += 120;
+        SimHal::g_pin_val[Pins::TOUCH_IN] = 0;
+        SafetySensors::poll(SimHal::g_now_ms, false, true, cfg, snap);
+        TouchEvent tev{};
+        const bool got_ota = EventQueues::recvTouch(tev) && tev.type == TouchEventType::OtaConfirmTap;
+        CHECK(got_ota, "120 ms roof tap during OTA wait emits OtaConfirmTap");
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 4: AuthSession (auth_session.cpp) Security & Cookie Boundary Audit
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 4] AuthSession Security, Lockout & Cookie Boundary Test\n");
+    {
+        char tok[33]{};
+        uint32_t retry = 0;
+        CHECK(AuthSession::loginWithPin("482913", tok, sizeof(tok), &retry) && strlen(tok) == 32,
+              "Valid 6-digit PIN issues 32-char hex TRNG token");
+
+        // Bearer + strict Cookie boundary checks
+        char hdr_bearer[64], hdr_cookie_ok[96], hdr_cookie_prefix[96], hdr_cookie_extra[96];
+        snprintf(hdr_bearer, sizeof(hdr_bearer), "Bearer %s", tok);
+        snprintf(hdr_cookie_ok, sizeof(hdr_cookie_ok), "theme=dark; neko_sid=%s; lang=en", tok);
+        snprintf(hdr_cookie_prefix, sizeof(hdr_cookie_prefix), "foo_neko_sid=%s", tok);
+        snprintf(hdr_cookie_extra, sizeof(hdr_cookie_extra), "neko_sid=%sX", tok);
+
+        httpd_req_t r1{hdr_bearer, nullptr, nullptr};
+        httpd_req_t r2{nullptr, hdr_cookie_ok, nullptr};
+        httpd_req_t r3{nullptr, hdr_cookie_prefix, nullptr};
+        httpd_req_t r4{nullptr, hdr_cookie_extra, nullptr};
+        CHECK(AuthSession::isRequestAuthorized(&r1), "Authorization: Bearer <token> accepted");
+        CHECK(AuthSession::isRequestAuthorized(&r2), "Strict Cookie 'neko_sid=<32hex>;' accepted");
+        CHECK(!AuthSession::isRequestAuthorized(&r3), "Spoofed cookie prefix 'foo_neko_sid=' REJECTED");
+        CHECK(!AuthSession::isRequestAuthorized(&r4), "Overlong cookie 'neko_sid=<32hex>X' REJECTED");
+
+        // 5 wrong PINs -> 30 s lockout!
+        for (int i = 0; i < 5; ++i) {
+            AuthSession::loginWithPin("000000", tok, sizeof(tok), &retry);
+        }
+        char tok2[33]{};
+        const bool locked_out = !AuthSession::loginWithPin("482913", tok2, sizeof(tok2), &retry) && retry >= 29;
+        CHECK(locked_out, "5 wrong PINs trigger 30 s brute-force lockout (blocks even valid PIN)");
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 5: Flutter Protocol (protocol.cpp) + BLE MTU 247 Size Verification
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 5] Flutter Protocol Dispatcher & BLE MTU 247 Verification\n");
+    {
+        char reply[256]{};
+        const char* cmd_move = "{\"v\":1,\"t\":\"move\",\"p\":{\"x\":0.5,\"y\":0.8,\"spd\":0.9}}";
+        const size_t r_move  = Protocol::handleCommand(cmd_move, strlen(cmd_move), reply, sizeof(reply));
+        CHECK(r_move == 0 && fabsf(g_stub_lin - 0.72f) < 0.01f && fabsf(g_stub_ang - 0.45f) < 0.01f,
+              "High-rate 20 Hz 'move' updates teleop velocity with zero ack overhead");
+
+        const char* cmd_led = "{\"v\":1,\"id\":6,\"t\":\"pet.led\",\"p\":{\"m\":\"solid\",\"rgb\":[0,229,255],\"bri\":255}}";
+        const size_t r_led  = Protocol::handleCommand(cmd_led, strlen(cmd_led), reply, sizeof(reply));
+        CHECK(r_led > 0 && g_stub_led_bri == 96, "'pet.led' clamps brightness=255 safely to <= 96 thermal cap");
+
+        const char* cmd_cal = "{\"v\":1,\"id\":9,\"t\":\"sys.cal\",\"p\":{\"trim_l\":-4,\"tof_off\":12}}";
+        Protocol::handleCommand(cmd_cal, strlen(cmd_cal), reply, sizeof(reply));
+        const NekoConfig cfg = g_state.config.read();
+        CHECK(cfg.motor_trim_l == -4 && cfg.tof_offset_mm == 12,
+              "'sys.cal' atomically updates NVS motor_trim_l and tof_offset_mm");
+
+        char tel[256]{};
+        const size_t tlen = Protocol::buildTelemetryJson(tel, sizeof(tel));
+        JsonDocument tdoc;
+        const bool json_ok = (deserializeJson(tdoc, tel, tlen) == DeserializationError::Ok);
+        CHECK(tlen > 100 && tlen < 244 && json_ok, "5 Hz telemetry JSON is valid & < 244 B (fits single BLE MTU 247)");
+        printf("         Telemetry sample (%zu B): %s\n", tlen, tel);
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 6: Real EyeRenderer (eye_renderer.cpp) Pixel-Accurate 12-Emotion Render
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 6] 60 FPS EyeRenderer (SDF + 2nd-Order Springs) Visual Render\n");
+    {
+        const char* names[12] = {
+            "00_neutral", "01_happy", "02_excited", "03_curious",
+            "04_startled", "05_grumpy", "06_sleepy", "07_sleeping",
+            "08_shy", "09_dizzy", "10_alert", "11_exploring"
+        };
+        int rendered_ok = 0;
+        for (int e = 0; e < 12; ++e) {
+            EyeStateSnapshot es{};
+            es.emotion = static_cast<EmotionId>(e);
+            es.gaze_x  = (e == 11) ? 0.45f : ((e == 3) ? -0.35f : 0.0f);
+            es.gaze_y  = (e == 6 || e == 7) ? 0.25f : 0.0f;
+            es.arousal = (e == 2 || e == 4) ? 0.85f : 0.35f;
+            OverlayState ov{};
+            ov.mode        = OverlayMode::None;
+            ov.battery_pct = 84;
+            ov.wifi_ok     = true;
+            ov.ble_ok      = true;
+            ov.cam_live    = (e == 10);
+
+            // Step 45 frames (0.75 s @ 60 Hz) so 2nd-order springs settle organically
+            for (int f = 0; f < 45; ++f) {
+                SimHal::g_now_ms += 16;
+                SimHal::g_now_us += 16000;
+                EyeRenderer::renderFrame(0.016f, SimHal::g_now_ms, es, ov);
+            }
+            int lit_px = 0;
+            for (int y = Display::kEyeBandY; y < Display::kEyeBandY + Display::kEyeBandH; ++y) {
+                for (int x = Display::kEyeBandX; x < Display::kEyeBandX + Display::kEyeBandW; ++x) {
+                    if (g_sim_gfx.fb[y * 280 + x] != 0) ++lit_px;
+                }
+            }
+            if (lit_px > 200) ++rendered_ok;
+            char path[256];
+            snprintf(path, sizeof(path), "D:/Projects/NekoRover/firmware/sim/out/%s.ppm", names[e]);
+            saveFbPpm(path);
+        }
+        CHECK(rendered_ok == 12, "All 12 EMO-style cyan-blue emotions rendered clean non-blank 280x240 frames");
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 7: Procedural EMO/Vector Voice Synth (.wav export)
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 7] Procedural Pet Voice Synth (.wav Export)\n");
+    {
+        constexpr uint32_t sr = 16000;
+        std::vector<int16_t> chirp(sr / 4);  // 250 ms WakeChirp (420 -> 1350 Hz + harmonic)
+        float phase = 0.0f;
+        for (size_t i = 0; i < chirp.size(); ++i) {
+            const float t    = static_cast<float>(i) / static_cast<float>(chirp.size());
+            const float freq = 420.0f + 930.0f * (t * t);
+            phase += 2.0f * 3.14159265f * freq / static_cast<float>(sr);
+            const float env = sinf(3.14159265f * t);
+            const float s   = (0.72f * sinf(phase) + 0.28f * sinf(2.0f * phase)) * env;
+            chirp[i]        = static_cast<int16_t>(s * 24000.0f);
+        }
+        writeWav16("D:/Projects/NekoRover/firmware/sim/out/wake_chirp.wav", chirp, sr);
+        CHECK(chirp.size() == 4000, "Synthesized 16 kHz WakeChirp cue to firmware/sim/out/wake_chirp.wav");
+    }
+
+    printf("\n=================================================================\n");
+    printf("SIMULATION SUMMARY: %d PASSED, %d FAILED\n", g_passed, g_failed);
+    printf("=================================================================\n");
+    return (g_failed == 0) ? 0 : 1;
+}

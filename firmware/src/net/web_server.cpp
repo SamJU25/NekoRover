@@ -1,0 +1,361 @@
+#include "net/web_server.h"
+#include "core/shared_state.h"
+#include "drivers/camera_ov2640.h"
+#include "net/auth_session.h"
+#include "net/ota_manager.h"
+#include "net/protocol.h"
+#include "net/wifi_ble_manager.h"
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <atomic>
+#include <esp_heap_caps.h>
+#include <esp_http_server.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace {
+
+struct WsAsyncMsg {
+    int    fd;
+    size_t len;
+    char   payload[256];
+};
+
+httpd_handle_t    g_srv_ctrl   = nullptr;
+httpd_handle_t    g_srv_stream = nullptr;
+std::atomic<bool> g_fpv_live{false};
+std::atomic<int>  g_ws_fd{-1};
+
+void noopFreeCtx(void* /*ctx*/) {}
+
+void onHttpdClose(httpd_handle_t /*hd*/, int sockfd) {
+    int expected = sockfd;
+    g_ws_fd.compare_exchange_strong(expected, -1);
+}
+
+// Runs safely on the Port 80 httpd task thread via httpd_queue_work()
+void wsAsyncSendCb(void* arg) {
+    WsAsyncMsg* msg = static_cast<WsAsyncMsg*>(arg);
+    if (!msg) return;
+    if (g_srv_ctrl && msg->fd >= 0 &&
+        httpd_ws_get_fd_info(g_srv_ctrl, msg->fd) == HTTPD_WS_CLIENT_WEBSOCKET) {
+        httpd_ws_frame_t out{};
+        out.type    = HTTPD_WS_TYPE_TEXT;
+        out.payload = reinterpret_cast<uint8_t*>(msg->payload);
+        out.len     = msg->len;
+        if (httpd_ws_send_frame_async(g_srv_ctrl, msg->fd, &out) != ESP_OK) {
+            int expected = msg->fd;
+            g_ws_fd.compare_exchange_strong(expected, -1);
+        }
+    } else {
+        int expected = msg->fd;
+        g_ws_fd.compare_exchange_strong(expected, -1);
+    }
+    free(msg);
+}
+
+// Minimal built-in Rescue / Wi-Fi Setup / OTA page (< 3 KB, zero LittleFS dependency!)
+const char kRescueHtml[] = R"rawliteral(<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NekoRover Setup</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111418;color:#eef2f6;margin:0;padding:20px;max-width:460px;margin:auto}
+h2{margin:0 0 6px;color:#00e5ff}p{color:#9aa4b2;font-size:13px;margin:0 0 18px}
+.card{background:#1a1f26;border:1px solid #2b323d;border-radius:10px;padding:16px;margin-bottom:14px}
+input,button{width:100%;box-sizing:border-box;padding:10px;margin:6px 0;border-radius:7px;border:1px solid #303846;background:#111418;color:#fff;font-size:14px}
+button{background:#00e5ff;color:#081014;font-weight:700;border:none;cursor:pointer}
+#st{font-size:12px;color:#7ee8fa;margin-top:8px}
+</style></head><body>
+<h2>NekoRover</h2><p>Setup, Wi-Fi Provisioning &amp; OTA Rescue (Use Flutter App for full control)</p>
+<div class="card"><b>1. Login with 6-digit PIN</b>
+<input id="pin" placeholder="6-digit PIN from NekoRover screen" maxlength="6">
+<button onclick="login()">Unlock</button></div>
+<div class="card"><b>2. Save Wi-Fi Network</b>
+<input id="ssid" placeholder="Wi-Fi SSID"><input id="pass" type="password" placeholder="Wi-Fi Password">
+<button onclick="saveWifi()">Save &amp; Connect</button></div>
+<div class="card"><b>3. Firmware OTA (.bin)</b>
+<input id="fw" type="file" accept=".bin"><button onclick="uploadOta()">Upload OTA (Tap Roof)</button></div>
+<div id="st"></div>
+<script>
+let tok='';
+async function login(){
+ const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pin.value})});
+ const j=await r.json(); if(j.ok){tok=j.token; st.textContent='Unlocked!';} else st.textContent='Login failed';
+}
+async function saveWifi(){
+ const ws=new WebSocket(`ws://${location.host}/ws?token=${tok}`);
+ ws.onopen=()=>{ws.send(JSON.stringify({v:1,id:1,t:'wifi.set',p:{ssid:ssid.value,pass:pass.value,slot:0}})); st.textContent='Wi-Fi saved, connecting...'; setTimeout(()=>ws.close(),500);};
+ ws.onmessage=()=>{ws.close();};
+}
+async function uploadOta(){
+ const f=fw.files[0]; if(!f)return;
+ st.textContent='Tap NekoRover roof within 15s to confirm OTA...';
+ const r=await fetch('/api/ota',{method:'POST',headers:{'Authorization':'Bearer '+tok},body:f});
+ st.textContent=r.ok?'OTA Complete! Rebooting...':'OTA failed: '+await r.text();
+}
+</script></body></html>)rawliteral";
+
+void addCorsHeaders(httpd_req_t* req) {
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Authorization, Content-Type");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+}
+
+esp_err_t handleRoot(httpd_req_t* req) {
+    httpd_resp_set_type(req, "text/html");
+    return httpd_resp_send(req, kRescueHtml, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleOptions(httpd_req_t* req) {
+    addCorsHeaders(req);
+    return httpd_resp_send(req, nullptr, 0);
+}
+
+// Note: No wildcard CORS on /api/login to block cross-origin LAN browser PIN brute-force
+// (Native Flutter http/dio and same-origin Rescue UI do not require CORS!)
+esp_err_t handleLogin(httpd_req_t* req) {
+    char buf[96]{};
+    const int r = httpd_req_recv(req, buf, sizeof(buf) - 1);
+    if (r <= 0) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Empty body");
+        return ESP_FAIL;
+    }
+
+    JsonDocument doc;
+    if (deserializeJson(doc, buf, static_cast<size_t>(r)) != DeserializationError::Ok) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+        return ESP_FAIL;
+    }
+
+    const char* pin       = doc["pin"] | "";
+    char        token[33] = {};
+    uint32_t    retry_sec = 0;
+
+    if (!AuthSession::loginWithPin(pin, token, sizeof(token), &retry_sec)) {
+        char err[64];
+        snprintf(err, sizeof(err), "{\"ok\":false,\"retry_sec\":%lu}", static_cast<unsigned long>(retry_sec));
+        httpd_resp_set_status(req, retry_sec ? "429 Too Many Requests" : "401 Unauthorized");
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, err);
+    }
+
+    char cookie_hdr[96];
+    snprintf(cookie_hdr, sizeof(cookie_hdr), "neko_sid=%s; HttpOnly; Path=/; SameSite=Lax", token);
+    httpd_resp_set_hdr(req, "Set-Cookie", cookie_hdr);
+    httpd_resp_set_type(req, "application/json");
+
+    char resp[96];
+    snprintf(resp, sizeof(resp), "{\"ok\":true,\"token\":\"%s\"}", token);
+    return httpd_resp_sendstr(req, resp);
+}
+
+esp_err_t handleCapture(httpd_req_t* req) {
+    addCorsHeaders(req);
+    if (!AuthSession::isRequestAuthorized(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+        return ESP_FAIL;
+    }
+    uint8_t* jpg = nullptr;
+    size_t   len = 0;
+    if (!CameraOv2640::captureSnapshot(&jpg, &len) || !jpg || len == 0) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Capture failed");
+        return ESP_FAIL;
+    }
+    httpd_resp_set_type(req, "image/jpeg");
+    httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=nekorover.jpg");
+    const esp_err_t res = httpd_resp_send(req, reinterpret_cast<const char*>(jpg), len);
+    heap_caps_free(jpg);
+    return res;
+}
+
+esp_err_t handleOta(httpd_req_t* req) {
+    addCorsHeaders(req);
+    if (!AuthSession::isRequestAuthorized(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+        return ESP_FAIL;
+    }
+    return OtaManager::handleHttpOtaUpload(req);
+}
+
+esp_err_t handleWs(httpd_req_t* req) {
+    if (req->method == HTTP_GET) {
+        if (!AuthSession::isRequestAuthorized(req)) {
+            // Post-101 handshake: send proper WS Close frame instead of raw HTTP 401!
+            httpd_ws_frame_t close_pkt{};
+            close_pkt.type = HTTPD_WS_TYPE_CLOSE;
+            httpd_ws_send_frame(req, &close_pkt);
+            return ESP_FAIL;
+        }
+        req->sess_ctx = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
+        req->free_ctx = noopFreeCtx;
+        g_ws_fd.store(httpd_req_to_sockfd(req));
+        return ESP_OK;
+    }
+
+    // Verify per-socket auth state on every incoming frame
+    if (req->sess_ctx == nullptr) {
+        return ESP_FAIL;
+    }
+
+    httpd_ws_frame_t pkt{};
+    pkt.type = HTTPD_WS_TYPE_TEXT;
+    if (httpd_ws_recv_frame(req, &pkt, 0) != ESP_OK) {
+        return ESP_FAIL;
+    }
+    if (pkt.len == 0) {
+        return ESP_OK;
+    }
+    if (pkt.len > 512) {
+        // Must close socket so undrained bytes never desync TCP/WS framing!
+        return ESP_FAIL;
+    }
+
+    char payload[516]{};
+    pkt.payload = reinterpret_cast<uint8_t*>(payload);
+    if (httpd_ws_recv_frame(req, &pkt, pkt.len) != ESP_OK) {
+        return ESP_FAIL;
+    }
+
+    char         reply[256]{};
+    const size_t rlen = Protocol::handleCommand(payload, pkt.len, reply, sizeof(reply));
+    if (rlen > 0) {
+        httpd_ws_frame_t out{};
+        out.type    = HTTPD_WS_TYPE_TEXT;
+        out.payload = reinterpret_cast<uint8_t*>(reply);
+        out.len     = rlen;
+        httpd_ws_send_frame(req, &out);
+    }
+    return ESP_OK;
+}
+
+// Port 81 Authenticated MJPEG FPV Stream (single-client guarded)
+esp_err_t handleStream(httpd_req_t* req) {
+    addCorsHeaders(req);
+    if (!AuthSession::isRequestAuthorized(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+        return ESP_FAIL;
+    }
+    if (g_fpv_live.exchange(true)) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        httpd_resp_sendstr(req, "FPV stream already active");
+        return ESP_FAIL;
+    }
+
+    static constexpr const char* kBoundary = "frame";
+    httpd_resp_set_type(req, "multipart/x-mixed-replace;boundary=frame");
+
+    const CameraMode prev_mode = CameraOv2640::getMode();
+    CameraOv2640::setMode(CameraMode::FpvJpeg);
+    WifiBleManager::notifyFpvStreaming(true);
+
+    // Wait up to 600 ms for CameraTask to enter FpvJpeg mode
+    for (int i = 0; i < 12 && CameraOv2640::getMode() != CameraMode::FpvJpeg; ++i) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    esp_err_t res = ESP_OK;
+    char      part_hdr[96];
+
+    while (res == ESP_OK) {
+        camera_fb_t* fb = CameraOv2640::grabFpvFrame(250);
+        if (!fb) {
+            vTaskDelay(pdMS_TO_TICKS(30));
+            continue;
+        }
+        const int hlen = snprintf(part_hdr, sizeof(part_hdr),
+                                  "\r\n--%s\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
+                                  kBoundary, static_cast<unsigned>(fb->len));
+        res = httpd_resp_send_chunk(req, part_hdr, hlen);
+        if (res == ESP_OK) {
+            res = httpd_resp_send_chunk(req, reinterpret_cast<const char*>(fb->buf), fb->len);
+        }
+        CameraOv2640::releaseFpvFrame(fb);
+        vTaskDelay(pdMS_TO_TICKS(45));  // ~15-20 FPS smooth cap
+    }
+
+    WifiBleManager::notifyFpvStreaming(false);
+    CameraOv2640::setMode(prev_mode == CameraMode::AutoCv ? CameraMode::AutoCv : CameraMode::Off);
+    g_fpv_live.store(false);
+    return res;
+}
+
+void wsTelemetryTask(void* /*param*/) {
+    while (true) {
+        const int fd = g_ws_fd.load();
+        if (g_srv_ctrl && fd >= 0) {
+            WsAsyncMsg* msg = static_cast<WsAsyncMsg*>(malloc(sizeof(WsAsyncMsg)));
+            if (msg) {
+                msg->fd  = fd;
+                msg->len = Protocol::buildTelemetryJson(msg->payload, sizeof(msg->payload));
+                if (msg->len == 0 || httpd_queue_work(g_srv_ctrl, wsAsyncSendCb, msg) != ESP_OK) {
+                    free(msg);
+                }
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(200));  // 5 Hz live telemetry push
+    }
+}
+
+}  // namespace
+
+namespace WebServer {
+
+bool start() {
+    // 1. Port 80 Control / WS / Auth / Capture / OTA Server
+    httpd_config_t cfg80     = HTTPD_DEFAULT_CONFIG();
+    cfg80.server_port        = 80;
+    cfg80.ctrl_port          = 32768;
+    cfg80.stack_size         = 8192;
+    cfg80.max_uri_handlers   = 12;
+    cfg80.lru_purge_enable   = true;
+    cfg80.send_wait_timeout  = 4;
+    cfg80.recv_wait_timeout  = 4;
+    cfg80.close_fn           = onHttpdClose;
+
+    if (httpd_start(&g_srv_ctrl, &cfg80) != ESP_OK) {
+        Serial.println("[HTTP] Port 80 start failed!");
+        return false;
+    }
+
+    const httpd_uri_t uris[] = {
+        {"/", HTTP_GET, handleRoot, nullptr, false, false, nullptr},
+        {"/api/login", HTTP_POST, handleLogin, nullptr, false, false, nullptr},
+        {"/api/capture", HTTP_GET, handleCapture, nullptr, false, false, nullptr},
+        {"/api/capture", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+        {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
+        {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+        {"/ws", HTTP_GET, handleWs, nullptr, true, false, nullptr},
+    };
+    for (const auto& u : uris) {
+        httpd_register_uri_handler(g_srv_ctrl, &u);
+    }
+
+    // 2. Port 81 Dedicated MJPEG FPV Stream Server
+    httpd_config_t cfg81     = HTTPD_DEFAULT_CONFIG();
+    cfg81.server_port        = 81;
+    cfg81.ctrl_port          = 32769;
+    cfg81.stack_size         = 4096;
+    cfg81.max_uri_handlers   = 4;
+    cfg81.send_wait_timeout  = 2;  // Short timeout so stalled clients release g_cam_mutex fast!
+    cfg81.recv_wait_timeout  = 2;
+    cfg81.lru_purge_enable   = true;
+
+    if (httpd_start(&g_srv_stream, &cfg81) == ESP_OK) {
+        const httpd_uri_t stream_get = {"/stream", HTTP_GET, handleStream, nullptr, false, false, nullptr};
+        const httpd_uri_t stream_opt = {"/stream", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr};
+        httpd_register_uri_handler(g_srv_stream, &stream_get);
+        httpd_register_uri_handler(g_srv_stream, &stream_opt);
+    }
+
+    xTaskCreatePinnedToCore(wsTelemetryTask, "WsTel", 4096, nullptr, 2, nullptr, 0);
+    return true;
+}
+
+bool isFpvStreaming() {
+    return g_fpv_live.load();
+}
+
+}  // namespace WebServer

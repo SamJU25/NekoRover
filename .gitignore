@@ -8,6 +8,11 @@
 *.blend2
 renders/shell_side_check.png
 
+# PlatformIO & simulation build output
+firmware/.pio/
+firmware/.vscode/
+firmware/sim/out/
+
 # OS & Python cache
 __pycache__/
 *.pyc

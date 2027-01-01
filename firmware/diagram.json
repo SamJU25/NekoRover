@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "author": "NekoRover",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": { "flashSize": "16", "psramSize": "8" } },
+    { "type": "wokwi-ili9341", "id": "tft", "top": -40, "left": 240, "attrs": { "rotate": "90" } },
+    { "type": "wokwi-neopixel", "id": "led1", "top": -110, "left": 30, "attrs": {} },
+    { "type": "wokwi-neopixel", "id": "led2", "top": -110, "left": 70, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "touch", "top": -110, "left": 140, "attrs": { "label": "TTP223 Roof", "color": "blue" } },
+    { "type": "wokwi-potentiometer", "id": "vbat", "top": 140, "left": -150, "attrs": { "label": "2S VBAT ADC" } },
+    { "type": "wokwi-potentiometer", "id": "cliff", "top": 240, "left": -150, "attrs": { "label": "Cliff Ladder ADC" } }
+  ],
+  "connections": [
+    [ "esp:38", "tft:MOSI", "cyan", [] ],
+    [ "esp:39", "tft:SCK", "yellow", [] ],
+    [ "esp:0", "tft:D/C", "orange", [] ],
+    [ "esp:GND.1", "tft:CS", "black", [] ],
+    [ "esp:3V3.1", "tft:VCC", "red", [] ],
+    [ "esp:3V3.1", "tft:LED", "red", [] ],
+    [ "esp:GND.1", "tft:GND", "black", [] ],
+    [ "esp:48", "led1:DIN", "green", [] ],
+    [ "led1:DOUT", "led2:DIN", "green", [] ],
+    [ "esp:14", "touch:2.r", "blue", [] ],
+    [ "esp:3V3.1", "touch:1.l", "red", [] ],
+    [ "esp:1", "vbat:SIG", "purple", [] ],
+    [ "esp:3V3.1", "vbat:VCC", "red", [] ],
+    [ "esp:GND.1", "vbat:GND", "black", [] ],
+    [ "esp:2", "cliff:SIG", "gold", [] ],
+    [ "esp:3V3.1", "cliff:VCC", "red", [] ],
+    [ "esp:GND.1", "cliff:GND", "black", [] ]
+  ]
+}

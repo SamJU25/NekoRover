@@ -447,17 +447,18 @@ function renderEyeCanvas(dt, nowMs, state) {
     animStartMs = nowMs;
   }
 
-  // Organic cat-like micro-saccades + smooth live gaze tracking (turns, cliffs, hands!)
+  // Crisp EMO-style idle left/center/right glances + 1:1 turn-direction gaze lock!
   const allowSacc = (emo !== 'sleepy' && emo !== 'dizzy' && emo !== 'cool');
   if (allowSacc && nowMs > nextSaccMs) {
-    nextSaccMs = nowMs + 1100 + Math.random() * 1700;
-    idleSx = (Math.random() - 0.5) * 1.25;
-    idleSy = (Math.random() - 0.5) * 0.85;
+    nextSaccMs = nowMs + 1500 + Math.random() * 1700;
+    const dirs = [-1.0, 0.0, 1.0, -0.75, 0.75, 0.0];
+    idleSx = dirs[Math.floor(Math.random() * dirs.length)];
+    idleSy = (Math.random() - 0.5) * 0.5;
   }
   const tgtGx = Math.abs(state.gazeX || 0) > 0.05 ? state.gazeX : (allowSacc ? idleSx : 0);
   const tgtGy = Math.abs(state.gazeY || 0) > 0.05 ? state.gazeY : (allowSacc ? idleSy : 0);
-  const alpha = Math.min(1, dt * 11);
-  smoothGx += (tgtGx * 20 - smoothGx) * alpha;
+  const alpha = Math.min(1, dt * 13);
+  smoothGx += (tgtGx * 24 - smoothGx) * alpha;
   smoothGy += (tgtGy * 12 - smoothGy) * alpha;
 
   eyeCtx.fillStyle = '#000000';
@@ -956,7 +957,10 @@ function stepSimulation(now) {
   }
 
   const vL = sim.velL * 0.28 * capScale, vR = sim.velR * 0.28 * capScale;
-  const vLin = (vL + vR) * 0.5, vAng = (vL - vR) / 0.115;
+  const vLin = (vL + vR) * 0.5, vAng = (vR - vL) / 0.115; // +vAng = turn LEFT (+X on visor), -vAng = turn RIGHT (-X on visor)
+  if (Math.abs(vAng) > 0.15) {
+    sim.gazeX = Math.max(-1, Math.min(1, vAng * 0.45)); // Eyes always look into the exact turn direction!
+  }
   sim.hdg += vAng * dt;
   sim.x = Math.max(-DESK_W / 2 + 0.01, Math.min(DESK_W / 2 - 0.01, sim.x + Math.sin(sim.hdg) * vLin * dt));
   sim.z = Math.max(-DESK_D / 2 + 0.01, Math.min(DESK_D / 2 - 0.01, sim.z + Math.cos(sim.hdg) * vLin * dt));

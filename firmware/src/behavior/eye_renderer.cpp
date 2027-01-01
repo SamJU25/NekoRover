@@ -287,22 +287,23 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         g_next_gif_ms = now_ms;
     }
 
-    // 3. Live Dynamic Gaze + Organic Micro-Saccades (so eyes track turns, cliffs & hands live!)
+    // 3. Live Dynamic Gaze (1:1 turn direction) + Crisp Idle Left/Center/Right Glances!
     const bool allow_sacc = (eye.emotion != EmotionId::Sleepy && eye.emotion != EmotionId::Dizzy &&
                              eye.emotion != EmotionId::Cool);
     if (allow_sacc && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
         g_sacc_rng ^= g_sacc_rng << 13;
         g_sacc_rng ^= g_sacc_rng >> 17;
         g_sacc_rng ^= g_sacc_rng << 5;
-        g_idle_sx      = (static_cast<float>(g_sacc_rng & 0xFFu) / 127.5f - 1.0f) * 0.55f;
-        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.35f;
-        g_next_sacc_ms = now_ms + 1300u + (g_sacc_rng % 1700u);
+        static constexpr float kIdleDirs[6] = {-1.0f, 0.0f, 1.0f, -0.75f, 0.75f, 0.0f};
+        g_idle_sx      = kIdleDirs[g_sacc_rng % 6u];
+        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.30f;
+        g_next_sacc_ms = now_ms + 1500u + (g_sacc_rng % 1700u);
     }
     const float tgt_gx = (fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (allow_sacc ? g_idle_sx : 0.0f);
     const float tgt_gy = (fabsf(eye.gaze_y) > 0.05f) ? eye.gaze_y : (allow_sacc ? g_idle_sy : 0.0f);
-    const float alpha  = fminf(1.0f, dt_sec * 12.0f);
-    g_gx_smooth += (tgt_gx * 16.0f - g_gx_smooth) * alpha;
-    g_gy_smooth += (tgt_gy * 10.0f - g_gy_smooth) * alpha;
+    const float alpha  = fminf(1.0f, dt_sec * 13.0f);
+    g_gx_smooth += (tgt_gx * 22.0f - g_gx_smooth) * alpha;
+    g_gy_smooth += (tgt_gy * 11.0f - g_gy_smooth) * alpha;
 
     // 4. Advance GIF frame at natural calm EMO cadence (~1.45x gentler + natural loop hold)
     if (g_gif_open && static_cast<int32_t>(now_ms - g_next_gif_ms) >= 0) {

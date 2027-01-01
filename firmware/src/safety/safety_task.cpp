@@ -70,6 +70,8 @@ void safetyMotorTask(void* /*param*/) {
 
     // Motor stall voltage-sag tracker (>0.65V drop for >600ms while PWM > 35%)
     uint32_t stall_since_ms = 0;
+    uint32_t both_air_ms    = 0;
+    bool     picked_up_air  = false;
 
     // 3-Tier low-battery sustained 5s timers
     uint32_t low20_since_ms = 0;
@@ -164,7 +166,26 @@ void safetyMotorTask(void* /*param*/) {
             stall_since_ms = 0;
         }
 
-        // 5. Tier-0 Cliff & Close-Range ToF Trigger Detection (overrides Auto & Manual!)
+        // 5. Picked-Up / In-Air Detection (Both cliff IRs active >= 400 ms -> coast wheels safely in hand!)
+        if (snap.cliff_left && snap.cliff_right) {
+            if (both_air_ms == 0u) both_air_ms = now_ms;
+            if ((now_ms - both_air_ms) >= 400u) {
+                picked_up_air = true;
+            }
+        } else {
+            both_air_ms   = 0u;
+            picked_up_air = false;
+        }
+        if (picked_up_air) {
+            phase = ReflexPhase::Idle;
+            g_reflex_active.store(false);
+            MotorDrive::coast();
+            esp_task_wdt_reset();
+            vTaskDelayUntil(&last_wake, period);
+            continue;
+        }
+
+        // 6. Tier-0 Cliff & Close-Range ToF Trigger Detection (overrides Auto & Manual!)
         const bool cliff_hit = snap.cliff_left || snap.cliff_right;
         const bool tof_hit   = (!snap.tof_fault && snap.tof_mm > 0 && snap.tof_mm < cfg.tof_stop_mm &&
                                 intent.linear > 0.05f);

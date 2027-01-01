@@ -179,7 +179,8 @@
         <button id="tStartle">Loud Noise (!)</button>
         <button id="tHand">Place Hand 130mm</button>
         <button id="tCliffTest">Drive to Cliff Edge</button>
-        <button id="tDizzy" style="grid-column:span 2;">Shake / Bump (Dizzy @ @)</button>
+        <button id="tDizzy">Shake / Bump (Dizzy)</button>
+        <button id="tPickUp">Pick Up in Air (Lift)</button>
       </div>
     </div>
 
@@ -671,7 +672,7 @@ const sim = {
   habit: 'waking', habitStart: 0, habitDur: 1800, habitDir: 1, nextHabitAt: 1900,
   thought: 'Waking up on the desk...',
   keys: { w:false, a:false, s:false, d:false },
-  driveToCliff: false, handActive: false,
+  driveToCliff: false, handActive: false, pickedUp: false, liftY: 0,
   ledHex: '#00e5ff', ledMode: 'BREATH'
 };
 
@@ -795,8 +796,8 @@ function stepSimulation(now) {
     handMesh.visible = false;
   }
 
-  sim.cliffL = isOffDesk(-0.022, 0.046);
-  sim.cliffR = isOffDesk( 0.022, 0.046);
+  sim.cliffL = sim.pickedUp || isOffDesk(-0.022, 0.046);
+  sim.cliffR = sim.pickedUp || isOffDesk( 0.022, 0.046);
   sim.cliffMv = (sim.cliffL && sim.cliffR) ? 3020 : (sim.cliffL ? 1960 : (sim.cliffR ? 1010 : 300));
   cliffLMat.color.set(sim.cliffL ? 0xff4d5a : 0x2ee59d);
   cliffRMat.color.set(sim.cliffR ? 0xff4d5a : 0x2ee59d);
@@ -817,6 +818,15 @@ function stepSimulation(now) {
 
   if (sim.lowBattHalt) {
     emergencyBrake = true; sim.reflex = 'none'; setLed('#ff4d5a', 'HALT'); setThought('Battery < 5%! Shutting down safely...');
+  } else if (sim.pickedUp) {
+    // Picked up in the air by hand: stop wheels safely, look straight DOWN at the table!
+    sim.reflex = 'none'; sim.driveToCliff = false; sim.habit = 'none';
+    sim.gazeY = 1.0;
+    sim.gazeX = Math.sin(now * 0.004) * 0.25;
+    if (now > sim.emoHoldUntil) {
+      sim.emotion = ((Math.floor(now / 1800) & 1) ? 'confused' : 'embarrassed');
+      setThought('Hey! Put me back down on the desk! (Looking down)');
+    }
   } else if (sim.reflex === 'none' && (sim.cliffL || sim.cliffR)) {
     sim.reflex = 'brake'; sim.reflexUntil = now + 140; sim.reflexDir = sim.cliffL ? 1 : -1;
     sim.driveToCliff = false; sim.habit = 'none';
@@ -965,8 +975,11 @@ function stepSimulation(now) {
   sim.x = Math.max(-DESK_W / 2 + 0.01, Math.min(DESK_W / 2 - 0.01, sim.x + Math.sin(sim.hdg) * vLin * dt));
   sim.z = Math.max(-DESK_D / 2 + 0.01, Math.min(DESK_D / 2 - 0.01, sim.z + Math.cos(sim.hdg) * vLin * dt));
 
-  rover.position.set(sim.x, 0, sim.z);
-  rover.rotation.y = sim.hdg;
+  // Smooth 3D lift animation when picked up off the desk by hand!
+  const targetLiftY = sim.pickedUp ? (0.135 + Math.sin(now * 0.005) * 0.006) : 0.0;
+  sim.liftY += (targetLiftY - sim.liftY) * Math.min(1, dt * 8);
+  rover.position.set(sim.x, sim.liftY, sim.z);
+  rover.rotation.set(sim.pickedUp ? 0.14 : 0, sim.hdg, sim.pickedUp ? Math.sin(now * 0.006) * 0.08 : 0);
   for (const w of wheelsL) w.rotation.x += (vL / 0.022) * dt;
   for (const w of wheelsR) w.rotation.x += (vR / 0.022) * dt;
 
@@ -1087,6 +1100,20 @@ document.getElementById('tCliffTest').onclick = () => {
 document.getElementById('tDizzy').onclick = () => {
   startHabit('shake', 1200, performance.now(), 'Whoa... everything is spinning! @ @', 'dizzy', 'dizzy', '#00e5ff');
   addLog('Shake / Bump detected -> Dizzy (@ @) + wobble!', 'ev-safe');
+};
+document.getElementById('tPickUp').onclick = (ev) => {
+  sim.pickedUp = !sim.pickedUp;
+  ev.target.classList.toggle('active', sim.pickedUp);
+  ev.target.textContent = sim.pickedUp ? 'Put Down on Desk' : 'Pick Up in Air (Lift)';
+  if (sim.pickedUp) {
+    setEmotion('shocked', 1600); setLed('#ff8020', 'ALERT'); playVoice('gasp');
+    setThought('WHOA!! You lifted me up! Looking down...');
+    addLog('Picked Up in Air (Both Cliff IRs 3020mV) -> Wheels OFF + Look Down!', 'ev-safe');
+  } else {
+    setEmotion('happy', 2200); setLed('#00ffc8', 'BREATH'); playVoice('purr');
+    setThought('Phew~ Back safely on the desk!');
+    addLog('Set down on desk -> Relieved Happy + Purr!', 'ev-ok');
+  }
 };
 
 document.getElementById('vbatSlider').oninput = (ev) => {

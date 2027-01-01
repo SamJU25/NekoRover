@@ -92,6 +92,8 @@ void behaviorBrainTask(void* /*param*/) {
     uint32_t        last_beat_seq     = 0;
     uint32_t        last_vad_ms       = 0;
     uint32_t        pairing_until_ms  = 0;
+    uint32_t        air_since_ms      = 0;
+    bool            in_air_lifted     = false;
     bool            cuddling          = false;
     bool            is_sleeping       = false;
 
@@ -351,13 +353,41 @@ void behaviorBrainTask(void* /*param*/) {
             }
         }
 
-        // 6. Compute MotionIntent & Synchronized Eye Gaze (Pixar 90 ms Anticipation!)
+        // 6. Compute MotionIntent & Synchronized Eye Gaze (Pixar 90 ms Anticipation + Picked-Up Look-Down!)
         float out_lin  = 0.0f;
         float out_ang  = 0.0f;
         float gaze_x   = 0.0f;
         float gaze_y   = 0.0f;
 
-        if (SafetyTask::isReflexActive()) {
+        // Detect being picked up off the desk by hand (both cliff IRs open >= 380 ms)
+        if (sens.cliff_left && sens.cliff_right) {
+            if (air_since_ms == 0u) air_since_ms = now_ms;
+            if (!in_air_lifted && (now_ms - air_since_ms) >= 380u) {
+                in_air_lifted = true;
+                prim.type     = PrimitiveType::None;
+                is_sleeping   = false;
+                setEmoHold(EmotionId::Shocked, 1600u, now_ms);
+                AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
+                LedBar::setPattern(LedPattern::AlertFlash, 255, 130, 30, 82);
+            }
+        } else {
+            air_since_ms = 0u;
+            if (in_air_lifted) {
+                in_air_lifted = false;
+                setEmoHold(EmotionId::Happy, 2200u, now_ms);
+                AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                LedBar::setPattern(LedPattern::Breath, 0, 255, 190, 72);
+            }
+        }
+
+        if (in_air_lifted) {
+            // Held in the air: motors stay off, eyes look straight DOWN at the ground!
+            gaze_y = 1.0f;
+            if (emoHoldExpired(now_ms)) {
+                const bool alt = ((now_ms / 1800u) & 1u) != 0u;
+                mood.emotion   = alt ? EmotionId::Confused : EmotionId::Embarrassed;
+            }
+        } else if (SafetyTask::isReflexActive()) {
             // Tier-0 owns motors; eyes look down toward cliff
             gaze_y = 0.70f;
         } else if (mood.mode == PetMode::Manual) {

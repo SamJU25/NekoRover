@@ -928,6 +928,7 @@ function stepSimulation(now) {
   // Simulate OV2640 RGB565 YCbCr Human/Hand vs Static Object detection (65° FOV)
   const camWanted = (sim.mode === 'follow' || sim.habit === 'come_to_human' || sim.fpvLive);
   sim.visHuman = false; sim.visHumanX = 0;
+  let mugInFov = false;
   if (!camWanted) {
     sim.visLabel = 'OFF (POWER SAVE)';
   } else {
@@ -941,8 +942,13 @@ function stepSimulation(now) {
         sim.visHumanX = Math.max(-1, Math.min(1, (right / fwd) / 0.65));
       }
     }
+    if (sim.mugActive) {
+      const dx = mugMesh.position.x - sim.x, dz = mugMesh.position.z - sim.z;
+      const fwd = dx * fx + dz * fz, right = dx * rx + dz * rz;
+      if (fwd > 0.05 && fwd < 0.75 && Math.abs(right / fwd) < 0.65) mugInFov = true;
+    }
     if (sim.visHuman) sim.visLabel = `HUMAN LOCK (x=${sim.visHumanX.toFixed(2)})`;
-    else if (sim.mugActive || sim.tofMm < 350) sim.visLabel = 'OBJECT ONLY (NO SKIN)';
+    else if (mugInFov || sim.tofMm < 350) sim.visLabel = 'OBJECT ONLY (NO SKIN)';
     else sim.visLabel = 'AUTOCV: SCANNING...';
   }
 
@@ -957,7 +963,8 @@ function stepSimulation(now) {
   tofRayMat.color.set(sim.tofMm < 75 ? 0xff4d5a : (sim.tofMm < 250 ? 0xffb020 : 0x00e5ff));
 
   const effort = (Math.abs(sim.velL) + Math.abs(sim.velR)) * 0.5;
-  sim.currMa = (sim.mode === 'sleep' ? 106 : 210) + Math.round(effort * 460) + (sim.fpvLive ? 240 : 0);
+  const camMa = sim.fpvLive ? 240 : (camWanted ? 175 : 0);
+  sim.currMa = (sim.mode === 'sleep' ? 106 : 210) + Math.round(effort * 460) + camMa;
   sim.sagV = (sim.currMa / 1000) * 0.35;
   sim.vbatLoad = Math.max(6.20, sim.vbatRest - sim.sagV + (sim.charging ? 0.18 : 0));
   sim.soc = voltsToSoc(sim.vbatRest);
@@ -991,7 +998,7 @@ function stepSimulation(now) {
     setEmotion('shocked', 2100); setLed('#ff7020', 'ALERT'); playVoice('gasp');
     setThought('WHOA!! Desk edge! Braking & backing away!');
     addLog(`TIER-0 CLIFF (${sim.cliffMv}mV) -> SHORT BRAKE & EVADE!`, 'ev-crit');
-  } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.handActive && (sim.velL + sim.velR) > 0.05) {
+  } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.visHuman && (sim.velL + sim.velR) > 0.05) {
     sim.reflex = 'obs_back'; sim.reflexUntil = now + 260; sim.reflexDir = Math.random() > 0.5 ? 1 : -1; sim.reflexCause = 'obstacle';
     sim.habit = 'none'; setEmotion('embarrassed', 1600); setLed('#ffb020', 'ALERT'); playVoice('gasp');
     setThought('Oops! Almost bumped that obstacle!');
@@ -1053,11 +1060,18 @@ function stepSimulation(now) {
           sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : ((beat & 4) ? 'funny' : 'cool'));
           setThought('Grooving to the beat!');
         }
-      } else if (sim.handActive && sim.mode === 'follow' && sim.tofMm >= 85 && sim.tofMm <= 340) {
-        if (now > sim.emoHoldUntil) sim.emotion = 'happy';
-        sim.gazeY = 0.25; setThought(`OV2640 Human Follow (${sim.tofMm} mm)...`);
-        if (sim.tofMm > 135) cmdLin = 0.28;
-        else if (sim.tofMm < 105) cmdLin = -0.20;
+      } else if (sim.mode === 'follow' && sim.habit === 'none') {
+        if (sim.visHuman) {
+          if (now > sim.emoHoldUntil) sim.emotion = 'happy';
+          sim.gazeX = -sim.visHumanX; sim.gazeY = 0.20;
+          cmdAng = sim.visHumanX * 0.55;
+          if (Math.abs(sim.visHumanX) < 0.45 && sim.tofMm > 135) cmdLin = 0.28 * (1 - Math.abs(sim.visHumanX));
+          else if (sim.tofMm < 100) cmdLin = -0.18;
+          setThought(`OV2640 Human Follow (${sim.tofMm} mm)...`);
+        } else if (now > sim.emoHoldUntil) {
+          sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : 'neutral');
+          setThought(mugInFov ? 'Ignoring static mug — looking for human...' : 'Follow Mode: waiting for human...');
+        }
       } else if (sim.habit !== 'none') {
         const el = now - sim.habitStart;
         if (el >= sim.habitDur) {
@@ -1101,7 +1115,7 @@ function stepSimulation(now) {
             if (el >= 1800) {
               sim.habit = 'none';
               setEmotion('confused', 1800); playVoice('curious'); setLed('#00e5ff', 'BREATH');
-              setThought(sim.mugActive ? 'That is just a mug, not a human!' : 'Where are you? No human seen!');
+              setThought(mugInFov ? 'That is just a mug, not a human!' : 'Where are you? No human seen!');
               addLog('OV2640 Vision -> No human skin/motion found (rejected static object!)', 'ev-pet');
             } else if (el >= 450) {
               sim.gazeX = -sim.habitDir * 0.65;
@@ -1127,7 +1141,7 @@ function stepSimulation(now) {
           if (el < 400) cmdAng = sgn * 0.62;
           else cmdLin = -0.35;
         }
-      } else if (sim.mode === 'auto' || sim.mode === 'follow') {
+      } else if (sim.mode === 'auto') {
         if (now >= sim.nextHabitAt) {
           pickNextLivingHabit(now);
         } else if (now > sim.emoHoldUntil) {

@@ -763,14 +763,19 @@ void behaviorBrainTask(void* /*param*/) {
                             come_acquired = true;
                         }
                         if (!come_acquired) {
-                            if (el >= 2200u) {
+                            if (el >= 2800u) {
                                 // Human never acquired -> abort cleanly instead of driving off the desk!
                                 prim.type = PrimitiveType::None;
                                 setEmoHold(EmotionId::Confused, 1800u, now_ms);
                                 AudioFullDuplex::playCue(AudioCueId::CuriousWarble, 0.92f);
-                            } else if (el >= 650u) {
-                                gaze_x  = static_cast<float>(prim.dir) * 0.70f;
-                                out_ang = static_cast<float>(prim.dir) * 0.38f;
+                            } else if (el >= 900u) {
+                                // Step-and-pause scan (280 ms pivot -> 360 ms stationary hold) so CV gets 2 clean
+                                // zero-ego-motion frames per look without falsely locking onto static objects!
+                                const uint32_t scan_phase = (el - 900u) % 640u;
+                                gaze_x = static_cast<float>(prim.dir) * 0.70f;
+                                if (scan_phase < 280u) {
+                                    out_ang = static_cast<float>(prim.dir) * 0.38f;
+                                }
                             }
                         } else if (!sens.tof_fault && sens.tof_mm > 0 && sens.tof_mm <= 125) {
                             prim.type = PrimitiveType::None;

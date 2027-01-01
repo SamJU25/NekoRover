@@ -27,6 +27,7 @@ uint8_t              g_prev_grid[kGridW * kGridH]{};
 bool                 g_hum_locked   = false;
 float                g_hum_lock_x   = 0.0f;
 uint32_t             g_hum_lock_ms  = 0;
+uint32_t             g_last_mov_ms  = 0;
 
 framesize_t mapRes(uint8_t cam_res) {
     if (cam_res == 0) return FRAMESIZE_QQVGA;
@@ -114,7 +115,7 @@ bool initCameraLocked(CameraMode mode, const NekoConfig& cfg) {
 
     g_cam_inited  = true;
     g_prev_valid  = false;
-    g_warmup_left = (mode == CameraMode::AutoCv) ? 5u : 0u;
+    g_warmup_left = (mode == CameraMode::AutoCv) ? 3u : 0u;
     g_hum_locked  = false;
     return true;
 }
@@ -155,13 +156,22 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     uint8_t  cur_grid[kGridW * kGridH];
     uint8_t  skin_grid[kGridW * kGridH]{};
     uint8_t  mot_grid[kGridW * kGridH]{};
-    uint32_t luma_sum  = 0;
-    float    mot_sum_w = 0.0f;
-    float    mot_sum_x = 0.0f;
-    float    mot_sum_y = 0.0f;
+    uint32_t luma_sum        = 0;
+    int      total_skin_cells = 0;
+    int      total_mot_cells  = 0;
+    float    mot_sum_w       = 0.0f;
+    float    mot_sum_x       = 0.0f;
+    float    mot_sum_y       = 0.0f;
+
+    // Track robot ego-motion so panning/driving NEVER poisons motion-gated skin acquisition!
+    const MotionIntent mi = g_state.motion.read();
+    if (fabsf(mi.linear) > 0.04f || fabsf(mi.angular) > 0.04f) {
+        g_last_mov_ms = now_ms;
+    }
+    const bool ego_moving = (g_last_mov_ms != 0u && (now_ms - g_last_mov_ms) <= 250u);
 
     // 8x8 block subsampling (4 RGB565 pixels/block = 1,200 reads -> ~1.5 ms on Core 0)
-    // Computes luma + motion centroid + tightened YCbCr spatial skin cluster (rejects wood desks/walls/mugs!)
+    // Computes luma + motion centroid + luminance-proportional YCbCr spatial skin cluster
     for (int gy = 0; gy < kGridH; ++gy) {
         const int y0 = gy * 8;
         for (int gx = 0; gx < kGridW; ++gx) {
@@ -183,9 +193,9 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
                 const int cr = 128 + ((128 * r - 107 * g - 21 * b) >> 8);
                 cell_y += static_cast<uint32_t>(y);
 
-                // Tightened YCbCr human skin gamut (r > g + 12 rejects beige/cream walls!)
-                if (y > 48 && y < 232 && cb >= 82 && cb <= 122 && cr >= 136 && cr <= 168 &&
-                    r > g + 12 && r > b + 18) {
+                // Chai & Ngan YCbCr + luminance-proportional RGB margins (works on South Asian / dark skin & 80 lux / 3000K!)
+                if (y > 32 && y < 235 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 &&
+                    (r * 10 > g * 11) && (r > g + 5) && (r > b + 9)) {
                     ++skin_hits;
                 }
             }
@@ -195,15 +205,17 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
             cur_grid[idx]     = avg;
             luma_sum += avg;
 
-            // Ignore bottom 3 desk-surface rows (gy >= 12) to reject warm wood desks!
-            if (gy < 12 && skin_hits >= 2) {
+            // Drop only bottommost row (gy == 14) so low hands at 120..180 mm stay visible!
+            if (gy < 14 && skin_hits >= 2) {
                 skin_grid[idx] = static_cast<uint8_t>(skin_hits);
+                ++total_skin_cells;
             }
 
             if (g_prev_valid && g_warmup_left == 0u) {
                 const int diff = abs(static_cast<int>(avg) - static_cast<int>(g_prev_grid[idx]));
                 if (diff > 18) {
                     mot_grid[idx] = 1;
+                    ++total_mot_cells;
                     const float nx = (static_cast<float>(gx) + 0.5f) / static_cast<float>(kGridW) * 2.0f - 1.0f;
                     const float ny = (static_cast<float>(gy) + 0.5f) / static_cast<float>(kGridH) * 2.0f - 1.0f;
                     const float w  = static_cast<float>(diff - 18);
@@ -215,7 +227,7 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
         }
     }
 
-    // Discard first 5 cold-start frames while OV2640 AE/AWB settles (prevents false motion spikes!)
+    // Discard first 3 cold-start frames while OV2640 AE/AWB settles (prevents false motion spikes!)
     if (g_warmup_left > 0u) {
         --g_warmup_left;
         if (g_warmup_left == 0u) {
@@ -229,13 +241,13 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     memcpy(g_prev_grid, cur_grid, sizeof(cur_grid));
     g_prev_valid = true;
 
-    // Spatial compactness: find densest 5x5 skin window in upper 12 rows (rejects scattered noise/wood)
+    // Spatial compactness: find densest 5x5 skin window in gy 0..13
     int   best_cells = 0;
     int   best_mot   = 0;
     float best_w     = 0.0f;
     float best_x     = 0.0f;
     float best_y     = 0.0f;
-    for (int wy = 0; wy <= 12 - 5; ++wy) {
+    for (int wy = 0; wy <= 14 - 5; ++wy) {
         for (int wx = 0; wx <= kGridW - 5; ++wx) {
             int   cnt = 0;
             int   mc  = 0;
@@ -265,14 +277,20 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
         }
     }
 
-    // Motion-gated human acquisition + 2.5 s tracking hold (eliminates static wall/desk/cardboard false positives!)
+    // Block ego-motion / global scene shift (>15% frame moving) from spoofing motion-gated lock!
+    const bool motion_clean = !ego_moving && (total_mot_cells <= 45);
     if (g_hum_locked && (now_ms - g_hum_lock_ms) > 2500u) {
         g_hum_locked = false;
     }
     bool human_ok = false;
     if (best_cells >= 6 && best_w > 0.0f) {
-        const bool near_lock = g_hum_locked && (fabsf(best_x - g_hum_lock_x) < 0.38f);
-        if (best_mot >= 2 || near_lock) {
+        const bool near_lock       = g_hum_locked && (fabsf(best_x - g_hum_lock_x) < 0.38f);
+        const bool moving_skin     = motion_clean && (best_mot >= 2);
+        // Compact foreground static-skin fallback (allows stationary seated human calling "Come here",
+        // while rejecting full-frame beige walls/wood desks where total_skin_cells >> best_cells!)
+        const bool compact_static  = !ego_moving && (best_cells >= 10) &&
+                                     (total_skin_cells <= best_cells + 16);
+        if (moving_skin || near_lock || compact_static) {
             human_ok      = true;
             g_hum_locked  = true;
             g_hum_lock_x  = best_x;
@@ -283,7 +301,7 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     VisionSnapshot vs{};
     vs.cam_active      = true;
     vs.ambient_luma    = static_cast<uint8_t>(luma_sum / (kGridW * kGridH));
-    vs.motion_detected = (mot_sum_w > 140.0f);
+    vs.motion_detected = motion_clean && (mot_sum_w > 140.0f);
     if (vs.motion_detected) {
         vs.motion_x = mot_sum_x / mot_sum_w;
         vs.motion_y = mot_sum_y / mot_sum_w;
@@ -352,7 +370,7 @@ void cameraTask(void* /*param*/) {
                 }
                 xSemaphoreGive(g_cam_mutex);
             }
-            vTaskDelay(pdMS_TO_TICKS(125));  // 8 Hz CV
+            vTaskDelay(pdMS_TO_TICKS(g_warmup_left > 0u ? 60 : 125));  // Fast warmup, then 8 Hz CV
         } else {
             vTaskDelay(pdMS_TO_TICKS(60));
         }

@@ -177,7 +177,8 @@
         <button id="tPoke">Poke (Grumpy 💢)</button>
         <button id="tClap">Double Clap (✦)</button>
         <button id="tStartle">Loud Noise (!)</button>
-        <button id="tHand">Place Hand 130mm</button>
+        <button id="tHand">Place Human Hand</button>
+        <button id="tMug">Place Static Mug</button>
         <button id="tCliffTest">Drive to Cliff Edge</button>
         <button id="tDizzy">Shake / Bump (Dizzy)</button>
         <button id="tPickUp">Pick Up in Air (Lift)</button>
@@ -245,6 +246,7 @@
       <div class="kv"><span>GPIO 2 Cliff ADC</span><span id="elCliffMv">300 mV (SAFE)</span></div>
       <div class="kv"><span>Left / Right IR</span><span id="elCliffLR">DESK / DESK</span></div>
       <div class="kv"><span>GPIO 19/20 VL53L0X</span><span id="elTof">640 mm</span></div>
+      <div class="kv"><span>OV2640 Vision CV</span><span id="elVision">OFF (IDLE)</span></div>
       <div class="kv"><span>GPIO 48 WS2812B Bar</span><span id="elLed">BREATH #00E5FF</span></div>
     </div>
 
@@ -697,6 +699,14 @@ const handMesh = new THREE.Mesh(
 handMesh.visible = false; handMesh.castShadow = true;
 scene.add(handMesh);
 
+// Blue ceramic mug (static non-skin desk object — OV2640 must reject it as NOT human!)
+const mugMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.032, 0.030, 0.078, 24),
+  new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.35 })
+);
+mugMesh.visible = false; mugMesh.castShadow = true;
+scene.add(mugMesh);
+
 // 3D NekoRover 4WD Model
 const rover = new THREE.Group();
 scene.add(rover);
@@ -778,7 +788,8 @@ const sim = {
   habit: 'waking', habitStart: 0, habitDur: 1800, habitDir: 1, nextHabitAt: 1900,
   thought: 'Waking up on the desk...',
   keys: { w:false, a:false, s:false, d:false },
-  driveToCliff: false, handActive: false, pickedUp: false, liftY: 0,
+  driveToCliff: false, handActive: false, mugActive: false, pickedUp: false, liftY: 0,
+  visHuman: false, visHumanX: 0, visLabel: 'OFF (IDLE)',
   ledHex: '#00e5ff', ledMode: 'BREATH'
 };
 
@@ -888,6 +899,7 @@ function measureTofMm() {
   let best = 0.80;
   const targets = [...obstacles];
   if (sim.handActive) targets.push({ x: handMesh.position.x, z: handMesh.position.z, r: 0.032 });
+  if (sim.mugActive)  targets.push({ x: mugMesh.position.x,  z: mugMesh.position.z,  r: 0.032 });
   for (const o of targets) {
     const dx = o.x - ox, dz = o.z - oz;
     const proj = dx * fx + dz * fz;
@@ -907,6 +919,32 @@ function stepSimulation(now) {
   if (now > voiceActiveUntil) document.getElementById('elVoice').textContent = 'IDLE';
 
   handMesh.visible = sim.handActive;
+  mugMesh.visible  = sim.mugActive;
+  if (sim.handActive) {
+    // Subtle natural hand wave so OV2640 motion+YCbCr lock is visibly alive!
+    handMesh.rotation.z = Math.sin(now * 0.006) * 0.14;
+  }
+
+  // Simulate OV2640 RGB565 YCbCr Human/Hand vs Static Object detection (65° FOV)
+  const camWanted = (sim.mode === 'follow' || sim.habit === 'come_to_human' || sim.fpvLive);
+  sim.visHuman = false; sim.visHumanX = 0;
+  if (!camWanted) {
+    sim.visLabel = 'OFF (POWER SAVE)';
+  } else {
+    const fx = Math.sin(sim.hdg), fz = Math.cos(sim.hdg);
+    const rx = -fz, rz = fx;  // Rover's right axis in world coords
+    if (sim.handActive) {
+      const dx = handMesh.position.x - sim.x, dz = handMesh.position.z - sim.z;
+      const fwd = dx * fx + dz * fz, right = dx * rx + dz * rz;
+      if (fwd > 0.05 && fwd < 0.75 && Math.abs(right / fwd) < 0.65) {
+        sim.visHuman = true;
+        sim.visHumanX = Math.max(-1, Math.min(1, (right / fwd) / 0.65));
+      }
+    }
+    if (sim.visHuman) sim.visLabel = `HUMAN LOCK (x=${sim.visHumanX.toFixed(2)})`;
+    else if (sim.mugActive || sim.tofMm < 350) sim.visLabel = 'OBJECT ONLY (NO SKIN)';
+    else sim.visLabel = 'AUTOCV: SCANNING...';
+  }
 
   sim.cliffL = sim.pickedUp || isOffDesk(-0.022, 0.046);
   sim.cliffR = sim.pickedUp || isOffDesk( 0.022, 0.046);
@@ -1059,14 +1097,26 @@ function stepSimulation(now) {
           cmdAng = Math.sin(el * 0.012) * 0.22;
           sim.gazeX = -Math.sin(el * 0.012) * 0.45;
         } else if (sim.habit === 'come_to_human') {
-          if (sim.tofMm <= 125) {
+          if (!sim.visHuman) {
+            if (el >= 1800) {
+              sim.habit = 'none';
+              setEmotion('confused', 1800); playVoice('curious'); setLed('#00e5ff', 'BREATH');
+              setThought(sim.mugActive ? 'That is just a mug, not a human!' : 'Where are you? No human seen!');
+              addLog('OV2640 Vision -> No human skin/motion found (rejected static object!)', 'ev-pet');
+            } else if (el >= 450) {
+              sim.gazeX = -sim.habitDir * 0.65;
+              cmdAng = sim.habitDir * 0.36;
+            }
+          } else if (sim.tofMm <= 125) {
             sim.habit = 'none';
             setEmotion('loving', 2800); playVoice('purr'); setLed('#64ebff', 'BREATH');
             setThought('Reached your hand (120 mm)! Purring ♥');
-            addLog('Smart Come Here -> Gentle 120 mm hand-stop + Loving ♥', 'ev-ok');
+            addLog('Smart Come Here -> OV2640 Human confirmed + 120 mm stop + Loving ♥', 'ev-ok');
           } else {
+            sim.gazeX = -sim.visHumanX;
             sim.gazeY = 0.15;
-            cmdLin = 0.34;
+            cmdAng = sim.visHumanX * 0.50;
+            cmdLin = Math.abs(sim.visHumanX) < 0.45 ? 0.32 : 0.0;
           }
         } else if (sim.habit === 'curious_arc') {
           sim.gazeX = -sim.habitDir * 0.65;
@@ -1170,6 +1220,7 @@ function stepSimulation(now) {
   document.getElementById('elCliffMv').textContent = `${sim.cliffMv} mV (${sim.cliffL||sim.cliffR ? 'CLIFF!' : 'SAFE'})`;
   document.getElementById('elCliffLR').textContent = `${sim.cliffL ? 'DROP' : 'DESK'} / ${sim.cliffR ? 'DROP' : 'DESK'}`;
   document.getElementById('elTof').textContent = `${sim.tofMm} mm`;
+  document.getElementById('elVision').textContent = sim.visLabel;
   document.getElementById('elLed').textContent = `${sim.ledMode} ${sim.ledHex.toUpperCase()}`;
 
   const setBar = (idT, idB, val) => {
@@ -1290,13 +1341,23 @@ document.getElementById('tHand').onclick = (ev) => {
   sim.handActive = !sim.handActive;
   ev.target.classList.toggle('active', sim.handActive);
   if (sim.handActive) {
-    // Place hand in fixed WORLD coordinates ~180 mm ahead of ToF so rover genuinely drives to it!
-    const hx = Math.max(-DESK_W / 2 + 0.05, Math.min(DESK_W / 2 - 0.05, sim.x + Math.sin(sim.hdg) * 0.27));
-    const hz = Math.max(-DESK_D / 2 + 0.05, Math.min(DESK_D / 2 - 0.05, sim.z + Math.cos(sim.hdg) * 0.27));
+    // Place human hand in fixed WORLD coordinates ~190 mm ahead of ToF
+    const hx = Math.max(-DESK_W / 2 + 0.05, Math.min(DESK_W / 2 - 0.05, sim.x + Math.sin(sim.hdg) * 0.28));
+    const hz = Math.max(-DESK_D / 2 + 0.05, Math.min(DESK_D / 2 - 0.05, sim.z + Math.cos(sim.hdg) * 0.28));
     handMesh.position.set(hx, 0.042, hz);
     handMesh.rotation.y = sim.hdg;
     playVoice('curious');
-    addLog('Hand placed on desk (~180 mm ahead) — click "Come Here" to approach!', 'ev-ok');
+    addLog('Human Hand placed (~190 mm ahead) — click "Come Here" to see OV2640 lock!', 'ev-ok');
+  }
+};
+document.getElementById('tMug').onclick = (ev) => {
+  sim.mugActive = !sim.mugActive;
+  ev.target.classList.toggle('active', sim.mugActive);
+  if (sim.mugActive) {
+    const mx = Math.max(-DESK_W / 2 + 0.05, Math.min(DESK_W / 2 - 0.05, sim.x + Math.sin(sim.hdg) * 0.26));
+    const mz = Math.max(-DESK_D / 2 + 0.05, Math.min(DESK_D / 2 - 0.05, sim.z + Math.cos(sim.hdg) * 0.26));
+    mugMesh.position.set(mx, 0.039, mz);
+    addLog('Static Blue Mug placed (~170 mm ahead) — click "Come Here" to verify OV2640 rejects it!', 'ev-pet');
   }
 };
 document.getElementById('tCliffTest').onclick = () => {

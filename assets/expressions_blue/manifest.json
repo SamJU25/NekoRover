@@ -1,86 +1,128 @@
 {
   "neutral": {
     "frames": 24,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "happy": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "laughing": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "loving": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "kissy": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "funny": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "cool": {
     "frames": 15,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "winking": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "silly": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "confident": {
     "frames": 22,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "relaxed": {
     "frames": 22,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "delicious": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "thinking": {
     "frames": 22,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "confused": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "surprised": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "shocked": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "angry": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "embarrassed": {
     "frames": 22,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "sad": {
     "frames": 22,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "crying": {
     "frames": 20,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   },
   "sleepy": {
     "frames": 25,
-    "fps": 6.2
+    "fps": 6.2,
+    "fw": 164,
+    "fh": 140
   }
 }

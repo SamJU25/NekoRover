@@ -464,11 +464,12 @@ function renderEyeCanvas(dt, nowMs, state) {
   if (img && img.complete && img.naturalWidth > 0 && meta && meta.frames > 0) {
     const fps = meta.fps || 15;
     const frameIdx = Math.floor(((nowMs - animStartMs) / 1000) * fps) % meta.frames;
-    const fw = 140;
-    const gxOff = Math.round((state.gazeX || 0) * 10);
-    const gyOff = Math.round((state.gazeY || 0) * 6);
-    // Render 216x216 centered below the 24px top HUD
-    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fw, 32 + gxOff, 22 + gyOff, 216, 216);
+    const fw = meta.fw || 164;
+    const fh = meta.fh || 140;
+    const gxOff = Math.round((state.gazeX || 0) * 8);
+    const gyOff = Math.round((state.gazeY || 0) * 5);
+    // Render native 280:240 widened cyan-blue animation cleanly below the 24px Top HUD
+    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, 10 + gxOff, 18 + gyOff, 260, 222);
   }
 
   // Rounded-corner-safe Top HUD (always crisp on top of black top margin)

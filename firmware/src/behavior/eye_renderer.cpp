@@ -165,17 +165,17 @@ AnimatedGIF g_gif;
 bool        g_gif_open     = false;
 EmotionId   g_cur_emo      = EmotionId::Count;
 uint32_t    g_next_gif_ms  = 0;
-uint16_t    g_line_buf[240];
+uint16_t    g_line_buf[280];
 
 void gifDrawCb(GIFDRAW* pDraw) {
     const int y = pDraw->iY + pDraw->y;
     if (y < 26 || y >= Display::kScreenH) return;  // Preserve rounded-corner-safe Top HUD!
 
-    const int       w    = (pDraw->iWidth > 240) ? 240 : pDraw->iWidth;
+    const int       w    = (pDraw->iWidth > 280) ? 280 : pDraw->iWidth;
     const uint8_t*  s    = pDraw->pPixels;
     const uint16_t* pal  = pDraw->pPalette;
     auto&           tft  = Display::gfx();
-    const int       xoff = 20 + pDraw->iX;  // Center 240x240 GIF inside 280x240 IPS
+    const int       xoff = pDraw->iX;  // Native 280x240 landscape GIF!
 
     if (pDraw->ucHasTransparency) {
         const uint8_t transp = pDraw->ucTransparent;

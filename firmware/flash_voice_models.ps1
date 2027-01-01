@@ -5,12 +5,17 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$srmodels = "C:\Users\Sam\.platformio\packages\framework-arduinoespressif32-libs\esp32s3\esp_sr\srmodels.bin"
-$esptool  = "C:\Users\Sam\.platformio\packages\tool-esptoolpy\esptool.py"
-$python   = "C:\Users\Sam\AppData\Local\Programs\Python\Python314\python.exe"
+$pioHome  = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { Join-Path $env:USERPROFILE ".platformio" }
+$srmodels = Join-Path $pioHome "packages\framework-arduinoespressif32-libs\esp32s3\esp_sr\srmodels.bin"
+$esptool  = Join-Path $pioHome "packages\tool-esptoolpy\esptool.py"
+$python   = Join-Path $pioHome "penv\Scripts\python.exe"
+if (-not (Test-Path $python)) { $python = "python" }
 
 if (-not (Test-Path $srmodels)) {
-    Write-Error "srmodels.bin not found at $srmodels. Run 'pio run' once first to download ESP32-S3 framework."
+    Write-Error "srmodels.bin not found at $srmodels. Run 'pio run -e nekorover_s3_n16r8' once first."
+}
+if (-not (Test-Path $esptool)) {
+    Write-Error "esptool.py not found at $esptool. Run 'pio run -e nekorover_s3_n16r8' once first."
 }
 
 Write-Host "[NekoRover] Flashing offline voice models (WakeNet 'Hi ESP' + MultiNet EN) to 0xC90000 on $Port..."

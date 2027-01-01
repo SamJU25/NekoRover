@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>NekoRover v1.1 — Living EMO-Grade 3D &amp; Electrical Simulator</title>
+<title>NekoRover v1.3 — 3D Electrical, AI &amp; Pet-Brain Simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -125,6 +125,12 @@
   @media (max-width: 1100px) {
     #app { grid-template-columns: 260px 1fr 270px; }
   }
+  @media (max-width: 900px) {
+    html, body { overflow-y: auto; height: auto; }
+    #app { grid-template-columns: 1fr; grid-template-rows: auto; height: auto; }
+    header { height: auto; padding: 8px 12px; flex-wrap: wrap; gap: 6px; }
+    #viewport { height: 52vh; min-height: 300px; }
+  }
 </style>
 </head>
 <body>
@@ -132,7 +138,7 @@
   <header>
     <div class="brand">
       <div class="dot" id="hdrDot"></div>
-      <span>NekoRover v1.1 — Living EMO-Grade 3D &amp; Electrical Simulator</span>
+      <span>NekoRover v1.3 — Offline AI, Voice &amp; 3D Pet Simulator</span>
     </div>
     <div class="hdr-pills">
       <div class="pill ok" id="pillHabit">HABIT: WAKING UP</div>
@@ -247,6 +253,7 @@
       <div class="kv"><span>Left / Right IR</span><span id="elCliffLR">DESK / DESK</span></div>
       <div class="kv"><span>GPIO 19/20 VL53L0X</span><span id="elTof">640 mm</span></div>
       <div class="kv"><span>OV2640 Vision CV</span><span id="elVision">OFF (IDLE)</span></div>
+      <div class="kv"><span>TFLite Micro AI</span><span id="elAiScore">IDLE (PSRAM)</span></div>
       <div class="kv"><span>GPIO 48 WS2812B Bar</span><span id="elLed">BREATH #00E5FF</span></div>
     </div>
 
@@ -562,7 +569,7 @@ function renderEyeCanvas(dt, nowMs, state) {
   const img = spriteImgs[emo];
   const meta = spriteMeta[emo];
   if (img && img.complete && img.naturalWidth > 0 && meta && meta.frames > 0) {
-    const fps = Math.max(10, meta.fps || 13);
+    const fps = meta.fps || 10;
     let frameIdx = 0;
     if (meta.mode === 'blink_idle') {
       // Randomized natural blink (2.2 - 5.5 s) instead of robotic metronome!
@@ -595,10 +602,10 @@ function renderEyeCanvas(dt, nowMs, state) {
     const gxOff = Math.round(smoothGx);
     // Clamp top Y cleanly below the 26px HUD so shocked/confused/sleepy/dizzy never clip!
     const gyOff = Math.max(0, Math.min(14, Math.round(smoothGy + breathY + kickY)));
-    const dw = Math.round(252 * scaleX);
-    const dh = Math.round(214 * scaleY);
+    const dw = Math.round(244 * scaleX);
+    const dh = Math.round(202 * scaleY);
     const dx = Math.round(140 - dw / 2 + gxOff);
-    const dy = Math.round(133 - dh / 2 + gyOff);
+    const dy = Math.round(135 - dh / 2 + gyOff);
     eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, dx, Math.max(24, dy), dw, dh);
   }
 
@@ -1235,6 +1242,7 @@ function stepSimulation(now) {
   document.getElementById('elCliffLR').textContent = `${sim.cliffL ? 'DROP' : 'DESK'} / ${sim.cliffR ? 'DROP' : 'DESK'}`;
   document.getElementById('elTof').textContent = `${sim.tofMm} mm`;
   document.getElementById('elVision').textContent = sim.visLabel;
+  document.getElementById('elAiScore').textContent = !camWanted ? 'IDLE (PSRAM)' : (sim.visHuman ? 'PERSON 94% ✓' : (mugInFov ? 'NON-PERSON 11%' : 'SCANNING...'));
   document.getElementById('elLed').textContent = `${sim.ledMode} ${sim.ledHex.toUpperCase()}`;
 
   const setBar = (idT, idB, val) => {
@@ -1346,10 +1354,11 @@ document.getElementById('tClap').onclick = () => {
   startHabit('zoomie', 1800, performance.now(), 'Double clap! Playtime zoomie!!', 'laughing', 'excited', '#00ffcc');
 };
 document.getElementById('tStartle').onclick = () => {
+  if (sim.mode === 'sleep') setMode('auto');
+  sim.driveToCliff = false;
   sim.traitBold = Math.max(0, sim.traitBold - 0.025);
-  setEmotion('shocked', 2200); setLed('#ffffff', 'SOLID'); playVoice('gasp');
-  setThought('EEEEK! What was that loud noise?!');
-  addLog('INMP441 Loud Peak -> Shocked!', 'ev-safe');
+  startHabit('shake', 700, performance.now(), 'EEEEK! What was that loud noise?!', 'shocked', 'gasp', '#ffffff');
+  addLog('INMP441 Loud Peak -> Shocked + Recoil!', 'ev-safe');
 };
 document.getElementById('tHand').onclick = (ev) => {
   sim.handActive = !sim.handActive;

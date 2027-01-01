@@ -63,7 +63,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 - 4× N20 DC 6V 200RPM mini metal-gear motors (3 mm D-shaft)
 - 4× 44 × 18 mm N20 rubber wheels (3PI miniQ, 3 mm D-shaft)
 - 1× DRV8833 dual DC motor driver (left pair and right pair wired in parallel)
-- 1× Mini MP1584EN DC-DC 5V fixed buck converter (22.2 × 17 mm)
+- 1× Mini MP1584EN DC-DC 5V buck converter (22.2 × 17 mm; verify `5.00 V ± 0.05 V` before wiring ESP32-S3)
 - 1× 2S 8.4V Type-C 2A lithium battery charging board
 - 1× 9V rechargeable 2S (7.4V / 8.4V) Li-ion battery (6F22) and 9V snap connector
 - 1× SPDT mini slide switch (3.0 mm pin spacing)
@@ -90,21 +90,29 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 4. Seat the 1.69" IPS display into the rear guide rails of `04_visor_bezel_BLACK.stl` together with the OV2640 camera and VL53L0X sensor. Route the 20 mm camera ribbon into the ESP32-S3-CAM and connect the display harness through the front opening, then press the bezel flush into the shell.
 5. Press the four 44 mm rubber wheels onto the N20 D-shafts, plug in the 9V 2S battery, and close `03_battery_door_BLACK.stl` with 1× M2 × 6 mm screw.
 
-## Firmware and mobile app
+## Firmware, AI and mobile app
 
-The ESP32-S3 PlatformIO firmware lives in [`firmware/`](firmware/) (built on `pioarduino` / ESP-IDF 5.3 with FreeRTOS dual-core separation).
+The ESP32-S3 PlatformIO firmware (`v1.3`) lives in [`firmware/`](firmware/) (built on `pioarduino` / ESP-IDF 5.3 with FreeRTOS dual-core separation).
 
-- **Real-time Core 1:** 100 Hz cliff and ToF obstacle safety reflex (`DRV8833` 20 kHz PWM capped at 70% on 2S `VBAT`, 45 ms reversal brake dead-time), 60 FPS procedural cyan-blue SDF eye engine (12 emotions with 2nd-order spring physics), 50 Hz 5-drive autonomous pet brain with 90 ms gaze anticipation, and 16 kHz shared full-duplex I2S audio (14 procedural pet cues + clap/VAD/beat sensing).
-- **Network Core 0:** Automatic 3-slot Wi-Fi with fallback to low-power `BLE_OFFLINE` (works without any router), NimBLE v2.1.2 LESC 6-digit passkey + MITM bonding, WebSocket + HTTP Bearer/Cookie auth, on-demand Port 81 MJPEG FPV stream with red `LIVE` privacy dot, and roof-tap confirmed dual-slot OTA with 10 s rollback protection.
-- **Documentation:** See [`WIRING.md`](WIRING.md) for the exact 17-pin ESP32-S3-CAM wiring map and [`PROTOCOL.md`](PROTOCOL.md) for the unified Wi-Fi WebSocket / HTTP / BLE GATT API designed for the companion Flutter mobile app.
+- **Real-time Core 1:** 100 Hz cliff and ToF obstacle safety reflex (`DRV8833` 20 kHz PWM capped at 70% on 2S `VBAT`, 45 ms reversal brake dead-time, USB-C charging interlock), 60 Hz **22 XiaoZhi Otto cyan-blue animated expressions** decoded into a `280×240` Octal PSRAM canvas with ping-pong DMA + smooth Pixar gaze, and 50 Hz 5-drive autonomous pet brain with **persistent NVS v2 personality traits** (`playful`, `cuddly`, `bold`).
+- **Offline On-Device AI (Core 0, Zero Cloud Required):**
+  - **Voice AI (`ESP_SR` WakeNet + MultiNet):** 16 kHz full-duplex `I2S0` audio (`MAX98357A` + `INMP441`) with echo-gating and motor-noise gating. Say `"Hi ESP"` followed by `"Come here"`, `"Dance now"`, `"Do a spin"`, `"Good boy"`, `"Follow me"`, `"Be cool"`, `"Explore"`, `"Go to sleep"`, `"Wake up"`, or `"Stop now"`.
+  - **Vision AI (`TensorFlow Lite Micro` int8 MobileNetV1 `person_detect`):** Runs on `OV2640` with a `192 KB` Octal PSRAM tensor arena (`0 B` internal SRAM), fused with spatial YCbCr + ego-motion-gated tracking to distinguish real humans from static mugs/books/desks.
+- **Network Core 0:** Automatic 3-slot Wi-Fi with fallback to low-power `BLE_OFFLINE` (works without any router), NimBLE LESC 6-digit passkey + MITM bonding, WebSocket + HTTP Bearer/Cookie auth, on-demand Port 81 MJPEG FPV stream with red `LIVE` privacy dot, and roof-tap confirmed dual-slot OTA with 10 s rollback protection.
+- **Day-1 Flashing (via `UART` USB-C port with SPDT power switch OFF; no `uploadfs` needed):**
+  1. `cd firmware && pio run -e nekorover_s3_n16r8 -t upload`
+  2. One-time offline voice model flash (`0xC90000`): `.\flash_voice_models.ps1 -Port COMx`
+- **Documentation & Live 3D Simulator:** See [`WIRING.md`](WIRING.md) for the exact 17-pin ESP32-S3-CAM wiring map, [`PROTOCOL.md`](PROTOCOL.md) for the Flutter mobile app API, and [`simulator.html`](https://samju25.github.io/NekoRover/simulator.html) for the interactive 3D digital twin.
 
 ## Repository layout
 
 ```text
 ├── index.html                          # Interactive 3D web viewer (GitHub Pages)
+├── simulator.html                      # Interactive 3D electrical, AI & pet-brain simulator
 ├── WIRING.md                           # Exact 17-GPIO hardware wiring and resistor ladders
 ├── PROTOCOL.md                         # Unified Wi-Fi + BLE GATT API for Flutter app
-├── firmware/                           # PlatformIO ESP32-S3 firmware (Cores 0 & 1)
+├── firmware/                           # PlatformIO ESP32-S3 v1.3 firmware (Cores 0 & 1)
+│   └── flash_voice_models.ps1          # One-time ESP-SR WakeNet+MultiNet flasher (0xC90000)
 ├── cad/
 │   ├── build_printable_stls.py         # Parametric Blender script for the 6 STLs and fit audit
 │   ├── build_showcase.py               # Parametric Blender script for .blend, .glb and renders

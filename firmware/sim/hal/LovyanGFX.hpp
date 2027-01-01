@@ -68,6 +68,7 @@ public:
     }
     void drawFastHLine(int x, int y, int w, uint16_t c) { fillRect(x, y, w, 1, c); }
     void drawFastVLine(int x, int y, int h, uint16_t c) { fillRect(x, y, 1, h, c); }
+    void drawLine(int x0, int y0, int x1, int y1, uint16_t c) { putPx(x0, y0, c); putPx(x1, y1, c); }
     void setTextColor(uint16_t fg, uint16_t bg = 0x0000) { fg_color = fg; bg_color = bg; }
     void setTextDatum(textdatum_t d) { datum = d; }
     void setTextSize(float s) { text_size = s; }

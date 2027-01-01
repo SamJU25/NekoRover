@@ -65,12 +65,22 @@ class NekoBleServerCallbacks : public NimBLEServerCallbacks {
     }
 };
 
-// Fast-path callback for CMD_RX (20 Hz joystick move/stop — zero flash/camera blocking)
+// Fast-path callback for CMD_RX (20 Hz joystick move/stop inline; heavy NVS/camera cmds offloaded to RadioMgr!)
 class NekoBleCmdCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* pChar, NimBLEConnInfo& connInfo) override {
         if (!connInfo.isAuthenticated()) return;
         const std::string val = pChar->getValue();
         if (val.empty() || val.size() > 240) return;
+        const bool fast_path = (val.find("\"move\"") != std::string::npos) ||
+                               (val.find("\"stop\"") != std::string::npos);
+        if (!fast_path && g_ble_sys_q) {
+            BleSysCmdMsg msg{};
+            msg.len = static_cast<uint16_t>(val.size());
+            memcpy(msg.data, val.data(), msg.len);
+            msg.data[msg.len] = '\0';
+            xQueueSend(g_ble_sys_q, &msg, 0);
+            return;
+        }
         char         reply[240]{};
         const size_t rlen = Protocol::handleCommand(val.data(), val.size(), reply, sizeof(reply));
         if (rlen > 0 && g_tel_char && g_ble_authed.load()) {

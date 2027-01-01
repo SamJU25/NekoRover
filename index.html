@@ -287,6 +287,9 @@
     </div>
 
     <div class="top-actions">
+      <a class="icon-btn" href="./simulator.html" title="Live 3D &amp; AI Simulator" aria-label="Open Live 3D Simulator" style="width:auto;padding:0 12px;gap:6px;font-size:12px;font-weight:600;text-decoration:none;">
+        <span>3D Sim</span>
+      </a>
       <button id="specsBtn" class="icon-btn" type="button" title="Hardware specs" aria-label="Hardware specs" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="9" />
@@ -307,9 +310,9 @@
     <div class="spec-row"><span class="spec-k">Display</span><span class="spec-v">1.69" ST7789V2</span></div>
     <div class="spec-row"><span class="spec-k">Drive</span><span class="spec-v">4× N20 200RPM</span></div>
     <div class="spec-row"><span class="spec-k">Tires</span><span class="spec-v">44 × 18 mm</span></div>
-    <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR</span></div>
-    <div class="spec-row"><span class="spec-k">Audio</span><span class="spec-v">MAX98357A · INMP441</span></div>
-    <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">9V 2S · USB-C 2A</span></div>
+    <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR · Touch</span></div>
+    <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite Micro</span></div>
+    <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">7.4V 2S (8.4V) · USB-C 2A</span></div>
   </aside>
 
   <model-viewer
@@ -372,6 +375,14 @@
     if (isPortraitMobile()) {
       viewer.cameraOrbit = scaledOrbit("34deg 70deg 0.34m");
     }
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      viewer.removeAttribute("auto-rotate");
+    }
+    viewer.addEventListener("camera-change", (e) => {
+      if (e.detail && e.detail.source === "user-interaction") {
+        viewButtons.forEach((b) => b.classList.remove("active"));
+      }
+    });
 
     viewButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -407,6 +418,14 @@
       const open = specPanel.classList.toggle("open");
       specsBtn.classList.toggle("active", open);
       specsBtn.setAttribute("aria-expanded", String(open));
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && specPanel.classList.contains("open")) {
+        specPanel.classList.remove("open");
+        specsBtn.classList.remove("active");
+        specsBtn.setAttribute("aria-expanded", "false");
+        specsBtn.focus();
+      }
     });
 
     document.addEventListener("click", (e) => {

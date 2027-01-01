@@ -97,8 +97,10 @@ void safetyMotorTask(void* /*param*/) {
         SafetySensors::poll(now_ms, MotorDrive::isMoving(), g_ota_confirm_pending.load(), cfg, snap);
         g_state.sensors.write(snap);
 
-        // 2. Hard OTA / Charging Motor Interlock
-        if (g_ota_active.load()) {
+        // 2. Hard OTA / Charging Motor Interlock (never yank USB-C cable via cliff/obstacle reflex!)
+        if (g_ota_active.load() || snap.charging) {
+            phase = ReflexPhase::Idle;
+            g_reflex_active.store(false);
             MotorDrive::coast();
             esp_task_wdt_reset();
             vTaskDelayUntil(&last_wake, period);

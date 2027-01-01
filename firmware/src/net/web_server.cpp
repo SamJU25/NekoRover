@@ -251,20 +251,23 @@ esp_err_t handleStream(httpd_req_t* req) {
     CameraOv2640::setMode(CameraMode::FpvJpeg);
     WifiBleManager::notifyFpvStreaming(true);
 
-    // Wait up to 600 ms for CameraTask to enter FpvJpeg mode
-    for (int i = 0; i < 12 && CameraOv2640::getMode() != CameraMode::FpvJpeg; ++i) {
+    // Wait up to 1000 ms for CameraTask to enter FpvJpeg mode
+    for (int i = 0; i < 20 && CameraOv2640::getMode() != CameraMode::FpvJpeg; ++i) {
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 
-    esp_err_t res = ESP_OK;
+    esp_err_t res  = ESP_OK;
+    int       miss = 0;
     char      part_hdr[96];
 
     while (res == ESP_OK && CameraOv2640::getRequestedMode() == CameraMode::FpvJpeg) {
         camera_fb_t* fb = CameraOv2640::grabFpvFrame(250);
         if (!fb) {
+            if (++miss > 30) break;  // Exit cleanly if camera stalls (never lock Port 81 forever!)
             vTaskDelay(pdMS_TO_TICKS(30));
             continue;
         }
+        miss = 0;
         const int hlen = snprintf(part_hdr, sizeof(part_hdr),
                                   "\r\n--%s\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n",
                                   kBoundary, static_cast<unsigned>(fb->len));

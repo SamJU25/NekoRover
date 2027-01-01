@@ -116,10 +116,13 @@ bool initCameraLocked(CameraMode mode, const NekoConfig& cfg) {
         applySensorRegsLocked(cfg);
     }
 
-    g_cam_inited  = true;
-    g_prev_valid  = false;
-    g_warmup_left = (mode == CameraMode::AutoCv) ? 3u : 0u;
-    g_hum_locked  = false;
+    g_cam_inited   = true;
+    g_prev_valid   = false;
+    g_warmup_left  = (mode == CameraMode::AutoCv) ? 3u : 0u;
+    g_hum_locked   = false;
+    g_hum_lock_ms  = 0;
+    g_ai_person_ms = 0;
+    g_ai_frame_div = 1;  // Run AI on the very first post-warmup frame!
     return true;
 }
 
@@ -137,22 +140,30 @@ void deinitCameraLocked(const NekoConfig& cfg) {
         }
     }
     esp_camera_deinit();
-    g_cam_inited = false;
-    g_prev_valid = false;
+    g_cam_inited   = false;
+    g_prev_valid   = false;
+    g_hum_locked   = false;
+    g_hum_lock_ms  = 0;
+    g_ai_person_ms = 0;
+    g_ai_frame_div = 1;
 }
 
 void markCameraFailedLocked() {
-    g_cam_inited = false;
-    g_prev_valid = false;
+    g_cam_inited   = false;
+    g_prev_valid   = false;
+    g_hum_locked   = false;
+    g_hum_lock_ms  = 0;
+    g_ai_person_ms = 0;
+    g_ai_frame_div = 1;
     g_req_mode.store(static_cast<uint8_t>(CameraMode::Off));
     g_cur_mode.store(static_cast<uint8_t>(CameraMode::Off));
     publishNeutralVision(false);
 }
 
-void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
+bool processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     if (!fb || !fb->buf || fb->format != PIXFORMAT_RGB565 ||
         fb->width != 160 || fb->height != 120 || fb->len < (160u * 120u * 2u)) {
-        return;
+        return false;
     }
 
     const uint8_t* raw = fb->buf;
@@ -238,7 +249,7 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
             g_prev_valid = true;
         }
         publishNeutralVision(true);
-        return;
+        return false;
     }
 
     memcpy(g_prev_grid, cur_grid, sizeof(cur_grid));
@@ -280,13 +291,10 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
         }
     }
 
-    // Run ESP32-S3 SIMD TFLite Micro MobileNetV1 person_detect every 2nd frame (~4 Hz, 144 KB PSRAM arena)
-    PersonDetectorAi::init();
+    // Prepare 96x96 int8 TFLite input in ~0.8 ms while holding fb; actual Invoke() runs AFTER fb+mutex release!
+    bool need_ai_invoke = false;
     if (PersonDetectorAi::isReady() && ((++g_ai_frame_div & 1u) == 0u)) {
-        int8_t p_score = -128, np_score = 127;
-        if (PersonDetectorAi::detectRgb565(raw, p_score, np_score)) {
-            g_ai_person_ms = now_ms;
-        }
+        need_ai_invoke = PersonDetectorAi::prepareInputFromRgb565(raw);
     }
     const bool ai_person_active = (g_ai_person_ms != 0u && (now_ms - g_ai_person_ms) <= 900u);
 
@@ -354,6 +362,7 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     }
     vs.timestamp_ms = now_ms;
     g_state.vision.write(vs);
+    return need_ai_invoke;
 }
 
 void cameraTask(void* /*param*/) {
@@ -401,15 +410,25 @@ void cameraTask(void* /*param*/) {
         }
 
         if (static_cast<CameraMode>(g_cur_mode.load()) == CameraMode::AutoCv) {
+            // Lazy-init TFLite Micro OUTSIDE g_cam_mutex so snapshots/FPV never stall!
+            PersonDetectorAi::init();
+            bool run_ai_now = false;
             if (xSemaphoreTake(g_cam_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
                 if (g_cam_inited) {
                     camera_fb_t* fb = esp_camera_fb_get();
                     if (fb) {
-                        processRgb565Cv(fb, millis());
+                        run_ai_now = processRgb565Cv(fb, millis());
                         esp_camera_fb_return(fb);
                     }
                 }
                 xSemaphoreGive(g_cam_mutex);
+            }
+            // Run ~100 ms ESP-NN TFLite Invoke() AFTER releasing fb + g_cam_mutex!
+            if (run_ai_now) {
+                int8_t p_score = -128, np_score = 127;
+                if (PersonDetectorAi::runInference(p_score, np_score)) {
+                    g_ai_person_ms = millis();
+                }
             }
             vTaskDelay(pdMS_TO_TICKS(g_warmup_left > 0u ? 60 : 125));  // Fast warmup, then 8 Hz CV
         } else {
@@ -429,7 +448,7 @@ bool start() {
     publishNeutralVision(false);
 
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        cameraTask, "CameraTask", 8192, nullptr, 3, nullptr, 0);
+        cameraTask, "CameraTask", 12288, nullptr, 3, nullptr, 0);
     return ok == pdPASS;
 }
 

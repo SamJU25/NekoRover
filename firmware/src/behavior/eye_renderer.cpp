@@ -1,5 +1,6 @@
 #include "behavior/eye_renderer.h"
 #include "assets/otto_gifs.h"
+#include "drivers/audio_full_duplex.h"
 #include "drivers/display_st7789.h"
 
 #include <Arduino.h>
@@ -86,15 +87,22 @@ void drawTopHud(const OverlayState& ov) {
 
     const int      bx   = 206;
     const int      by   = 10;
-    const uint16_t bcol = (ov.battery_pct <= 10)
-                              ? tft.color565(255, 60, 60)
-                              : ((ov.battery_pct <= 20) ? tft.color565(255, 185, 30)
-                                                        : tft.color565(0, 229, 255));
+    const uint16_t bcol = ov.charging
+                              ? tft.color565(46, 229, 157)
+                              : ((ov.battery_pct <= 10)
+                                     ? tft.color565(255, 60, 60)
+                                     : ((ov.battery_pct <= 20) ? tft.color565(255, 185, 30)
+                                                               : tft.color565(0, 229, 255)));
     tft.drawRect(bx, by, 24, 12, bcol);
     tft.fillRect(bx + 24, by + 3, 2, 6, bcol);
     const int fill_w = (static_cast<int>(ov.battery_pct) * 20) / 100;
     if (fill_w > 0) {
         tft.fillRect(bx + 2, by + 2, fill_w, 8, bcol);
+    }
+    if (ov.charging) {
+        tft.drawLine(bx + 13, by + 2, bx + 9, by + 6, 0x0000);
+        tft.drawLine(bx + 9, by + 6, bx + 14, by + 6, 0x0000);
+        tft.drawLine(bx + 14, by + 6, bx + 10, by + 10, 0x0000);
     }
     char buf[8];
     snprintf(buf, sizeof(buf), "%u%%", static_cast<unsigned>(ov.battery_pct));
@@ -400,10 +408,17 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         int       frame_delay_ms = 65;
         const int rc             = g_gif.playFrame(false, &frame_delay_ms);
         if (rc == 0) {
+            if (g_prev_disp2) {
+                clearCanvasRect(g_prev_x, g_prev_y, g_prev_w, g_prev_h);
+            }
             g_gif.reset();
             g_prev_disp2 = false;
             if (g_cur_emo == EmotionId::Neutral) {
-                g_next_gif_ms = now_ms + 1100u + (g_sacc_rng % 1400u);  // Randomized natural blink!
+                g_sacc_rng ^= g_sacc_rng << 13;
+                g_sacc_rng ^= g_sacc_rng >> 17;
+                g_sacc_rng ^= g_sacc_rng << 5;
+                const bool dbl_blink = ((g_sacc_rng & 0xFFu) < 38u);  // 15% natural double-blink
+                g_next_gif_ms        = now_ms + (dbl_blink ? 180u : (1100u + (g_sacc_rng % 1400u)));
             } else if (isSeamlessLoop(g_cur_emo)) {
                 g_next_gif_ms = now_ms;  // Seamless loop -> ZERO freeze!
             } else {
@@ -423,7 +438,8 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     const bool is_neutral   = (eye.emotion == EmotionId::Neutral);
     const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Confident) ||
                               (eye.emotion == EmotionId::Cool) || (eye.emotion == EmotionId::Thinking) ||
-                              (eye.emotion == EmotionId::Happy);
+                              (eye.emotion == EmotionId::Happy) || (eye.emotion == EmotionId::Surprised) ||
+                              (eye.emotion == EmotionId::Angry);
     const bool allow_gaze_y = (fabsf(eye.gaze_y) > 0.15f);
 
     if (is_neutral && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
@@ -442,9 +458,12 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     g_gx_smooth += (tgt_gx * 20.0f - g_gx_smooth) * alpha;
     g_gy_smooth += (tgt_gy * 12.0f - g_gy_smooth) * alpha;
 
+    // Subtle ±2 px voice-to-eye micro-bounce while NekoRover chirps!
+    const float voice_bounce = AudioFullDuplex::isTxActive() ? (-2.0f * fabsf(sinf(now_ms * 0.025f))) : 0.0f;
+
     // Robot-centric +gaze_x (right turn) -> screen -X (viewer's left = robot's right!)
     const int draw_dx = -static_cast<int>(roundf(g_gx_smooth));
-    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + (is_neutral ? 1.5f * sinf(now_ms * 0.0028f) : 0.0f)));
+    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + voice_bounce + (is_neutral ? 1.5f * sinf(now_ms * 0.0028f) : 0.0f)));
     if (draw_dy < -6) draw_dy = -6;
     if (draw_dy > 14) draw_dy = 14;
 

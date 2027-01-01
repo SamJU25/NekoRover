@@ -85,7 +85,7 @@ ESP32-S3 GPIO 48 ──[ 220Ω ]──► LED #1 DIN  |  LED #1 DOUT ──► L
 | **`GPIO 45`** | DRV8833 Motor Driver | `AIN1` | Left motor pair (front-left + rear-left in parallel); boot-safe |
 | **`GPIO 46`** | DRV8833 Motor Driver | `AIN2` | Left motor pair; boot-safe |
 | **`GPIO 47`** | MAX98357A + INMP441 | `BCLK` + `SCK` | Shared full-duplex I2S Bit Clock (keep wires `< 10 cm`) |
-| **`GPIO 48`** | `2×` WS2812B LED Bar | `DIN` | Through `220 Ω` series resistor |
+| **`GPIO 48`** | `2×` WS2812B LED Bar | `DIN` | Through `220 Ω` series resistor (shared with onboard RGB LED, mirrors LED #1) |
 | **`EN / RST`** | `1.69"` ST7789V2 IPS | `RES` | Synced hardware reset |
 | **`3.3V`** | ST7789V2 / DRV8833 | `BLK`, `EEP` | Tie `ST7789 BLK` & `DRV8833 EEP` to `3.3V` |
 | **`GND`** | ST7789V2 / INMP441 | `CS`, `L/R` | Tie `ST7789 CS` & `INMP441 L/R` to `GND` |
@@ -103,4 +103,5 @@ ESP32-S3 GPIO 48 ──[ 220Ω ]──► LED #1 DIN  |  LED #1 DOUT ──► L
 2. Disconnect ESP32-S3, power battery + MP1584EN, verify buck output = **`5.00 V ± 0.05 V`**.
 3. Verify `GPIO 1` battery divider output = **`≤ 2.85 V`** with battery connected.
 4. Verify both `TCRT5000` `VCC` pins measure **`3.3 V`** (not `5 V`).
-5. Plug USB-C cable into the **`UART`** port (not `OTG`) to flash initial firmware!
+5. **TCRT5000 Potentiometer Calibration:** Place NekoRover flat on your desk and adjust both blue sensitivity pots until `GPIO 2` reads **`< 0.50 V`** on the desk, and jumps to **`~0.97 V`** (right lifted), **`~1.85 V`** (left lifted), or **`~3.30 V`** (both lifted).
+6. **Safe UART Flashing:** Turn the **SPDT power switch OFF** (prevents USB-5V vs MP1584EN back-feed and bench motor spin) and ensure `ST7789V2 VCC` is connected if `GPIO 0 (TFT_DC)` is wired. Plug USB-C into the **`UART`** port (not `OTG`), run `pio run -e nekorover_s3_n16r8 -t upload`, then run `firmware\flash_voice_models.ps1 -Port COMx` once to flash offline ESP-SR voice models to `0xC90000`!

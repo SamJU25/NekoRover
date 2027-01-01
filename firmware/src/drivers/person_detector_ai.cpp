@@ -13,15 +13,26 @@ namespace {
 
 constexpr int    kModelW          = 96;
 constexpr int    kModelH          = 96;
-constexpr size_t kTensorArenaSize = 144u * 1024u;  // 144 KB in Octal PSRAM (0 B internal SRAM!)
+constexpr size_t kTensorArenaSize = 192u * 1024u;  // 192 KB in Octal PSRAM (generous ESP-NN SIMD headroom, 0 B internal SRAM!)
 
-uint8_t*                                g_arena       = nullptr;
-tflite::MicroMutableOpResolver<5>*      g_resolver    = nullptr;
-tflite::MicroInterpreter*               g_interpreter = nullptr;
-TfLiteTensor*                           g_input       = nullptr;
-TfLiteTensor*                           g_output      = nullptr;
-bool                                    g_ready       = false;
-bool                                    g_init_tried  = false;
+uint8_t*                           g_arena       = nullptr;
+tflite::MicroMutableOpResolver<5>* g_resolver    = nullptr;
+tflite::MicroInterpreter*          g_interpreter = nullptr;
+TfLiteTensor*                      g_input       = nullptr;
+TfLiteTensor*                      g_output      = nullptr;
+bool                               g_ready       = false;
+bool                               g_init_tried  = false;
+
+void cleanupInitFailure() {
+    delete g_interpreter;
+    delete g_resolver;
+    if (g_arena) heap_caps_free(g_arena);
+    g_interpreter = nullptr;
+    g_resolver    = nullptr;
+    g_arena       = nullptr;
+    g_input       = nullptr;
+    g_output      = nullptr;
+}
 
 }  // namespace
 
@@ -38,7 +49,6 @@ bool init() {
         return false;
     }
 
-    // Allocate tensor arena strictly in 8 MB Octal PSRAM (16-byte aligned for ESP-NN SIMD)
     g_arena = static_cast<uint8_t*>(
         heap_caps_aligned_alloc(16, kTensorArenaSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!g_arena) {
@@ -48,8 +58,7 @@ bool init() {
 
     g_resolver = new (std::nothrow) tflite::MicroMutableOpResolver<5>();
     if (!g_resolver) {
-        heap_caps_free(g_arena);
-        g_arena = nullptr;
+        cleanupInitFailure();
         return false;
     }
     g_resolver->AddAveragePool2D();
@@ -62,19 +71,17 @@ bool init() {
         model, *g_resolver, g_arena, kTensorArenaSize);
     if (!g_interpreter || g_interpreter->AllocateTensors() != kTfLiteOk) {
         Serial.println("[AI] TFLite AllocateTensors() failed!");
-        delete g_interpreter;
-        delete g_resolver;
-        heap_caps_free(g_arena);
-        g_interpreter = nullptr;
-        g_resolver    = nullptr;
-        g_arena       = nullptr;
+        cleanupInitFailure();
         return false;
     }
 
     g_input  = g_interpreter->input(0);
     g_output = g_interpreter->output(0);
-    if (!g_input || !g_output || g_input->bytes < static_cast<size_t>(kModelW * kModelH)) {
-        Serial.println("[AI] Unexpected TFLite input/output tensor shape!");
+    if (!g_input || !g_output ||
+        g_input->type != kTfLiteInt8 || g_output->type != kTfLiteInt8 ||
+        g_input->bytes < static_cast<size_t>(kModelW * kModelH) || g_output->bytes < 2u) {
+        Serial.println("[AI] Unexpected TFLite input/output tensor shape or type!");
+        cleanupInitFailure();
         return false;
     }
 
@@ -89,27 +96,32 @@ bool isReady() {
     return g_ready;
 }
 
-bool detectRgb565(const uint8_t* rgb565_160x120, int8_t& out_person_score, int8_t& out_no_person_score) {
-    out_person_score    = -128;
-    out_no_person_score = 127;
+bool prepareInputFromRgb565(const uint8_t* rgb565_160x120) {
     if (!g_ready || !rgb565_160x120) return false;
 
     // Center-crop 120x120 from 160x120 (x offset = 20) and downsample to 96x96 int8 grayscale (y - 128)
     int8_t* dst = g_input->data.int8;
     for (int dy = 0; dy < kModelH; ++dy) {
-        const int sy = (dy * 120) / kModelH;
+        const int      sy  = (dy * 120) / kModelH;
         const uint8_t* row = rgb565_160x120 + (static_cast<size_t>(sy) * 160u) * 2u;
         for (int dx = 0; dx < kModelW; ++dx) {
-            const int sx = 20 + (dx * 120) / kModelW;
-            const size_t off = static_cast<size_t>(sx) * 2u;
+            const int      sx  = 20 + (dx * 120) / kModelW;
+            const size_t   off = static_cast<size_t>(sx) * 2u;
             const uint16_t p16 = (static_cast<uint16_t>(row[off]) << 8) | row[off + 1u];
-            const int r = ((p16 >> 11) & 0x1F) << 3;
-            const int g = ((p16 >> 5) & 0x3F) << 2;
-            const int b = (p16 & 0x1F) << 3;
-            const int y = (77 * r + 150 * g + 29 * b) >> 8;
+            const int      r   = ((p16 >> 11) & 0x1F) << 3;
+            const int      g   = ((p16 >> 5) & 0x3F) << 2;
+            const int      b   = (p16 & 0x1F) << 3;
+            const int      y   = (77 * r + 150 * g + 29 * b) >> 8;
             dst[dy * kModelW + dx] = static_cast<int8_t>(y - 128);
         }
     }
+    return true;
+}
+
+bool runInference(int8_t& out_person_score, int8_t& out_no_person_score) {
+    out_person_score    = -128;
+    out_no_person_score = 127;
+    if (!g_ready) return false;
 
     if (g_interpreter->Invoke() != kTfLiteOk) {
         return false;

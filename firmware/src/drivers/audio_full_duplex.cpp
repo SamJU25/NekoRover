@@ -178,7 +178,8 @@ void renderSynthBlock(int32_t* out_32bit, size_t count, float gain) {
 
             float osc = 0.0f;
             if (seg.wave_type == 0) {
-                osc = sinf(g_synth.phase);
+                // Layered 2nd harmonic gives warm EMO/Vector vocal timbre instead of bare sine beep!
+                osc = 0.78f * sinf(g_synth.phase) + 0.22f * sinf(2.0f * g_synth.phase);
             } else if (seg.wave_type == 1) {
                 osc = (2.0f / 3.1415926f) * asinf(sinf(g_synth.phase));
             } else {
@@ -269,10 +270,12 @@ void audioFullDuplexTask(void* /*param*/) {
         const uint32_t   now_ms = millis();
         const NekoConfig cfg    = g_state.config.read();
 
-        // 1. Peek queue: only interrupt active synth for high-priority StartledGasp / ResetBeep!
+        // 1. Peek queue: interrupt idle synth immediately for StartledGasp / ResetBeep / ListeningHmm!
         AudioCueEvent ev{};
         if (EventQueues::peekAudioCue(ev)) {
-            const bool high_prio = (ev.id == AudioCueId::StartledGasp || ev.id == AudioCueId::ResetBeep);
+            const bool high_prio = (ev.id == AudioCueId::StartledGasp ||
+                                    ev.id == AudioCueId::ResetBeep ||
+                                    ev.id == AudioCueId::ListeningHmm);
             if (!g_synth.active || high_prio) {
                 EventQueues::recvAudioCue(ev);
                 if (ev.id != AudioCueId::None) {

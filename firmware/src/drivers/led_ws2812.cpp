@@ -1,8 +1,8 @@
 #include "drivers/led_ws2812.h"
 #include "config/pins.h"
-#include "core/seqlock.h"
 
 #include <Arduino.h>
+#include <atomic>
 #include <math.h>
 
 namespace {
@@ -13,16 +13,17 @@ constexpr int     kLedCount          = 2;
 constexpr int     kBitsPerLed        = 24;
 constexpr int     kTotalSymbols      = kLedCount * kBitsPerLed;
 
-struct LedCmd {
-    LedPattern pattern;
-    uint8_t    r;
-    uint8_t    g;
-    uint8_t    b;
-    uint8_t    brightness;
-};
+// Lock-free multi-writer packed command (safe across Core 0 Web/BLE + Core 1 BehaviorBrain!)
+inline uint64_t packLedCmd(LedPattern p, uint8_t r, uint8_t g, uint8_t b, uint8_t bri) {
+    return static_cast<uint64_t>(static_cast<uint8_t>(p)) |
+           (static_cast<uint64_t>(r) << 8) |
+           (static_cast<uint64_t>(g) << 16) |
+           (static_cast<uint64_t>(b) << 24) |
+           (static_cast<uint64_t>(bri) << 32);
+}
 
-SeqLock<LedCmd> g_cmd(LedCmd{LedPattern::Off, 0, 229, 255, 80});
-bool            g_rmt_ready = false;
+std::atomic<uint64_t> g_cmd_packed{packLedCmd(LedPattern::Off, 0, 229, 255, 80)};
+bool                  g_rmt_ready = false;
 
 void writeLeds(uint8_t r0, uint8_t g0, uint8_t b0, uint8_t r1, uint8_t g1, uint8_t b1) {
     if (!g_rmt_ready) {
@@ -70,25 +71,25 @@ void init() {
 }
 
 void setPattern(LedPattern pattern, uint8_t r, uint8_t g, uint8_t b, uint8_t brightness) {
-    LedCmd cmd{};
-    cmd.pattern    = pattern;
-    cmd.r          = r;
-    cmd.g          = g;
-    cmd.b          = b;
-    cmd.brightness = (brightness > kHardMaxBrightness) ? kHardMaxBrightness : brightness;
-    g_cmd.write(cmd);
+    const uint8_t bri = (brightness > kHardMaxBrightness) ? kHardMaxBrightness : brightness;
+    g_cmd_packed.store(packLedCmd(pattern, r, g, b, bri), std::memory_order_release);
 }
 
 void update(uint32_t now_ms) {
     if (!g_rmt_ready) {
         return;
     }
-    const LedCmd cmd  = g_cmd.read();
-    const float  base = static_cast<float>(cmd.brightness) / 255.0f;
-    float        f0   = 0.0f;
-    float        f1   = 0.0f;
+    const uint64_t   raw        = g_cmd_packed.load(std::memory_order_acquire);
+    const LedPattern pattern    = static_cast<LedPattern>(raw & 0xFFu);
+    const uint8_t    r          = static_cast<uint8_t>((raw >> 8) & 0xFFu);
+    const uint8_t    g          = static_cast<uint8_t>((raw >> 16) & 0xFFu);
+    const uint8_t    b          = static_cast<uint8_t>((raw >> 24) & 0xFFu);
+    const uint8_t    brightness = static_cast<uint8_t>((raw >> 32) & 0xFFu);
+    const float      base       = static_cast<float>(brightness) / 255.0f;
+    float            f0         = 0.0f;
+    float            f1         = 0.0f;
 
-    switch (cmd.pattern) {
+    switch (pattern) {
         case LedPattern::Off:
             f0 = f1 = 0.0f;
             break;
@@ -121,8 +122,8 @@ void update(uint32_t now_ms) {
     }
 
     writeLeds(
-        scaleChan(cmd.r, f0), scaleChan(cmd.g, f0), scaleChan(cmd.b, f0),
-        scaleChan(cmd.r, f1), scaleChan(cmd.g, f1), scaleChan(cmd.b, f1));
+        scaleChan(r, f0), scaleChan(g, f0), scaleChan(b, f0),
+        scaleChan(r, f1), scaleChan(g, f1), scaleChan(b, f1));
 }
 
 }  // namespace LedBar

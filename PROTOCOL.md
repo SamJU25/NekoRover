@@ -6,7 +6,7 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 
 ## 1. Pairing & Authentication
 
-1. Hold NekoRover's roof touch sensor (`TTP223`) for **3–5 seconds** and release → the `1.69"` IPS displays your unique **6-digit PIN** (and starts `NekoRover-Setup` WPA2-PSK SoftAP with password `NR<6-digit-PIN>`).
+1. Hold NekoRover's roof touch sensor (`TTP223`) for **3–5 seconds** and release → the `1.69"` IPS displays your unique **6-digit PIN** (and starts `NekoRover-Setup` WPA2-PSK SoftAP with password `NR<6-digit-PIN>`; open **`http://192.168.4.1/`** for Wi-Fi setup & Rescue OTA UI).
 2. **Over Wi-Fi (`http://nekorover.local` or IP):**
    - `POST /api/login` with `{"pin":"123456"}` → returns `{"ok":true,"token":"<32-hex>"}` (and sets `HttpOnly` cookie `neko_sid`).
    - Pass `Authorization: Bearer <token>` on HTTP requests (`/api/capture`, `/api/ota`, `:81/stream`) and `?token=<token>` on WebSocket (`ws://nekorover.local/ws?token=<token>`).
@@ -38,7 +38,10 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 // Mode Switch ("auto" | "manual" | "follow" | "dance" | "sleep")
 {"v":1,"id":2,"t":"mode","p":{"m":"dance"}}
 
-// Trigger Any of 12 Emotions ("neutral","happy","excited","curious","startled","grumpy","sleepy","sleeping","shy","dizzy","alert","exploring")
+// Trigger Any of 22 Canonical XiaoZhi Otto Emotions:
+// "neutral","happy","laughing","loving","kissy","funny","cool","winking","silly","confident","relaxed",
+// "delicious","thinking","confused","surprised","shocked","angry","embarrassed","sad","crying","sleepy","dizzy"
+// (Legacy v1.0 aliases like "excited","curious","startled","grumpy","sleeping","shy","alert","exploring" also accepted)
 {"v":1,"id":3,"t":"pet.emo","p":{"e":"happy","dur":4000}}
 
 // Play Procedural Voice Cue ("chirp","purr","excited","gasp","grumpy","yawn")
@@ -50,7 +53,7 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 // Top WS2812B Mood Bar ("off" | "solid" | "breath" | "chase", bri <= 96)
 {"v":1,"id":6,"t":"pet.led","p":{"m":"breath","rgb":[0,229,255],"bri":72}}
 
-// Camera Config (res: "QQVGA"|"QVGA"|"VGA", q: 10..63, bri: -2..+2, cv: "off"|"motion")
+// Camera Config (res: "QQVGA"|"QVGA"|"VGA", q: 10..63, bri: -2..+2, cv: "off"|"motion" -> AutoCv runs TFLite Micro person_detect + motion)
 {"v":1,"id":7,"t":"cam.cfg","p":{"fpv":true,"res":"QVGA","q":14,"vflip":0,"hmirror":0,"bri":0}}
 
 // Remote Wi-Fi Setup (slot 0..2 saved in NVS)

@@ -6,6 +6,7 @@
 #include <esp_random.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <math.h>
 #include <mbedtls/sha256.h>
 #include <stdio.h>
 #include <string.h>
@@ -103,6 +104,7 @@ void clampConfig(NekoConfig& cfg) {
     cfg.tof_stop_mm       = clampVal<uint16_t>(cfg.tof_stop_mm, 50, 250);
     cfg.tof_slow_mm       = clampVal<uint16_t>(cfg.tof_slow_mm, cfg.tof_stop_mm + 40, 800);
     cfg.tof_offset_mm     = clampVal<int16_t>(cfg.tof_offset_mm, -80, 80);
+    if (!isfinite(cfg.vbat_cal_mult)) cfg.vbat_cal_mult = 1.0f;
     cfg.vbat_cal_mult     = clampVal<float>(cfg.vbat_cal_mult, 0.85f, 1.15f);
     cfg.mic_clap_thresh   = clampVal<uint16_t>(cfg.mic_clap_thresh, 500, 12000);
     cfg.display_rotation  = (cfg.display_rotation == 3) ? 3 : 1;
@@ -111,6 +113,10 @@ void clampConfig(NekoConfig& cfg) {
     cfg.cam_res           = clampVal<uint8_t>(cfg.cam_res, 0, 2);
     cfg.cam_quality       = clampVal<uint8_t>(cfg.cam_quality, 10, 63);
     cfg.cam_brightness    = clampVal<int8_t>(cfg.cam_brightness, -2, 2);
+    if (!isfinite(cfg.affection)) cfg.affection = 0.50f;
+    if (!isfinite(cfg.trait_playful)) cfg.trait_playful = 0.50f;
+    if (!isfinite(cfg.trait_cuddly)) cfg.trait_cuddly = 0.50f;
+    if (!isfinite(cfg.trait_bold)) cfg.trait_bold = 0.50f;
     cfg.affection         = clampVal<float>(cfg.affection, 0.0f, 1.0f);
     cfg.trait_playful     = clampVal<float>(cfg.trait_playful, 0.0f, 1.0f);
     cfg.trait_cuddly      = clampVal<float>(cfg.trait_cuddly, 0.0f, 1.0f);

@@ -496,9 +496,11 @@ void behaviorBrainTask(void* /*param*/) {
                     if (can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.45f};
                     break;
                 case VoiceCmdId::Stop:
-                    mood.mode = PetMode::Manual;
-                    prim.type = PrimitiveType::None;
-                    setEmoHold(EmotionId::Neutral, 1800u, now_ms);
+                    // Stay in Auto with a calm 25 s pause (like EMO/Vector "stay") instead of locking in Manual!
+                    mood.mode    = PetMode::Auto;
+                    prim.type    = PrimitiveType::None;
+                    next_roam_ms = now_ms + 25000u;
+                    setEmoHold(EmotionId::Neutral, 2200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::ListeningHmm, 0.96f);
                     LedBar::setPattern(LedPattern::Breath, 0, 200, 240, 52);
                     break;
@@ -568,18 +570,20 @@ void behaviorBrainTask(void* /*param*/) {
             LedBar::setPattern(LedPattern::Solid, 220, 250, 255, 92);
             if (audio_can_move) prim = {PrimitiveType::StartledRecoil, now_ms, 520u, 1, 0.68f};
         } else if (aud.clap_seq != last_clap_seq) {
-            last_clap_seq      = aud.clap_seq;
-            is_sleeping        = false;
-            if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
-            SafetySensors::setTofSleepMode(false);
-            mood.arousal       = clamp01(mood.arousal + 0.35f);
-            mood.boredom       = clamp01(mood.boredom - 0.50f);
-            mood.trait_playful = clamp01(mood.trait_playful + 0.020f);
-            setEmoHold(EmotionId::Laughing, 3000u, now_ms);
-            AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
-            LedBar::setPattern(LedPattern::Chase, 0, 229, 255, 84);
-            const int8_t d = (vis.motion_detected && vis.motion_x < -0.15f) ? -1 : 1;
-            if (audio_can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, d, 0.48f};
+            last_clap_seq = aud.clap_seq;
+            if (mood.mode != PetMode::Dance) {
+                is_sleeping = false;
+                if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
+                SafetySensors::setTofSleepMode(false);
+                mood.arousal       = clamp01(mood.arousal + 0.35f);
+                mood.boredom       = clamp01(mood.boredom - 0.50f);
+                mood.trait_playful = clamp01(mood.trait_playful + 0.020f);
+                setEmoHold(EmotionId::Laughing, 3000u, now_ms);
+                AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                LedBar::setPattern(LedPattern::Chase, 0, 229, 255, 84);
+                const int8_t d = (vis.motion_detected && vis.motion_x < -0.15f) ? -1 : 1;
+                if (audio_can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, d, 0.48f};
+            }
         } else if (!VoiceCommands::isRunning() && aud.vad_active && !is_sleeping &&
                    (now_ms - last_vad_ms) > 3500u && emoHoldExpired(now_ms)) {
             // Generic VAD chirp runs ONLY when ESP-SR is disabled so echo-gate never cuts off "Hi ESP"!
@@ -622,6 +626,13 @@ void behaviorBrainTask(void* /*param*/) {
             }
             cam_owned_by_brain = false;
             cam_auto_off_ms    = 0u;
+        }
+
+        // Track ambient darkness unconditionally so auto-sleep wakes cleanly when lights turn back on!
+        if (vis.cam_active && vis.ambient_luma < 25) {
+            if (dark_since_ms == 0u) dark_since_ms = now_ms;
+        } else {
+            dark_since_ms = 0u;
         }
 
         // 6. Compute MotionIntent & Synchronized Eye Gaze (Pixar 90 ms Anticipation + Picked-Up Look-Down!)
@@ -675,7 +686,7 @@ void behaviorBrainTask(void* /*param*/) {
         } else if (mood.mode == PetMode::Manual) {
             prim.type           = PrimitiveType::None;  // Never leak stale primitives (keeps NVS saves working!)
             const uint32_t t_ms = g_ext.teleop_ms.load();
-            if (t_ms != 0u && (now_ms - t_ms) <= 300u) {
+            if (t_ms != 0u && static_cast<int32_t>(now_ms - t_ms) <= 300) {
                 out_lin = g_ext.teleop_lin.load();
                 out_ang = g_ext.teleop_ang.load();
                 gaze_x  = out_ang;
@@ -872,13 +883,7 @@ void behaviorBrainTask(void* /*param*/) {
                             static_cast<int8_t>(vis.motion_x > 0.0f ? 1 : -1), 0.42f};
                 }
             } else {
-                // Tier-2 Autonomous Pet Life (Auto-Sleep + Auto-Wake + Low-Batt Sad/Crying + 22-Expression Habits)
-                if (vis.cam_active && vis.ambient_luma < 25) {
-                    if (dark_since_ms == 0) dark_since_ms = now_ms;
-                } else {
-                    dark_since_ms = 0;
-                }
-
+                // Tier-2 Autonomous Pet Life (Auto-Sleep + Low-Batt Sad/Crying + 22-Expression Habits)
                 const bool should_sleep = (mood.energy < 0.16f) ||
                                           (dark_since_ms != 0 && (now_ms - dark_since_ms) > 20000u && mood.arousal < 0.35f);
                 if (!is_sleeping && should_sleep) {
@@ -888,12 +893,6 @@ void behaviorBrainTask(void* /*param*/) {
                     AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
                     LedBar::setPattern(LedPattern::Breath, 0, 70, 170, 22);
                     prim = {PrimitiveType::SleepySettle, now_ms, 850u, 1, 0.25f};
-                } else if (is_sleeping && mood.energy >= 0.85f && dark_since_ms == 0u) {
-                    is_sleeping = false;
-                    SafetySensors::setTofSleepMode(false);
-                    setEmoHold(EmotionId::Happy, 2200u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
-                    LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
                 } else if (!is_sleeping && !cuddling && emoHoldExpired(now_ms)) {
                     if (low_batt_10) {
                         mood.emotion = EmotionId::Crying;

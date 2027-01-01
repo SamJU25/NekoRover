@@ -503,19 +503,26 @@ function renderEyeCanvas(dt, nowMs, state) {
 
   const emo = animCurEmo;
 
-  // Crisp EMO-style idle left/center/right glances + 1:1 turn-direction gaze lock!
-  const allowSacc = (emo !== 'sleepy' && emo !== 'dizzy' && emo !== 'cool');
-  if (allowSacc && nowMs > nextSaccMs) {
+  // Clean Gaze Rules:
+  // - Idle Left/Center/Right glances ONLY during 'neutral'
+  // - Turn gaze (gazeX) during driving/turning ('neutral','confident','cool','thinking')
+  // - Look-down gaze (gazeY > 0.5) when picked up in air or peeking at a cliff
+  // - All expressive animations stay centered at (0, 0) so they never look awkward!
+  const isNeutral = (emo === 'neutral');
+  const allowTurnX = isNeutral || emo === 'confident' || emo === 'cool' || emo === 'thinking';
+  const lookDown = (state.gazeY || 0) > 0.50;
+
+  if (isNeutral && nowMs > nextSaccMs) {
     nextSaccMs = nowMs + 1600 + Math.random() * 1900;
     const dirs = [-1.0, 0.0, 1.0, -0.75, 0.75, 0.0];
     idleSx = dirs[Math.floor(Math.random() * dirs.length)];
-    idleSy = (Math.random() - 0.5) * 0.35;
+    idleSy = (Math.random() - 0.5) * 0.25;
   }
-  const tgtGx = Math.abs(state.gazeX || 0) > 0.05 ? state.gazeX : (allowSacc ? idleSx : 0);
-  const tgtGy = Math.abs(state.gazeY || 0) > 0.05 ? state.gazeY : (allowSacc ? idleSy : 0);
+  const tgtGx = (allowTurnX && Math.abs(state.gazeX || 0) > 0.05) ? state.gazeX : (isNeutral ? idleSx : 0);
+  const tgtGy = lookDown ? state.gazeY : (isNeutral ? idleSy : 0);
   const alpha = Math.min(1, dt * 13);
   smoothGx += (tgtGx * 22 - smoothGx) * alpha;
-  smoothGy += (tgtGy * 11 - smoothGy) * alpha;
+  smoothGy += (tgtGy * 12 - smoothGy) * alpha;
 
   eyeCtx.fillStyle = '#000000';
   eyeCtx.fillRect(0, 0, 280, 240);

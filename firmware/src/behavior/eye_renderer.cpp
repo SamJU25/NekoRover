@@ -415,28 +415,35 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         }
     }
 
-    // 4. 60 Hz Smooth Live Gaze + Crisp Idle Left/Center/Right Glances (negated X: +gaze_x = robot's right = screen left!)
-    const bool allow_sacc = (eye.emotion != EmotionId::Sleepy && eye.emotion != EmotionId::Dizzy &&
-                             eye.emotion != EmotionId::Cool);
-    if (allow_sacc && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
+    // 4. Live Gaze Rules (EMO-accurate):
+    //    - Idle Left/Center/Right glances ONLY during Neutral!
+    //    - Turn gaze (gaze_x) during driving/turning (Neutral, Confident, Cool, Thinking)
+    //    - Look-down gaze (gaze_y > 0.5) when picked up in air or peeking at a cliff
+    //    - All other expressive animations stay cleanly centered at (0, 0) so they never look awkward!
+    const bool is_neutral   = (eye.emotion == EmotionId::Neutral);
+    const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Confident) ||
+                              (eye.emotion == EmotionId::Cool) || (eye.emotion == EmotionId::Thinking);
+    const bool look_down    = (eye.gaze_y > 0.50f);  // Picked-up in air or cliff edge peek
+
+    if (is_neutral && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
         g_sacc_rng ^= g_sacc_rng << 13;
         g_sacc_rng ^= g_sacc_rng >> 17;
         g_sacc_rng ^= g_sacc_rng << 5;
         static constexpr float kIdleDirs[6] = {-1.0f, 0.0f, 1.0f, -0.75f, 0.75f, 0.0f};
         g_idle_sx      = kIdleDirs[g_sacc_rng % 6u];
-        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.25f;
+        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.20f;
         g_next_sacc_ms = now_ms + 1600u + (g_sacc_rng % 1800u);
     }
-    const float tgt_gx = (fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (allow_sacc ? g_idle_sx : 0.0f);
-    const float tgt_gy = (fabsf(eye.gaze_y) > 0.05f) ? eye.gaze_y : (allow_sacc ? g_idle_sy : 0.0f);
+
+    const float tgt_gx = (allow_turn_x && fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (is_neutral ? g_idle_sx : 0.0f);
+    const float tgt_gy = look_down ? eye.gaze_y : (is_neutral ? g_idle_sy : 0.0f);
     const float alpha  = fminf(1.0f, dt_sec * 13.0f);
     g_gx_smooth += (tgt_gx * 20.0f - g_gx_smooth) * alpha;
-    g_gy_smooth += (tgt_gy * 10.0f - g_gy_smooth) * alpha;
+    g_gy_smooth += (tgt_gy * 12.0f - g_gy_smooth) * alpha;
 
     // Robot-centric +gaze_x (right turn) -> screen -X (viewer's left = robot's right!)
-    // Clamp dy >= 0 when looking up so tall expressions never clip into the Top HUD!
     const int draw_dx = -static_cast<int>(roundf(g_gx_smooth));
-    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + 2.0f * sinf(now_ms * 0.0028f)));
+    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + (is_neutral ? 1.5f * sinf(now_ms * 0.0028f) : 0.0f)));
     if (draw_dy < -2) draw_dy = -2;
     if (draw_dy > 14) draw_dy = 14;
 

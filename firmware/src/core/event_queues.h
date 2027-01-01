@@ -62,6 +62,25 @@ struct AudioCueEvent {
     float      pitch_jitter;  // 0.94..1.06
 };
 
+enum class VoiceCmdId : uint8_t {
+    ComeHere = 0,
+    Dance,
+    Sleep,
+    WakeUp,
+    Stop,
+    Spin,
+    GoodBoy,
+    FollowMe,
+    BeCool,
+    Explore,
+    WakeWord = 250,
+    Timeout  = 251
+};
+
+struct VoiceEvent {
+    VoiceCmdId cmd;
+};
+
 namespace EventQueues {
 
 bool init();
@@ -75,5 +94,8 @@ bool recvSafety(SafetyEvent& out);
 bool sendAudioCue(const AudioCueEvent& ev);
 bool peekAudioCue(AudioCueEvent& out);
 bool recvAudioCue(AudioCueEvent& out);
+
+bool sendVoice(const VoiceEvent& ev);
+bool recvVoice(VoiceEvent& out);
 
 }  // namespace EventQueues

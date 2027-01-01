@@ -51,16 +51,20 @@ struct NekoConfig {
     char     setup_pin_plain[7];  // Cached 6-digit PIN shown ONLY on IPS during 5s roof pairing
     uint8_t  pin_initialized;
 
-    // --- Persistent Pet Memory ---
+    // --- Persistent Pet Memory & Long-Term Personality Traits ---
     float    affection;           // 0.0..1.0
+    float    trait_playful;       // 0.0..1.0 (grows from claps, dance, spin, play commands)
+    float    trait_cuddly;        // 0.0..1.0 (grows from petting, cuddles, "good boy")
+    float    trait_bold;          // 0.0..1.0 (grows from exploring/voice, dips from pokes/startles)
     uint32_t pet_count;
+    uint32_t voice_cmd_count;
     uint32_t uptime_minutes;
 
     uint32_t crc32;
 };
 
 constexpr uint32_t NEKO_CONFIG_MAGIC      = 0x4E454B4Fu;  // "NEKO"
-constexpr uint16_t NEKO_CONFIG_SCHEMA_VER = 1;
+constexpr uint16_t NEKO_CONFIG_SCHEMA_VER = 2;
 constexpr uint16_t NEKO_HARD_MAX_PWM      = 716;          // 70% of 1023 (5.88V RMS on 8.4V 2S)
 
 NekoConfig makeDefaultConfig();

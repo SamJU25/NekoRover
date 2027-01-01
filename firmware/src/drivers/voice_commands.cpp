@@ -1,0 +1,147 @@
+#include "drivers/voice_commands.h"
+#include "core/event_queues.h"
+#include "drivers/audio_full_duplex.h"
+
+#include <Arduino.h>
+#include <atomic>
+#include <esp32-hal-sr.h>
+#include <esp_partition.h>
+#include <string.h>
+
+namespace {
+
+std::atomic<bool> g_running{false};
+std::atomic<bool> g_listening{false};
+
+// Offline MultiNet English Commands (CMUdict ARPAbet -> Espressif MultiNet phoneme alphabet)
+// Wake word: "Hi ESP" (bundled in framework-arduinoespressif32-libs/esp32s3/esp_sr/srmodels.bin)
+static const sr_cmd_t kVoiceCmds[] = {
+    {static_cast<int>(VoiceCmdId::ComeHere), "Come here",    "KcM hgR"},
+    {static_cast<int>(VoiceCmdId::Dance),    "Dance now",    "DaNS Nt"},
+    {static_cast<int>(VoiceCmdId::Dance),    "Dance for me", "DaNS FeR Mm"},
+    {static_cast<int>(VoiceCmdId::Sleep),    "Go to sleep",  "Gb To SLmP"},
+    {static_cast<int>(VoiceCmdId::Sleep),    "Sleep now",    "SLmP Nt"},
+    {static_cast<int>(VoiceCmdId::WakeUp),   "Wake up",      "WdK cP"},
+    {static_cast<int>(VoiceCmdId::Stop),     "Stop now",     "STnP Nt"},
+    {static_cast<int>(VoiceCmdId::Stop),     "Stop moving",  "STnP MoVgl"},
+    {static_cast<int>(VoiceCmdId::Spin),     "Do a spin",    "Do c SPgN"},
+    {static_cast<int>(VoiceCmdId::Spin),     "Spin around",  "SPgN kRtND"},
+    {static_cast<int>(VoiceCmdId::GoodBoy),  "Good boy",     "GwD Bu"},
+    {static_cast<int>(VoiceCmdId::GoodBoy),  "Good kitty",   "GwD KgTm"},
+    {static_cast<int>(VoiceCmdId::FollowMe), "Follow me",    "FnLb Mm"},
+    {static_cast<int>(VoiceCmdId::BeCool),   "Be cool",      "Bm KoL"},
+    {static_cast<int>(VoiceCmdId::BeCool),   "Show off",     "sb eF"},
+    {static_cast<int>(VoiceCmdId::Explore),  "Explore",      "gKSPLeR"},
+    {static_cast<int>(VoiceCmdId::Explore),  "Go play",      "Gb PLd"},
+};
+
+constexpr size_t kVoiceCmdCount = sizeof(kVoiceCmds) / sizeof(kVoiceCmds[0]);
+
+// Feeds 16 kHz mono 16-bit PCM from AudioFullDuplex's echo-gated INMP441 tap into ESP-SR AFE.
+esp_err_t voiceFillCb(void* /*arg*/, void* out, size_t len, size_t* bytes_read, uint32_t /*timeout_ms*/) {
+    const size_t n = AudioFullDuplex::readVoicePcm(out, len, 250u);
+    if (n < len) {
+        memset(static_cast<uint8_t*>(out) + n, 0, len - n);
+    }
+    if (bytes_read) {
+        *bytes_read = len;
+    }
+    return ESP_OK;
+}
+
+// Handles WakeNet + MultiNet events from ESP-SR Handler Task (never blocks!).
+void voiceEventCb(void* /*arg*/, sr_event_t event, int command_id, int /*phrase_id*/) {
+    switch (event) {
+        case SR_EVENT_WAKEWORD:
+            // WakeNet spotted "Hi ESP" — switch to MultiNet command window
+            g_listening.store(true);
+            sr_set_mode(SR_MODE_COMMAND);
+            EventQueues::sendVoice({VoiceCmdId::WakeWord});
+            break;
+
+        case SR_EVENT_WAKEWORD_CHANNEL:
+            // Channel verified (esp32-hal-sr sets SR_MODE_OFF internally -> arm COMMAND mode!)
+            g_listening.store(true);
+            sr_set_mode(SR_MODE_COMMAND);
+            break;
+
+        case SR_EVENT_COMMAND:
+            g_listening.store(false);
+            sr_set_mode(SR_MODE_WAKEWORD);
+            if (command_id >= 0 && command_id <= static_cast<int>(VoiceCmdId::Explore)) {
+                EventQueues::sendVoice({static_cast<VoiceCmdId>(command_id)});
+            }
+            break;
+
+        case SR_EVENT_TIMEOUT:
+            g_listening.store(false);
+            sr_set_mode(SR_MODE_WAKEWORD);
+            EventQueues::sendVoice({VoiceCmdId::Timeout});
+            break;
+
+        default:
+            break;
+    }
+}
+
+bool hasFlashedSrModelPartition() {
+    const esp_partition_t* part = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "model");
+    if (!part || part->size < 0x100000u) {
+        Serial.println("[VOICE] No 'model' partition found; offline voice commands disabled.");
+        return false;
+    }
+    uint32_t header_word = 0xFFFFFFFFu;
+    if (esp_partition_read(part, 0, &header_word, sizeof(header_word)) != ESP_OK) {
+        return false;
+    }
+    // Erased SPI flash reads 0xFFFFFFFF; valid srmodels.bin starts with model count (1..32)
+    if (header_word == 0xFFFFFFFFu || header_word == 0u || header_word > 32u) {
+        Serial.println("[VOICE] 'model' partition is empty — run flash_voice_models.ps1 to enable offline voice commands.");
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+namespace VoiceCommands {
+
+bool start() {
+    if (g_running.load()) return true;
+    if (!hasFlashedSrModelPartition()) {
+        return false;
+    }
+
+    AudioFullDuplex::setVoiceTapEnabled(true);
+    const esp_err_t err = sr_start(
+        voiceFillCb,
+        nullptr,
+        SR_CHANNELS_MONO,
+        SR_MODE_WAKEWORD,
+        kVoiceCmds,
+        kVoiceCmdCount,
+        voiceEventCb,
+        nullptr);
+
+    if (err != ESP_OK) {
+        AudioFullDuplex::setVoiceTapEnabled(false);
+        Serial.printf("[VOICE] ESP-SR start failed (err=%d); continuing without offline voice.\n", static_cast<int>(err));
+        return false;
+    }
+
+    g_running.store(true);
+    Serial.printf("[VOICE] Offline ESP-SR ready! Wake word: 'Hi ESP' | %u phrases loaded.\n",
+                  static_cast<unsigned>(kVoiceCmdCount));
+    return true;
+}
+
+bool isRunning() {
+    return g_running.load();
+}
+
+bool isListening() {
+    return g_listening.load();
+}
+
+}  // namespace VoiceCommands

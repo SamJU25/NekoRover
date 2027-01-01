@@ -4,6 +4,7 @@ namespace {
 QueueHandle_t g_touch_q  = nullptr;
 QueueHandle_t g_safety_q = nullptr;
 QueueHandle_t g_audio_q  = nullptr;
+QueueHandle_t g_voice_q  = nullptr;
 }  // namespace
 
 namespace EventQueues {
@@ -12,7 +13,9 @@ bool init() {
     g_touch_q  = xQueueCreate(8, sizeof(TouchEvent));
     g_safety_q = xQueueCreate(8, sizeof(SafetyEvent));
     g_audio_q  = xQueueCreate(8, sizeof(AudioCueEvent));
-    return (g_touch_q != nullptr) && (g_safety_q != nullptr) && (g_audio_q != nullptr);
+    g_voice_q  = xQueueCreate(8, sizeof(VoiceEvent));
+    return (g_touch_q != nullptr) && (g_safety_q != nullptr) &&
+           (g_audio_q != nullptr) && (g_voice_q != nullptr);
 }
 
 bool sendTouch(const TouchEvent& ev) {
@@ -41,6 +44,14 @@ bool peekAudioCue(AudioCueEvent& out) {
 
 bool recvAudioCue(AudioCueEvent& out) {
     return g_audio_q && (xQueueReceive(g_audio_q, &out, 0) == pdTRUE);
+}
+
+bool sendVoice(const VoiceEvent& ev) {
+    return g_voice_q && (xQueueSend(g_voice_q, &ev, 0) == pdTRUE);
+}
+
+bool recvVoice(VoiceEvent& out) {
+    return g_voice_q && (xQueueReceive(g_voice_q, &out, 0) == pdTRUE);
 }
 
 }  // namespace EventQueues

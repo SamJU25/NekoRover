@@ -6,6 +6,7 @@
 #include <atomic>
 #include <driver/i2s_std.h>
 #include <esp_heap_caps.h>
+#include <freertos/stream_buffer.h>
 #include <math.h>
 #include <string.h>
 
@@ -17,10 +18,12 @@ constexpr float    kTwoPi          = 6.283185307f;
 constexpr uint32_t kEchoTailMs     = 160u;  // 160 ms covers 64 ms TX DMA pipeline + acoustic decay
 constexpr float    kHardGainCap    = 0.85f; // Protects 5V rail from 3W speaker spikes
 
-i2s_chan_handle_t g_tx_chan = nullptr;
-i2s_chan_handle_t g_rx_chan = nullptr;
-std::atomic<bool> g_ducking{false};
-std::atomic<bool> g_tx_gated{false};
+i2s_chan_handle_t   g_tx_chan   = nullptr;
+i2s_chan_handle_t   g_rx_chan   = nullptr;
+StreamBufferHandle_t g_voice_sb = nullptr;
+std::atomic<bool>   g_ducking{false};
+std::atomic<bool>   g_tx_gated{false};
+std::atomic<bool>   g_voice_tap{false};
 
 // =============================================================================
 // 1. Procedural EMO / Anki Vector Voice Synthesizer (Zero SD Card!)
@@ -294,6 +297,8 @@ void audioFullDuplexTask(void* /*param*/) {
         // 4. INMP441 Mic DSP (DC blocker -> RMS & transient peak -> gated clap/VAD/startle/beat)
         const size_t n_read = bytes_read / sizeof(int32_t);
         if (n_read > 0) {
+            int16_t pcm16_tap[kBlockSamples];
+            const bool tap_on = g_voice_tap.load() && (g_voice_sb != nullptr);
             double sum_sq = 0.0;
             float  peak   = 0.0f;
             for (size_t i = 0; i < n_read; ++i) {
@@ -305,6 +310,21 @@ void audioFullDuplexTask(void* /*param*/) {
                 const float a = fabsf(y);
                 if (a > peak) peak = a;
                 sum_sq += static_cast<double>(y) * static_cast<double>(y);
+
+                if (tap_on) {
+                    if (tx_gated) {
+                        pcm16_tap[i] = 0;  // Echo-gate: silence while speaker chirps!
+                    } else {
+                        // Scale DC-blocked mic signal cleanly into signed 16-bit PCM for ESP-SR
+                        float s = y * 0.5f;
+                        if (s > 32767.0f) s = 32767.0f;
+                        if (s < -32768.0f) s = -32768.0f;
+                        pcm16_tap[i] = static_cast<int16_t>(s);
+                    }
+                }
+            }
+            if (tap_on) {
+                xStreamBufferSend(g_voice_sb, pcm16_tap, n_read * sizeof(int16_t), 0);
             }
 
             const float rms = sqrtf(static_cast<float>(sum_sq / static_cast<double>(n_read)));
@@ -407,6 +427,11 @@ bool start() {
         return false;
     }
 
+    if (!g_voice_sb) {
+        // 4096 B = 128 ms of 16 kHz mono 16-bit PCM (trigger level = 512 B = 16 ms)
+        g_voice_sb = xStreamBufferCreate(4096, 512);
+    }
+
     const BaseType_t ok = xTaskCreatePinnedToCore(
         audioFullDuplexTask, "AudioFullDuplex", 4096, nullptr, 5, nullptr, 0);
     if (ok != pdPASS) {
@@ -431,6 +456,29 @@ void setDucking(bool duck) {
 
 bool isTxActive() {
     return g_tx_gated.load();
+}
+
+void setVoiceTapEnabled(bool enabled) {
+    if (g_voice_sb && enabled && !g_voice_tap.load()) {
+        xStreamBufferReset(g_voice_sb);
+    }
+    g_voice_tap.store(enabled);
+}
+
+size_t readVoicePcm(void* out_buf, size_t target_bytes, uint32_t timeout_ms) {
+    if (!g_voice_sb || !out_buf || target_bytes == 0) return 0;
+    uint8_t*       dst       = static_cast<uint8_t*>(out_buf);
+    size_t         collected = 0;
+    const uint32_t deadline  = millis() + timeout_ms;
+    while (collected < target_bytes) {
+        const int32_t rem = static_cast<int32_t>(deadline - millis());
+        if (rem <= 0) break;
+        const size_t n = xStreamBufferReceive(
+            g_voice_sb, dst + collected, target_bytes - collected, pdMS_TO_TICKS(rem));
+        if (n == 0) break;
+        collected += n;
+    }
+    return collected;
 }
 
 }  // namespace AudioFullDuplex

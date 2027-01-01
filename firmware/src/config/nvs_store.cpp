@@ -76,7 +76,11 @@ NekoConfig makeDefaultConfig() {
     cfg.cam_soft_sleep_ok  = 0;
     cfg.pin_initialized    = 0;
     cfg.affection          = 0.50f;
+    cfg.trait_playful      = 0.50f;
+    cfg.trait_cuddly       = 0.50f;
+    cfg.trait_bold         = 0.50f;
     cfg.pet_count          = 0;
+    cfg.voice_cmd_count    = 0;
     cfg.uptime_minutes     = 0;
     cfg.crc32              = 0;
     return cfg;
@@ -108,6 +112,9 @@ void clampConfig(NekoConfig& cfg) {
     cfg.cam_quality       = clampVal<uint8_t>(cfg.cam_quality, 10, 63);
     cfg.cam_brightness    = clampVal<int8_t>(cfg.cam_brightness, -2, 2);
     cfg.affection         = clampVal<float>(cfg.affection, 0.0f, 1.0f);
+    cfg.trait_playful     = clampVal<float>(cfg.trait_playful, 0.0f, 1.0f);
+    cfg.trait_cuddly      = clampVal<float>(cfg.trait_cuddly, 0.0f, 1.0f);
+    cfg.trait_bold        = clampVal<float>(cfg.trait_bold, 0.0f, 1.0f);
     for (int i = 0; i < 3; ++i) {
         cfg.wifi_slots[i].ssid[32] = '\0';
         cfg.wifi_slots[i].pass[64] = '\0';

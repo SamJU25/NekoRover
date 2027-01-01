@@ -128,6 +128,9 @@ struct PetMoodSnapshot {
     float     affection;       // 0.0..1.0
     float     arousal;         // 0.0..1.0
     float     boredom;         // 0.0..1.0
+    float     trait_playful;   // 0.0..1.0 long-term NVS trait
+    float     trait_cuddly;    // 0.0..1.0 long-term NVS trait
+    float     trait_bold;      // 0.0..1.0 long-term NVS trait
 };
 
 struct GlobalSharedState {

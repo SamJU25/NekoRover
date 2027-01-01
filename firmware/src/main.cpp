@@ -17,6 +17,7 @@
 #include "drivers/camera_ov2640.h"
 #include "drivers/display_st7789.h"
 #include "drivers/led_ws2812.h"
+#include "drivers/voice_commands.h"
 #include "net/auth_session.h"
 #include "net/ota_manager.h"
 #include "net/web_server.h"
@@ -107,6 +108,8 @@ void setup() {
 
     if (!AudioFullDuplex::start()) {
         Serial.println("[WARN] Full-duplex I2S0 audio startup failed!");
+    } else {
+        VoiceCommands::start();
     }
     if (!CameraOv2640::start()) {
         Serial.println("[WARN] OV2640 camera task startup failed!");

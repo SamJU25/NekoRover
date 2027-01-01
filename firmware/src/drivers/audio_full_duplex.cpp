@@ -1,6 +1,7 @@
 #include "drivers/audio_full_duplex.h"
 #include "config/pins.h"
 #include "core/shared_state.h"
+#include "drivers/motor_drv8833.h"
 
 #include <Arduino.h>
 #include <atomic>
@@ -115,7 +116,8 @@ void loadCue(AudioCueId id, float jitter) {
             addSeg(640, 310, 320, 15, 45, 0, 0, 0.08f, 1);
             break;
         case AudioCueId::ListeningHmm:
-            addSeg(420, 690, 140, 9, 14);
+            // Short 70 ms acknowledgment chirp so MultiNet isn't echo-gated for 300 ms!
+            addSeg(460, 720, 70, 9, 14);
             break;
         case AudioCueId::ShutterClick:
             addSeg(1800, 400, 28, 0, 0, 0, 0, 0.80f, 2);
@@ -253,6 +255,8 @@ void audioFullDuplexTask(void* /*param*/) {
     float    noise_floor_rms = 180.0f;
     uint32_t last_tx_ms      = 0;
     bool     has_tx          = false;
+    uint32_t last_mot_ms     = 0;
+    bool     has_mot         = false;
     uint32_t last_clap_ms    = 0;
     bool     clap_armed      = false;
     uint32_t last_startle_ms = 0;
@@ -332,7 +336,14 @@ void audioFullDuplexTask(void* /*param*/) {
             const float rms = sqrtf(static_cast<float>(sum_sq / static_cast<double>(n_read)));
             sense.rms       = static_cast<uint16_t>(rms > 65535.0f ? 65535.0f : rms);
 
-            if (!tx_gated) {
+            const bool mot_now = MotorDrive::isMoving();
+            if (mot_now) {
+                last_mot_ms = now_ms;
+                has_mot     = true;
+            }
+            const bool motor_gated = mot_now || (has_mot && ((now_ms - last_mot_ms) < 120u));
+
+            if (!tx_gated && !motor_gated) {
                 // Track slow ambient noise floor
                 if (rms < noise_floor_rms * 1.8f) {
                     noise_floor_rms = noise_floor_rms * 0.985f + rms * 0.015f;

@@ -16,8 +16,9 @@ namespace CameraOv2640 {
 bool start();
 
 // Requests a mode transition (executed safely under camera mutex).
-void setMode(CameraMode mode);
+void       setMode(CameraMode mode);
 CameraMode getMode();
+CameraMode getRequestedMode();
 
 // Applies live NVS camera settings (vflip, hmirror, brightness, quality, resolution).
 void applySettings(const NekoConfig& cfg);

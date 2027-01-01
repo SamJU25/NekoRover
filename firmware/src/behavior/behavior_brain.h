@@ -11,5 +11,6 @@ bool start();
 void setMode(PetMode mode);
 void triggerEmotion(EmotionId emo, uint32_t duration_ms = 4000u);
 void setTeleopVelocity(float linear, float angular, uint32_t now_ms);
+bool wantsAutoCv();
 
 }  // namespace BehaviorBrain

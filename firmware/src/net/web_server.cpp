@@ -1,4 +1,5 @@
 #include "net/web_server.h"
+#include "behavior/behavior_brain.h"
 #include "core/shared_state.h"
 #include "drivers/camera_ov2640.h"
 #include "net/auth_session.h"
@@ -247,7 +248,6 @@ esp_err_t handleStream(httpd_req_t* req) {
     static constexpr const char* kBoundary = "frame";
     httpd_resp_set_type(req, "multipart/x-mixed-replace;boundary=frame");
 
-    const CameraMode prev_mode = CameraOv2640::getMode();
     CameraOv2640::setMode(CameraMode::FpvJpeg);
     WifiBleManager::notifyFpvStreaming(true);
 
@@ -259,7 +259,7 @@ esp_err_t handleStream(httpd_req_t* req) {
     esp_err_t res = ESP_OK;
     char      part_hdr[96];
 
-    while (res == ESP_OK) {
+    while (res == ESP_OK && CameraOv2640::getRequestedMode() == CameraMode::FpvJpeg) {
         camera_fb_t* fb = CameraOv2640::grabFpvFrame(250);
         if (!fb) {
             vTaskDelay(pdMS_TO_TICKS(30));
@@ -277,7 +277,7 @@ esp_err_t handleStream(httpd_req_t* req) {
     }
 
     WifiBleManager::notifyFpvStreaming(false);
-    CameraOv2640::setMode(prev_mode == CameraMode::AutoCv ? CameraMode::AutoCv : CameraMode::Off);
+    CameraOv2640::setMode(BehaviorBrain::wantsAutoCv() ? CameraMode::AutoCv : CameraMode::Off);
     g_fpv_live.store(false);
     return res;
 }

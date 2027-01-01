@@ -906,13 +906,7 @@ function stepSimulation(now) {
 
   if (now > voiceActiveUntil) document.getElementById('elVoice').textContent = 'IDLE';
 
-  if (sim.handActive) {
-    handMesh.visible = true;
-    handMesh.position.set(sim.x + Math.sin(sim.hdg) * 0.185, 0.042, sim.z + Math.cos(sim.hdg) * 0.185);
-    handMesh.rotation.y = sim.hdg;
-  } else {
-    handMesh.visible = false;
-  }
+  handMesh.visible = sim.handActive;
 
   sim.cliffL = sim.pickedUp || isOffDesk(-0.022, 0.046);
   sim.cliffR = sim.pickedUp || isOffDesk( 0.022, 0.046);
@@ -1295,7 +1289,15 @@ document.getElementById('tStartle').onclick = () => {
 document.getElementById('tHand').onclick = (ev) => {
   sim.handActive = !sim.handActive;
   ev.target.classList.toggle('active', sim.handActive);
-  if (sim.handActive) playVoice('curious');
+  if (sim.handActive) {
+    // Place hand in fixed WORLD coordinates ~180 mm ahead of ToF so rover genuinely drives to it!
+    const hx = Math.max(-DESK_W / 2 + 0.05, Math.min(DESK_W / 2 - 0.05, sim.x + Math.sin(sim.hdg) * 0.27));
+    const hz = Math.max(-DESK_D / 2 + 0.05, Math.min(DESK_D / 2 - 0.05, sim.z + Math.cos(sim.hdg) * 0.27));
+    handMesh.position.set(hx, 0.042, hz);
+    handMesh.rotation.y = sim.hdg;
+    playVoice('curious');
+    addLog('Hand placed on desk (~180 mm ahead) — click "Come Here" to approach!', 'ev-ok');
+  }
 };
 document.getElementById('tCliffTest').onclick = () => {
   sim.mode = 'auto'; sim.driveToCliff = true; sim.habit = 'none';

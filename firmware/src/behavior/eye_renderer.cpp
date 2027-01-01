@@ -166,26 +166,41 @@ bool        g_gif_open     = false;
 EmotionId   g_cur_emo      = EmotionId::Count;
 uint32_t    g_next_gif_ms  = 0;
 uint16_t    g_line_buf[280];
+float       g_gx_smooth    = 0.0f;
+float       g_gy_smooth    = 0.0f;
+float       g_idle_sx      = 0.0f;
+float       g_idle_sy      = 0.0f;
+uint32_t    g_next_sacc_ms = 1800u;
+uint32_t    g_sacc_rng     = 0x7A31C95Eu;
+int         g_draw_dx      = 0;
+int         g_draw_dy      = 0;
 
 void gifDrawCb(GIFDRAW* pDraw) {
-    const int y = pDraw->iY + pDraw->y;
+    const int y = pDraw->iY + pDraw->y + g_draw_dy;
     if (y < 26 || y >= Display::kScreenH) return;  // Preserve rounded-corner-safe Top HUD!
 
     const int       w    = (pDraw->iWidth > 280) ? 280 : pDraw->iWidth;
     const uint8_t*  s    = pDraw->pPixels;
     const uint16_t* pal  = pDraw->pPalette;
     auto&           tft  = Display::gfx();
-    const int       xoff = pDraw->iX;  // Native 280x240 landscape GIF!
+    const int       xoff = pDraw->iX + g_draw_dx;
+
+    // Clip horizontally to 0..279 when live gaze shifts the GIF left/right
+    int x0 = 0;
+    int x1 = w;
+    if (xoff < 0) x0 = -xoff;
+    if (xoff + x1 > Display::kScreenW) x1 = Display::kScreenW - xoff;
+    if (x0 >= x1) return;
 
     if (pDraw->ucHasTransparency) {
         const uint8_t transp = pDraw->ucTransparent;
-        int           x      = 0;
-        while (x < w) {
-            while (x < w && s[x] == transp) ++x;
+        int           x      = x0;
+        while (x < x1) {
+            while (x < x1 && s[x] == transp) ++x;
             const int run_start = x;
-            while (x < w && s[x] != transp) {
-                const uint16_t raw = pal[s[x]];
-                const uint8_t  lum = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
+            while (x < x1 && s[x] != transp) {
+                const uint16_t raw        = pal[s[x]];
+                const uint8_t  lum        = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
                 g_line_buf[x - run_start] = g_blue_lut[lum];
                 ++x;
             }
@@ -195,12 +210,13 @@ void gifDrawCb(GIFDRAW* pDraw) {
             }
         }
     } else {
-        for (int x = 0; x < w; ++x) {
+        const int draw_w = x1 - x0;
+        for (int x = x0; x < x1; ++x) {
             const uint16_t raw = pal[s[x]];
             const uint8_t  lum = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
-            g_line_buf[x]      = g_blue_lut[lum];
+            g_line_buf[x - x0] = g_blue_lut[lum];
         }
-        tft.pushImage(xoff, y, w, 1, g_line_buf);
+        tft.pushImage(xoff + x0, y, draw_w, 1, g_line_buf);
     }
 }
 
@@ -271,12 +287,37 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         g_next_gif_ms = now_ms;
     }
 
-    // 3. Advance GIF frame at natural calm EMO cadence (~1.45x gentler + natural loop hold)
+    // 3. Live Dynamic Gaze + Organic Micro-Saccades (so eyes track turns, cliffs & hands live!)
+    const bool allow_sacc = (eye.emotion != EmotionId::Sleepy && eye.emotion != EmotionId::Dizzy &&
+                             eye.emotion != EmotionId::Cool);
+    if (allow_sacc && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
+        g_sacc_rng ^= g_sacc_rng << 13;
+        g_sacc_rng ^= g_sacc_rng >> 17;
+        g_sacc_rng ^= g_sacc_rng << 5;
+        g_idle_sx      = (static_cast<float>(g_sacc_rng & 0xFFu) / 127.5f - 1.0f) * 0.55f;
+        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.35f;
+        g_next_sacc_ms = now_ms + 1300u + (g_sacc_rng % 1700u);
+    }
+    const float tgt_gx = (fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (allow_sacc ? g_idle_sx : 0.0f);
+    const float tgt_gy = (fabsf(eye.gaze_y) > 0.05f) ? eye.gaze_y : (allow_sacc ? g_idle_sy : 0.0f);
+    const float alpha  = fminf(1.0f, dt_sec * 12.0f);
+    g_gx_smooth += (tgt_gx * 16.0f - g_gx_smooth) * alpha;
+    g_gy_smooth += (tgt_gy * 10.0f - g_gy_smooth) * alpha;
+
+    // 4. Advance GIF frame at natural calm EMO cadence (~1.45x gentler + natural loop hold)
     if (g_gif_open && static_cast<int32_t>(now_ms - g_next_gif_ms) >= 0) {
-        int   frame_delay_ms = 55;
-        auto& tft            = Display::gfx();
+        const int new_dx = static_cast<int>(roundf(g_gx_smooth));
+        const int new_dy = static_cast<int>(roundf(g_gy_smooth));
+        auto&     tft    = Display::gfx();
         tft.startWrite();
-        const int rc = g_gif.playFrame(false, &frame_delay_ms);
+        if (new_dx != g_draw_dx || new_dy != g_draw_dy) {
+            // Clear margins cleanly when live gaze shifts position
+            tft.fillRect(0, 26, Display::kScreenW, Display::kScreenH - 26, 0x0000);
+            g_draw_dx = new_dx;
+            g_draw_dy = new_dy;
+        }
+        int       frame_delay_ms = 55;
+        const int rc             = g_gif.playFrame(false, &frame_delay_ms);
         tft.endWrite();
         if (rc == 0) {
             // Reached end of loop -> natural resting pause before next blink/cycle

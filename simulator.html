@@ -425,6 +425,8 @@ const spriteImgs = {};
 const spriteMeta = {};
 let animCurEmo = 'neutral';
 let animStartMs = performance.now();
+let smoothGx = 0, smoothGy = 0;
+let idleSx = 0, idleSy = 0, nextSaccMs = 1400;
 
 fetch('./assets/expressions_blue/manifest.json')
   .then(r => r.json())
@@ -445,6 +447,19 @@ function renderEyeCanvas(dt, nowMs, state) {
     animStartMs = nowMs;
   }
 
+  // Organic cat-like micro-saccades + smooth live gaze tracking (turns, cliffs, hands!)
+  const allowSacc = (emo !== 'sleepy' && emo !== 'dizzy' && emo !== 'cool');
+  if (allowSacc && nowMs > nextSaccMs) {
+    nextSaccMs = nowMs + 1100 + Math.random() * 1700;
+    idleSx = (Math.random() - 0.5) * 1.25;
+    idleSy = (Math.random() - 0.5) * 0.85;
+  }
+  const tgtGx = Math.abs(state.gazeX || 0) > 0.05 ? state.gazeX : (allowSacc ? idleSx : 0);
+  const tgtGy = Math.abs(state.gazeY || 0) > 0.05 ? state.gazeY : (allowSacc ? idleSy : 0);
+  const alpha = Math.min(1, dt * 11);
+  smoothGx += (tgtGx * 20 - smoothGx) * alpha;
+  smoothGy += (tgtGy * 12 - smoothGy) * alpha;
+
   eyeCtx.fillStyle = '#000000';
   eyeCtx.fillRect(0, 0, 280, 240);
 
@@ -459,11 +474,10 @@ function renderEyeCanvas(dt, nowMs, state) {
     return;
   }
 
-  // Draw the real Cyan-Blue Otto animated sprite frame centered in 280x240!
+  // Draw the real Cyan-Blue Otto animated sprite frame with live dynamic gaze + breathing!
   const img = spriteImgs[emo];
   const meta = spriteMeta[emo];
   if (img && img.complete && img.naturalWidth > 0 && meta && meta.frames > 0) {
-    // Natural calm EMO pacing (~0.68x gentler speed + organic resting hold between loops)
     const fps = Math.max(6, (meta.fps || 12) * 0.68);
     const animSec = meta.frames / fps;
     const holdSec = (emo === 'neutral') ? 1.15 : 0.30;
@@ -473,9 +487,9 @@ function renderEyeCanvas(dt, nowMs, state) {
       : 0;
     const fw = meta.fw || 164;
     const fh = meta.fh || 140;
-    const gxOff = Math.round((state.gazeX || 0) * 8);
-    const gyOff = Math.round((state.gazeY || 0) * 5);
-    // Render native 280:240 widened cyan-blue animation cleanly below the 24px Top HUD
+    const breathY = Math.sin(nowMs * 0.0028) * 2.2;
+    const gxOff = Math.round(smoothGx);
+    const gyOff = Math.round(smoothGy + breathY);
     eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, 10 + gxOff, 18 + gyOff, 260, 222);
   }
 

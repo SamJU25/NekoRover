@@ -6,11 +6,11 @@ namespace Display {
 
 constexpr int kScreenW     = 280;
 constexpr int kScreenH     = 240;
-constexpr int kEyeBandX    = 20;
-constexpr int kEyeBandY    = 50;
-constexpr int kEyeBandW    = 240;
-constexpr int kEyeBandH    = 140;
-constexpr int kStripeH     = 35;  // 4 stripes of 240x35 = 140px eye band (16.8 KB per ping-pong buffer)
+constexpr int kEyeBandX    = 0;
+constexpr int kEyeBandY    = 26;
+constexpr int kEyeBandW    = 280;
+constexpr int kEyeBandH    = 214;
+constexpr int kStripeH     = 24;  // 280x24 = 13.44 KB per ping-pong DMA stripe (26.88 KB total internal SRAM)
 
 // Must be called FIRST in setup() before Wi-Fi/BLE so DMA stripes sit in contiguous internal SRAM.
 bool init(uint8_t rotation = 1);

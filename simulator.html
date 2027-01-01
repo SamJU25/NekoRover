@@ -425,9 +425,19 @@ const EMOTIONS = [
 const spriteImgs = {};
 const spriteMeta = {};
 let animCurEmo = 'neutral';
+let animTargetEmo = 'neutral';
 let animStartMs = performance.now();
+let transPhase = 0;      // 0 = idle, 1 = closing blink-wipe, 2 = opening / pop
+let transStartMs = 0;
+let transHighArousal = false;
 let smoothGx = 0, smoothGy = 0;
-let idleSx = 0, idleSy = 0, nextSaccMs = 1400;
+let idleSx = 0, idleSy = 0, nextSaccMs = 1600;
+let neutralNextBlinkMs = 2400;
+let neutralBlinking = false;
+let neutralBlinkStart = 0;
+let pokeStreak = 0, lastPokeMs = 0;
+
+const HIGH_AROUSAL_EMOS = new Set(['shocked', 'surprised', 'angry', 'laughing', 'dizzy']);
 
 fetch('./assets/expressions_blue/manifest.json')
   .then(r => r.json())
@@ -442,25 +452,70 @@ fetch('./assets/expressions_blue/manifest.json')
   .catch(() => {});
 
 function renderEyeCanvas(dt, nowMs, state) {
-  const emo = spriteMeta[state.emotion] ? state.emotion : (EMOTIONS.includes(state.emotion) ? state.emotion : 'neutral');
-  if (emo !== animCurEmo) {
-    animCurEmo = emo;
-    animStartMs = nowMs;
+  const wantEmo = spriteMeta[state.emotion] ? state.emotion : (EMOTIONS.includes(state.emotion) ? state.emotion : 'neutral');
+
+  // 2-Tier Transition Layer: Blink-mask for calm shifts, Squash-Pop for high-arousal shifts!
+  if (wantEmo !== animTargetEmo) {
+    animTargetEmo = wantEmo;
+    transHighArousal = HIGH_AROUSAL_EMOS.has(wantEmo);
+    transStartMs = nowMs;
+    if (transHighArousal) {
+      animCurEmo = wantEmo;
+      animStartMs = nowMs;
+      transPhase = 2;
+    } else {
+      transPhase = 1;  // 40 ms blink close -> swap -> 60 ms open
+    }
   }
+
+  let scaleX = 1.0, scaleY = 1.0, kickY = 0;
+  if (transPhase === 1) {
+    const u = Math.min(1, (nowMs - transStartMs) / 42);
+    scaleY = 1.0 - 0.90 * u;
+    scaleX = 1.0 + 0.08 * u;
+    if (u >= 1) {
+      animCurEmo = animTargetEmo;
+      animStartMs = nowMs;
+      transPhase = 2;
+      transStartMs = nowMs;
+    }
+  } else if (transPhase === 2) {
+    const dur = transHighArousal ? 130 : 75;
+    const u = Math.min(1, (nowMs - transStartMs) / dur);
+    if (transHighArousal) {
+      const pop = Math.sin(u * Math.PI);
+      scaleX = 1.0 + 0.11 * pop;
+      scaleY = 1.0 + 0.12 * pop;
+      kickY = -4 * pop;
+    } else {
+      scaleY = 0.10 + 0.94 * u - 0.04 * u * u;
+      scaleX = 1.08 - 0.08 * u;
+    }
+    if (u >= 1) transPhase = 0;
+  }
+
+  // Voice-to-Eye Micro-Bounce sync when NekoRover is speaking!
+  if (nowMs < voiceActiveUntil) {
+    const env = Math.abs(Math.sin(nowMs * 0.032)) * ((voiceActiveUntil - nowMs) / 450);
+    scaleY *= (1.0 + env * 0.06);
+    scaleX *= (1.0 - env * 0.03);
+  }
+
+  const emo = animCurEmo;
 
   // Crisp EMO-style idle left/center/right glances + 1:1 turn-direction gaze lock!
   const allowSacc = (emo !== 'sleepy' && emo !== 'dizzy' && emo !== 'cool');
   if (allowSacc && nowMs > nextSaccMs) {
-    nextSaccMs = nowMs + 1500 + Math.random() * 1700;
+    nextSaccMs = nowMs + 1600 + Math.random() * 1900;
     const dirs = [-1.0, 0.0, 1.0, -0.75, 0.75, 0.0];
     idleSx = dirs[Math.floor(Math.random() * dirs.length)];
-    idleSy = (Math.random() - 0.5) * 0.5;
+    idleSy = (Math.random() - 0.5) * 0.35;
   }
   const tgtGx = Math.abs(state.gazeX || 0) > 0.05 ? state.gazeX : (allowSacc ? idleSx : 0);
   const tgtGy = Math.abs(state.gazeY || 0) > 0.05 ? state.gazeY : (allowSacc ? idleSy : 0);
   const alpha = Math.min(1, dt * 13);
-  smoothGx += (tgtGx * 24 - smoothGx) * alpha;
-  smoothGy += (tgtGy * 12 - smoothGy) * alpha;
+  smoothGx += (tgtGx * 22 - smoothGx) * alpha;
+  smoothGy += (tgtGy * 11 - smoothGy) * alpha;
 
   eyeCtx.fillStyle = '#000000';
   eyeCtx.fillRect(0, 0, 280, 240);
@@ -476,23 +531,48 @@ function renderEyeCanvas(dt, nowMs, state) {
     return;
   }
 
-  // Draw the real Cyan-Blue Otto animated sprite frame with live dynamic gaze + breathing!
+  // Draw the real Cyan-Blue Otto animated sprite frame with mode-aware smooth pacing!
   const img = spriteImgs[emo];
   const meta = spriteMeta[emo];
   if (img && img.complete && img.naturalWidth > 0 && meta && meta.frames > 0) {
-    const fps = Math.max(6, (meta.fps || 12) * 0.68);
-    const animSec = meta.frames / fps;
-    const holdSec = (emo === 'neutral') ? 1.15 : 0.30;
-    const cycleT = ((nowMs - animStartMs) / 1000) % (animSec + holdSec);
-    const frameIdx = (cycleT < animSec)
-      ? Math.min(meta.frames - 1, Math.floor(cycleT * fps))
-      : 0;
+    const fps = Math.max(10, meta.fps || 13);
+    let frameIdx = 0;
+    if (meta.mode === 'blink_idle') {
+      // Randomized natural blink (2.2 - 5.5 s) instead of robotic metronome!
+      if (!neutralBlinking && nowMs >= neutralNextBlinkMs) {
+        neutralBlinking = true;
+        neutralBlinkStart = nowMs;
+      }
+      if (neutralBlinking) {
+        const fi = Math.floor(((nowMs - neutralBlinkStart) / 1000) * fps);
+        if (fi >= meta.frames) {
+          neutralBlinking = false;
+          neutralNextBlinkMs = nowMs + (Math.random() < 0.16 ? 180 : (2200 + Math.random() * 3200));
+          frameIdx = 0;
+        } else {
+          frameIdx = fi;
+        }
+      }
+    } else if (meta.mode === 'loop') {
+      // Seamless loops (dizzy, sleepy, crying, loving, laughing) -> ZERO freeze!
+      frameIdx = Math.floor(((nowMs - animStartMs) / 1000) * fps) % meta.frames;
+    } else {
+      const animSec = meta.frames / fps;
+      const cycleT = ((nowMs - animStartMs) / 1000) % (animSec + 0.25);
+      frameIdx = (cycleT < animSec) ? Math.min(meta.frames - 1, Math.floor(cycleT * fps)) : 0;
+    }
+
     const fw = meta.fw || 164;
     const fh = meta.fh || 140;
-    const breathY = Math.sin(nowMs * 0.0028) * 2.2;
+    const breathY = Math.sin(nowMs * 0.0028) * 2.0;
     const gxOff = Math.round(smoothGx);
-    const gyOff = Math.round(smoothGy + breathY);
-    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, 10 + gxOff, 18 + gyOff, 260, 222);
+    // Clamp top Y cleanly below the 26px HUD so shocked/confused/sleepy/dizzy never clip!
+    const gyOff = Math.max(0, Math.min(14, Math.round(smoothGy + breathY + kickY)));
+    const dw = Math.round(252 * scaleX);
+    const dh = Math.round(214 * scaleY);
+    const dx = Math.round(140 - dw / 2 + gxOff);
+    const dy = Math.round(133 - dh / 2 + gyOff);
+    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, dx, Math.max(24, dy), dw, dh);
   }
 
   // Rounded-corner-safe Top HUD (always crisp on top of black top margin)
@@ -696,7 +776,7 @@ function startHabit(name, dur, now, thought, emo, voiceCue, ledHex = '#00e5ff') 
   sim.habitStart = now;
   sim.habitDur = dur;
   sim.habitDir = Math.random() > 0.5 ? 1 : -1;
-  sim.nextHabitAt = now + dur + 1100 + Math.random() * 1400;
+  sim.nextHabitAt = now + dur + 4800 + Math.random() * 4200; // Calm organic 5-9s idle breathing between habits!
   setThought(thought);
   if (emo) setEmotion(emo, dur);
   if (voiceCue) playVoice(voiceCue);
@@ -887,10 +967,10 @@ function stepSimulation(now) {
         if (el >= sim.habitDur) {
           sim.habit = 'none';
         } else if (sim.habit === 'scan_desk') {
-          // Look left 90ms -> turn left -> pause -> look right 90ms -> turn right!
-          if (el < 650)      { sim.gazeX = -0.85; if (el > 100 && el < 500) cmdAng = -0.45; }
-          else if (el < 1200){ sim.gazeX = -0.4; }
-          else if (el < 2100){ sim.gazeX =  0.85; if (el > 1300 && el < 1950) cmdAng = 0.48; }
+          // Pixar 90ms anticipation aligned 1:1 with turn direction (+gazeX = +vAng = robot's left)
+          if (el < 650)      { sim.gazeX =  0.85; if (el > 100 && el < 500) cmdAng = -0.45; }
+          else if (el < 1200){ sim.gazeX =  0.40; }
+          else if (el < 2100){ sim.gazeX = -0.85; if (el > 1300 && el < 1950) cmdAng = 0.48; }
           else               { sim.gazeX =  0.0; }
         } else if (sim.habit === 'zoomie') {
           sim.gazeX = sim.habitDir * 0.8;
@@ -968,8 +1048,8 @@ function stepSimulation(now) {
 
   const vL = sim.velL * 0.28 * capScale, vR = sim.velR * 0.28 * capScale;
   const vLin = (vL + vR) * 0.5, vAng = (vR - vL) / 0.115; // +vAng = turn LEFT (+X on visor), -vAng = turn RIGHT (-X on visor)
-  if (Math.abs(vAng) > 0.15) {
-    sim.gazeX = Math.max(-1, Math.min(1, vAng * 0.45)); // Eyes always look into the exact turn direction!
+  if (Math.abs(vAng) > 0.15 && Math.abs(sim.gazeX) < 0.05) {
+    sim.gazeX = Math.max(-1, Math.min(1, vAng * 0.45)); // Passive turn-gaze when no habit explicitly aims eyes
   }
   sim.hdg += vAng * dt;
   sim.x = Math.max(-DESK_W / 2 + 0.01, Math.min(DESK_W / 2 - 0.01, sim.x + Math.sin(sim.hdg) * vLin * dt));
@@ -1076,8 +1156,17 @@ document.getElementById('tCuddle').onclick = () => {
   startHabit('idle_hum', 2800, performance.now(), 'Aww I love cuddles! ♥♥', 'loving', 'love', '#00e5ff');
 };
 document.getElementById('tPoke').onclick = () => {
-  sim.affection = Math.max(0, sim.affection - 0.15);
-  startHabit('shake', 900, performance.now(), 'Hey! Stop poking me! 💢', 'angry', 'grumpy', '#ff4d5a');
+  const now = performance.now();
+  if (now - lastPokeMs > 20000) pokeStreak = 0;
+  lastPokeMs = now; pokeStreak++;
+  sim.affection = Math.max(0, sim.affection - 0.12);
+  if (pokeStreak === 1) {
+    startHabit('idle_hum', 1800, now, 'Huh? Why did you poke me?', 'confused', 'curious', '#00e5ff');
+  } else if (pokeStreak === 2) {
+    startHabit('shake', 950, now, 'Hey! Stop poking me! 💢', 'angry', 'grumpy', '#ff4d5a');
+  } else {
+    startHabit('beg_attention', 2600, now, 'Aww that was mean... *sulking*', 'sad', 'beg', '#4f9dff');
+  }
 };
 document.getElementById('tClap').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');

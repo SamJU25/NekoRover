@@ -140,7 +140,7 @@ void setup() {
         Serial.println("[FATAL] SafetyTask startup failed!");
     }
     if (display_ok) {
-        xTaskCreatePinnedToCore(eyeRenderTask, "EyeRender", 6144, nullptr, 5, nullptr, 1);
+        xTaskCreatePinnedToCore(eyeRenderTask, "EyeRender", 8192, nullptr, 5, nullptr, 1);
     }
     if (!BehaviorBrain::start()) {
         Serial.println("[FATAL] BehaviorBrain startup failed!");

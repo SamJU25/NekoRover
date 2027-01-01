@@ -69,9 +69,11 @@ void safetyMotorTask(void* /*param*/) {
     };
 
     // Motor stall voltage-sag tracker (>0.65V drop for >600ms while PWM > 35%)
-    uint32_t stall_since_ms = 0;
-    uint32_t both_air_ms    = 0;
-    bool     picked_up_air  = false;
+    uint32_t stall_since_ms    = 0;
+    uint32_t both_air_ms       = 0;
+    uint32_t cliff_in_clear_ms = 0;
+    bool     picked_up_air     = false;
+    bool     picked_up_was_mov = false;
 
     // 3-Tier low-battery sustained 5s timers
     uint32_t low20_since_ms = 0;
@@ -166,11 +168,24 @@ void safetyMotorTask(void* /*param*/) {
             stall_since_ms = 0;
         }
 
-        // 5. Picked-Up / In-Air Detection (Both cliff IRs active >= 400 ms -> coast wheels safely in hand!)
+        // 5. Picked-Up / In-Air Detection (zero reverse-spin in hand + no LedgeTrap pollution!)
         if (snap.cliff_left && snap.cliff_right) {
-            if (both_air_ms == 0u) both_air_ms = now_ms;
-            if ((now_ms - both_air_ms) >= 400u) {
+            if (both_air_ms == 0u) {
+                both_air_ms       = now_ms;
+                picked_up_was_mov = MotorDrive::isMoving() || (fabsf(intent.linear) >= 0.05f);
+            }
+            if (!picked_up_air && (now_ms - both_air_ms) >= 350u) {
                 picked_up_air = true;
+                trig_times[0] = 0u;  // Never poison LedgeTrapLockout from hand pickups
+                trig_times[1] = 0u;
+                EventQueues::sendSafety({SafetyEventType::PickedUp, 0});
+            }
+            if (!picked_up_air && !picked_up_was_mov) {
+                // Stationary pickup: brake immediately, NEVER spin wheels in reverse in user's hand!
+                MotorDrive::activeBrake();
+                esp_task_wdt_reset();
+                vTaskDelayUntil(&last_wake, period);
+                continue;
             }
         } else {
             both_air_ms   = 0u;
@@ -265,12 +280,16 @@ void safetyMotorTask(void* /*param*/) {
                 case ReflexPhase::ClearWait:
                     if (cliff_hit) {
                         MotorDrive::activeBrake();
-                        if (now_ms - clear_since_ms >= 400u) {
-                            phase          = ReflexPhase::LedgeTrapLockout;
-                            phase_until_ms = now_ms + 5000u;
+                        clear_since_ms = now_ms;  // Reset clear timer so 10 ms glitch never exits prematurely!
+                        if (cliff_in_clear_ms == 0u) cliff_in_clear_ms = now_ms;
+                        if (now_ms - cliff_in_clear_ms >= 400u) {
+                            cliff_in_clear_ms = 0u;
+                            phase             = ReflexPhase::LedgeTrapLockout;
+                            phase_until_ms    = now_ms + 5000u;
                             EventQueues::sendSafety({SafetyEventType::LedgeTrap, snap.tof_mm});
                         }
                     } else {
+                        cliff_in_clear_ms = 0u;
                         MotorDrive::coast();
                         if (now_ms - clear_since_ms >= 150u) {
                             phase = ReflexPhase::Idle;

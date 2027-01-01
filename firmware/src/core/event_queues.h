@@ -30,7 +30,8 @@ enum class SafetyEventType : uint8_t {
     MotorStall,
     LowBattery20,
     LowBattery10,
-    LowBatteryHalt
+    LowBatteryHalt,
+    PickedUp
 };
 
 struct SafetyEvent {

@@ -3,6 +3,7 @@
 #include "drivers/display_st7789.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,19 +15,40 @@
 namespace {
 
 // =============================================================================
-// 1. 256-Level Glowing EMO Cyan-Blue RGB565 Palette LUT (#000000 -> #00E5FF -> #B8FAFF)
+// 1. 256-Level Glowing EMO Cyan-Blue Pre-Swapped RGB565 LUT (#000000 -> #00E5FF -> #B8FAFF)
+//    Pre-swapped big-endian wire order matches Display::init() setSwapBytes(false) & pushStripeDma!
 // =============================================================================
-uint16_t g_blue_lut[256];  // Little-endian RGB565 for LovyanGFX pushImage()
+uint16_t g_blue_lut_sw[256];
+
+inline uint16_t swap16(uint16_t v) {
+    return static_cast<uint16_t>((v >> 8) | (v << 8));
+}
 
 void buildCyanBlueLut() {
-    g_blue_lut[0] = 0x0000;
+    g_blue_lut_sw[0] = 0x0000;
     for (int i = 1; i < 256; ++i) {
         const float   t  = static_cast<float>(i) / 255.0f;
         const float   hi = (i > 200) ? (static_cast<float>(i - 200) / 55.0f) : 0.0f;
         const uint8_t r  = static_cast<uint8_t>(184.0f * hi);
         const uint8_t g  = static_cast<uint8_t>(229.0f * powf(t, 0.85f) + 21.0f * hi);
         const uint8_t b  = static_cast<uint8_t>(fminf(255.0f, 255.0f * powf(t, 0.80f)));
-        g_blue_lut[i]    = static_cast<uint16_t>(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
+        const uint16_t c = static_cast<uint16_t>(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
+        g_blue_lut_sw[i] = swap16(c);
+    }
+}
+
+bool isSeamlessLoop(EmotionId emo) {
+    switch (emo) {
+        case EmotionId::Dizzy:
+        case EmotionId::Sleepy:
+        case EmotionId::Crying:
+        case EmotionId::Loving:
+        case EmotionId::Laughing:
+        case EmotionId::Funny:
+        case EmotionId::Shocked:
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -41,7 +63,7 @@ bool        g_last_hud_chg  = false;
 bool        g_last_hud_wifi = false;
 bool        g_last_hud_ble  = false;
 uint32_t    g_last_hud_ms   = 0;
-float       g_fps_ema       = 30.0f;
+float       g_fps_ema       = 60.0f;
 uint32_t    g_last_frame_us = 0;
 
 void drawTopHud(const OverlayState& ov) {
@@ -90,6 +112,22 @@ void drawSystemOverlay(const OverlayState& ov) {
     tft.setTextDatum(lgfx::middle_center);
 
     switch (ov.mode) {
+        case OverlayMode::BootWake:
+            tft.setTextColor(tft.color565(0, 229, 255), 0x0000);
+            tft.setTextSize(2);
+            tft.drawString("NEKOROVER", 140, 108);
+            tft.setTextColor(tft.color565(140, 185, 200), 0x0000);
+            tft.setTextSize(1);
+            tft.drawString("Waking up...", 140, 138);
+            break;
+        case OverlayMode::PowerDipToast:
+            tft.setTextColor(tft.color565(255, 185, 30), 0x0000);
+            tft.setTextSize(2);
+            tft.drawString("POWER DIP", 140, 108);
+            tft.setTextColor(tft.color565(180, 195, 205), 0x0000);
+            tft.setTextSize(1);
+            tft.drawString("Speed capped for safety", 140, 138);
+            break;
         case OverlayMode::PairingPin: {
             tft.setTextColor(tft.color565(0, 229, 255), 0x0000);
             tft.setTextSize(2);
@@ -103,7 +141,7 @@ void drawSystemOverlay(const OverlayState& ov) {
             tft.drawString("WiFi: NekoRover-Setup | BLE Ready", 140, 178);
             break;
         }
-        case OverlayMode::OtaConfirmTap: {
+        case OverlayMode::OtaConfirmTap:
             tft.setTextColor(tft.color565(0, 229, 255), 0x0000);
             tft.setTextSize(2);
             tft.drawString("UPDATE READY", 140, 82);
@@ -111,7 +149,6 @@ void drawSystemOverlay(const OverlayState& ov) {
             tft.setTextSize(2);
             tft.drawString("TAP ROOF TO OK", 140, 128);
             break;
-        }
         case OverlayMode::OtaProgress: {
             tft.setTextColor(tft.color565(0, 229, 255), 0x0000);
             tft.setTextSize(2);
@@ -138,7 +175,7 @@ void drawSystemOverlay(const OverlayState& ov) {
             tft.drawString("Release roof to cancel", 140, 166);
             break;
         }
-        case OverlayMode::LowBatteryHalt: {
+        case OverlayMode::LowBatteryHalt:
             tft.setTextColor(tft.color565(255, 65, 65), 0x0000);
             tft.setTextSize(2);
             tft.drawString("BATTERY < 5%", 140, 86);
@@ -149,7 +186,6 @@ void drawSystemOverlay(const OverlayState& ov) {
             tft.setTextSize(1);
             tft.drawString("Entering Deep Sleep...", 140, 168);
             break;
-        }
         default:
             break;
     }
@@ -159,64 +195,80 @@ void drawSystemOverlay(const OverlayState& ov) {
 
 #ifndef NEKO_SIM_HOST
 // =============================================================================
-// 3. Zero-Malloc ESP32-S3 AnimatedGIF Decoder with Real-Time Cyan-Blue Tint
+// 3. Delta-Safe PSRAM Canvas + 60 Hz Ping-Pong DMA Blit (Zero Flicker / Zero Corruption!)
 // =============================================================================
 AnimatedGIF g_gif;
+uint16_t*   g_psram_canvas = nullptr;  // 280x240 pre-swapped RGB565 (134.4 KB in 8MB Octal PSRAM)
 bool        g_gif_open     = false;
 EmotionId   g_cur_emo      = EmotionId::Count;
 uint32_t    g_next_gif_ms  = 0;
-uint16_t    g_line_buf[280];
+
+// Previous frame disposal-2 tracking
+bool        g_prev_disp2   = false;
+int         g_prev_x       = 0;
+int         g_prev_y       = 0;
+int         g_prev_w       = 0;
+int         g_prev_h       = 0;
+
+// Smooth 60 Hz live gaze + idle glances + subtle emotion pop
 float       g_gx_smooth    = 0.0f;
 float       g_gy_smooth    = 0.0f;
 float       g_idle_sx      = 0.0f;
 float       g_idle_sy      = 0.0f;
 uint32_t    g_next_sacc_ms = 1800u;
 uint32_t    g_sacc_rng     = 0x7A31C95Eu;
-int         g_draw_dx      = 0;
-int         g_draw_dy      = 0;
 
-void gifDrawCb(GIFDRAW* pDraw) {
-    const int y = pDraw->iY + pDraw->y + g_draw_dy;
-    if (y < 26 || y >= Display::kScreenH) return;  // Preserve rounded-corner-safe Top HUD!
+void clearCanvasRect(int x0, int y0, int w, int h) {
+    if (!g_psram_canvas) return;
+    if (x0 < 0) { w += x0; x0 = 0; }
+    if (y0 < 0) { h += y0; y0 = 0; }
+    if (x0 + w > Display::kScreenW) w = Display::kScreenW - x0;
+    if (y0 + h > Display::kScreenH) h = Display::kScreenH - y0;
+    if (w <= 0 || h <= 0) return;
+    for (int y = y0; y < y0 + h; ++y) {
+        memset(g_psram_canvas + y * Display::kScreenW + x0, 0, static_cast<size_t>(w) * sizeof(uint16_t));
+    }
+}
 
-    const int       w    = (pDraw->iWidth > 280) ? 280 : pDraw->iWidth;
-    const uint8_t*  s    = pDraw->pPixels;
-    const uint16_t* pal  = pDraw->pPalette;
-    auto&           tft  = Display::gfx();
-    const int       xoff = pDraw->iX + g_draw_dx;
+void gifDrawToPsramCb(GIFDRAW* pDraw) {
+    if (!g_psram_canvas) return;
+    if (pDraw->y == 0) {
+        if (g_prev_disp2) {
+            clearCanvasRect(g_prev_x, g_prev_y, g_prev_w, g_prev_h);
+        }
+        g_prev_disp2 = (pDraw->ucDisposalMethod == 2);
+        g_prev_x     = pDraw->iX;
+        g_prev_y     = pDraw->iY;
+        g_prev_w     = pDraw->iWidth;
+        g_prev_h     = pDraw->iHeight;
+    }
 
-    // Clip horizontally to 0..279 when live gaze shifts the GIF left/right
-    int x0 = 0;
-    int x1 = w;
-    if (xoff < 0) x0 = -xoff;
-    if (xoff + x1 > Display::kScreenW) x1 = Display::kScreenW - xoff;
-    if (x0 >= x1) return;
+    const int y = pDraw->iY + pDraw->y;
+    if (y < 0 || y >= Display::kScreenH) return;
+
+    const int       x0  = pDraw->iX;
+    int             w   = pDraw->iWidth;
+    if (x0 < 0 || x0 >= Display::kScreenW) return;
+    if (x0 + w > Display::kScreenW) w = Display::kScreenW - x0;
+
+    const uint8_t*  s   = pDraw->pPixels;
+    const uint16_t* pal = pDraw->pPalette;
+    uint16_t*       dst = g_psram_canvas + y * Display::kScreenW + x0;
 
     if (pDraw->ucHasTransparency) {
         const uint8_t transp = pDraw->ucTransparent;
-        int           x      = x0;
-        while (x < x1) {
-            while (x < x1 && s[x] == transp) ++x;
-            const int run_start = x;
-            while (x < x1 && s[x] != transp) {
-                const uint16_t raw        = pal[s[x]];
-                const uint8_t  lum        = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
-                g_line_buf[x - run_start] = g_blue_lut[lum];
-                ++x;
-            }
-            const int run_len = x - run_start;
-            if (run_len > 0) {
-                tft.pushImage(xoff + run_start, y, run_len, 1, g_line_buf);
-            }
-        }
-    } else {
-        const int draw_w = x1 - x0;
-        for (int x = x0; x < x1; ++x) {
+        for (int x = 0; x < w; ++x) {
+            if (s[x] == transp) continue;
             const uint16_t raw = pal[s[x]];
             const uint8_t  lum = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
-            g_line_buf[x - x0] = g_blue_lut[lum];
+            dst[x]             = g_blue_lut_sw[lum];
         }
-        tft.pushImage(xoff + x0, y, draw_w, 1, g_line_buf);
+    } else {
+        for (int x = 0; x < w; ++x) {
+            const uint16_t raw = pal[s[x]];
+            const uint8_t  lum = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
+            dst[x]             = g_blue_lut_sw[lum];
+        }
     }
 }
 
@@ -225,16 +277,68 @@ void openEmotionGif(EmotionId emo) {
         g_gif.close();
         g_gif_open = false;
     }
-    const OttoGifAsset& asset = getOttoGifAsset(static_cast<OttoGifId>(emo));
-    auto&               tft   = Display::gfx();
-    tft.startWrite();
-    tft.fillRect(0, 26, Display::kScreenW, Display::kScreenH - 26, 0x0000);
-    tft.endWrite();
+    const uint8_t idx = static_cast<uint8_t>(emo);
+    const OttoGifId gid = (idx < static_cast<uint8_t>(EmotionId::Count))
+                              ? static_cast<OttoGifId>(idx)
+                              : OttoGifId::Neutral;
+    const OttoGifAsset& asset = getOttoGifAsset(gid);
 
-    if (g_gif.open(const_cast<uint8_t*>(asset.data), static_cast<int>(asset.size), gifDrawCb)) {
+    if (g_psram_canvas) {
+        memset(g_psram_canvas, 0, Display::kScreenW * Display::kScreenH * sizeof(uint16_t));
+    }
+    g_prev_disp2 = false;
+
+    if (g_gif.open(const_cast<uint8_t*>(asset.data), static_cast<int>(asset.size), gifDrawToPsramCb)) {
         g_gif_open = true;
         g_cur_emo  = emo;
     }
+}
+
+// Streams rows 26..239 of the PSRAM canvas shifted by (dx, dy) via internal SRAM ping-pong DMA!
+void blitPsramCanvasDma(int dx, int dy) {
+    if (!g_psram_canvas) return;
+    Display::beginBatch();
+    int stripe_idx = 0;
+    for (int y_dst = Display::kEyeBandY; y_dst < Display::kScreenH; y_dst += Display::kStripeH) {
+        const int h   = ((y_dst + Display::kStripeH) <= Display::kScreenH)
+                            ? Display::kStripeH
+                            : (Display::kScreenH - y_dst);
+        uint16_t* buf = Display::getStripeBuffer(stripe_idx & 1);
+        if (!buf) {
+            Display::endBatch();
+            return;
+        }
+        for (int r = 0; r < h; ++r) {
+            const int y_src = (y_dst + r) - dy;
+            uint16_t* row   = buf + r * Display::kScreenW;
+            if (y_src < Display::kEyeBandY || y_src >= Display::kScreenH) {
+                memset(row, 0, Display::kScreenW * sizeof(uint16_t));
+                continue;
+            }
+            const uint16_t* src = g_psram_canvas + y_src * Display::kScreenW;
+            if (dx == 0) {
+                memcpy(row, src, Display::kScreenW * sizeof(uint16_t));
+            } else if (dx > 0) {
+                const int cl = (dx < Display::kScreenW) ? dx : Display::kScreenW;
+                memset(row, 0, static_cast<size_t>(cl) * sizeof(uint16_t));
+                if (cl < Display::kScreenW) {
+                    memcpy(row + cl, src, static_cast<size_t>(Display::kScreenW - cl) * sizeof(uint16_t));
+                }
+            } else {
+                const int sh = (-dx < Display::kScreenW) ? -dx : Display::kScreenW;
+                const int cp = Display::kScreenW - sh;
+                if (cp > 0) {
+                    memcpy(row, src + sh, static_cast<size_t>(cp) * sizeof(uint16_t));
+                }
+                memset(row + cp, 0, static_cast<size_t>(sh) * sizeof(uint16_t));
+            }
+        }
+        if (stripe_idx > 0) Display::waitDma();
+        Display::pushStripeDma(0, y_dst, Display::kScreenW, h, buf);
+        ++stripe_idx;
+    }
+    Display::waitDma();
+    Display::endBatch();
 }
 #endif
 
@@ -245,6 +349,10 @@ namespace EyeRenderer {
 void init() {
     buildCyanBlueLut();
 #ifndef NEKO_SIM_HOST
+    if (!g_psram_canvas) {
+        g_psram_canvas = static_cast<uint16_t*>(
+            heap_caps_calloc(Display::kScreenW * Display::kScreenH, sizeof(uint16_t), MALLOC_CAP_SPIRAM));
+    }
     g_gif.begin(GIF_PALETTE_RGB565_LE);
     g_gif_open    = false;
     g_cur_emo     = EmotionId::Count;
@@ -276,18 +384,38 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         g_last_ov_mode  = OverlayMode::None;
         g_last_hud_batt = 255;
 #ifndef NEKO_SIM_HOST
-        g_cur_emo = EmotionId::Count;  // Force clean GIF reopen
+        g_cur_emo = EmotionId::Count;
 #endif
     }
 
 #ifndef NEKO_SIM_HOST
-    // 2. Open / switch embedded 240x240 Otto Animated GIF when emotion changes
+    // 2. Switch embedded 280x240 Otto GIF cleanly when emotion changes
     if (eye.emotion != g_cur_emo || !g_gif_open) {
         openEmotionGif(eye.emotion);
         g_next_gif_ms = now_ms;
     }
 
-    // 3. Live Dynamic Gaze (1:1 turn direction) + Crisp Idle Left/Center/Right Glances!
+    // 3. Advance GIF frame into persistent PSRAM canvas (zero flicker, 100% delta-safe!)
+    if (g_gif_open && static_cast<int32_t>(now_ms - g_next_gif_ms) >= 0) {
+        int       frame_delay_ms = 65;
+        const int rc             = g_gif.playFrame(false, &frame_delay_ms);
+        if (rc == 0) {
+            g_gif.reset();
+            g_prev_disp2 = false;
+            if (g_cur_emo == EmotionId::Neutral) {
+                g_next_gif_ms = now_ms + 1100u + (g_sacc_rng % 1400u);  // Randomized natural blink!
+            } else if (isSeamlessLoop(g_cur_emo)) {
+                g_next_gif_ms = now_ms;  // Seamless loop -> ZERO freeze!
+            } else {
+                g_next_gif_ms = now_ms + 220u;
+            }
+        } else {
+            int paced = (frame_delay_ms < 60) ? 65 : frame_delay_ms;
+            g_next_gif_ms = now_ms + static_cast<uint32_t>(paced);
+        }
+    }
+
+    // 4. 60 Hz Smooth Live Gaze + Crisp Idle Left/Center/Right Glances (negated X: +gaze_x = robot's right = screen left!)
     const bool allow_sacc = (eye.emotion != EmotionId::Sleepy && eye.emotion != EmotionId::Dizzy &&
                              eye.emotion != EmotionId::Cool);
     if (allow_sacc && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
@@ -296,49 +424,30 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         g_sacc_rng ^= g_sacc_rng << 5;
         static constexpr float kIdleDirs[6] = {-1.0f, 0.0f, 1.0f, -0.75f, 0.75f, 0.0f};
         g_idle_sx      = kIdleDirs[g_sacc_rng % 6u];
-        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.30f;
-        g_next_sacc_ms = now_ms + 1500u + (g_sacc_rng % 1700u);
+        g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.25f;
+        g_next_sacc_ms = now_ms + 1600u + (g_sacc_rng % 1800u);
     }
     const float tgt_gx = (fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (allow_sacc ? g_idle_sx : 0.0f);
     const float tgt_gy = (fabsf(eye.gaze_y) > 0.05f) ? eye.gaze_y : (allow_sacc ? g_idle_sy : 0.0f);
     const float alpha  = fminf(1.0f, dt_sec * 13.0f);
-    g_gx_smooth += (tgt_gx * 22.0f - g_gx_smooth) * alpha;
-    g_gy_smooth += (tgt_gy * 11.0f - g_gy_smooth) * alpha;
+    g_gx_smooth += (tgt_gx * 20.0f - g_gx_smooth) * alpha;
+    g_gy_smooth += (tgt_gy * 10.0f - g_gy_smooth) * alpha;
 
-    // 4. Advance GIF frame at natural calm EMO cadence (~1.45x gentler + natural loop hold)
-    if (g_gif_open && static_cast<int32_t>(now_ms - g_next_gif_ms) >= 0) {
-        const int new_dx = static_cast<int>(roundf(g_gx_smooth));
-        const int new_dy = static_cast<int>(roundf(g_gy_smooth));
-        auto&     tft    = Display::gfx();
-        tft.startWrite();
-        if (new_dx != g_draw_dx || new_dy != g_draw_dy) {
-            // Clear margins cleanly when live gaze shifts position
-            tft.fillRect(0, 26, Display::kScreenW, Display::kScreenH - 26, 0x0000);
-            g_draw_dx = new_dx;
-            g_draw_dy = new_dy;
-        }
-        int       frame_delay_ms = 55;
-        const int rc             = g_gif.playFrame(false, &frame_delay_ms);
-        tft.endWrite();
-        if (rc == 0) {
-            // Reached end of loop -> natural resting pause before next blink/cycle
-            g_gif.reset();
-            const uint32_t hold_ms = (g_cur_emo == EmotionId::Neutral) ? 1100u : 280u;
-            g_next_gif_ms          = now_ms + hold_ms;
-        } else {
-            int paced = static_cast<int>(static_cast<float>(frame_delay_ms) * 1.45f);
-            if (paced < 55) paced = 55;
-            g_next_gif_ms = now_ms + static_cast<uint32_t>(paced);
-        }
-    }
+    // Robot-centric +gaze_x (right turn) -> screen -X (viewer's left = robot's right!)
+    // Clamp dy >= 0 when looking up so tall expressions never clip into the Top HUD!
+    const int draw_dx = -static_cast<int>(roundf(g_gx_smooth));
+    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + 2.0f * sinf(now_ms * 0.0028f)));
+    if (draw_dy < -2) draw_dy = -2;
+    if (draw_dy > 14) draw_dy = 14;
+
+    blitPsramCanvasDma(draw_dx, draw_dy);
 #else
-    // Host HIL simulation path: draw clean cyan-blue eye indicator band
     auto& tft = Display::gfx();
-    tft.fillRect(Display::kEyeBandX + 30, Display::kEyeBandY + 30, 60, 70, g_blue_lut[230]);
-    tft.fillRect(Display::kEyeBandX + 150, Display::kEyeBandY + 30, 60, 70, g_blue_lut[230]);
+    tft.fillRect(50, 70, 60, 70, swap16(g_blue_lut_sw[230]));
+    tft.fillRect(170, 70, 60, 70, swap16(g_blue_lut_sw[230]));
 #endif
 
-    // 4. Low-rate Top HUD update (2 Hz max)
+    // 5. Low-rate Top HUD update (2 Hz max)
     if ((now_ms - g_last_hud_ms >= 500u) &&
         (ov.battery_pct != g_last_hud_batt || ov.cam_live != g_last_hud_cam ||
          ov.charging != g_last_hud_chg || ov.wifi_ok != g_last_hud_wifi || ov.ble_ok != g_last_hud_ble)) {

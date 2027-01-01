@@ -1,0 +1,15 @@
+# Large reference videos (do not commit)
+*.mp4
+*.mov
+*.mkv
+
+# Blender auto-backups & temp files
+*.blend1
+*.blend2
+renders/shell_side_check.png
+
+# OS & Python cache
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

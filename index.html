@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NekoRover — 4WD Desk Companion</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+  <style>
+    :root {
+      --bg-center: #dfe3e8;
+      --bg-edge: #c9cfd8;
+      --ink: #14161a;
+      --ink-secondary: #49505e;
+      --ink-muted: #6c7382;
+      --surface: rgba(246, 247, 249, 0.82);
+      --surface-hover: rgba(255, 255, 255, 0.96);
+      --hairline: rgba(20, 22, 26, 0.10);
+      --active-bg: #14161a;
+      --active-ink: #f7f8fa;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+      background: radial-gradient(circle at 50% 44%, var(--bg-center) 0%, var(--bg-edge) 100%);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    model-viewer {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      touch-action: none;
+      --poster-color: transparent;
+      display: block;
+    }
+
+    /* Quiet top chrome — directly on the studio canvas, zero boxed cards */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 24px 28px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .identity {
+      pointer-events: auto;
+    }
+
+    .identity h1 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      color: var(--ink);
+    }
+
+    .identity .meta {
+      margin-top: 4px;
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      color: var(--ink-secondary);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--ink);
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      border-color: rgba(20, 22, 26, 0.18);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    .icon-btn.active {
+      background: var(--active-bg);
+      color: var(--active-ink);
+      border-color: var(--active-bg);
+    }
+
+    /* Subtle collapsible spec sheet */
+    .spec-panel {
+      position: fixed;
+      top: 72px;
+      right: 28px;
+      width: 248px;
+      padding: 16px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: rgba(250, 250, 252, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(20, 22, 26, 0.08);
+      z-index: 12;
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .spec-panel.open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12px;
+    }
+
+    .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .spec-row:first-child { padding-top: 0; }
+
+    .spec-k { color: var(--ink-muted); }
+    .spec-v {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      color: var(--ink);
+      text-align: right;
+    }
+
+    /* Bottom hardware control dock */
+    .dock-wrap {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+      max-width: calc(100vw - 24px);
+    }
+
+    .dock {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 6px 20px rgba(20, 22, 26, 0.06);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .dock::-webkit-scrollbar { display: none; }
+
+    .dock button {
+      height: 32px;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 0 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .dock button:hover {
+      color: var(--ink);
+      background: rgba(20, 22, 26, 0.05);
+    }
+
+    .dock button.active {
+      background: var(--active-bg);
+      color: var(--active-ink);
+    }
+
+    .dock .divider {
+      width: 1px;
+      height: 18px;
+      background: var(--hairline);
+      margin: 0 4px;
+      flex-shrink: 0;
+    }
+
+    .dock .spin-btn {
+      width: 32px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .dock .spin-btn svg {
+      width: 15px;
+      height: 15px;
+      transition: transform 0.25s ease;
+    }
+
+    .dock .spin-btn.spinning {
+      color: var(--ink);
+      background: rgba(20, 22, 26, 0.08);
+    }
+
+    .hint {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.01em;
+      pointer-events: none;
+    }
+
+    @media (max-width: 600px) {
+      .topbar { padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px; }
+      .identity h1 { font-size: 17px; }
+      .identity .meta { font-size: 10px; }
+      .spec-panel {
+        left: 16px;
+        right: 16px;
+        top: calc(64px + env(safe-area-inset-top, 0px));
+        width: auto;
+        max-width: 300px;
+        margin-left: auto;
+      }
+      .dock-wrap { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+      .dock button { height: 34px; font-size: 12px; padding: 0 9px; }
+      .dock .spin-btn { width: 34px; padding: 0; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity">
+      <h1>NekoRover</h1>
+      <div class="meta">4WD · 78 × 109 × 71.5 mm · PLA+</div>
+    </div>
+
+    <div class="top-actions">
+      <button id="specsBtn" class="icon-btn" type="button" title="Hardware specs" aria-label="Hardware specs" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <line x1="12" y1="10" x2="12" y2="16" />
+          <circle cx="12" cy="7.2" r="0.6" fill="currentColor" stroke="none" />
+        </svg>
+      </button>
+      <a class="icon-btn" href="https://github.com/SamJU25/NekoRover" target="_blank" rel="noopener" title="View on GitHub" aria-label="View on GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z" />
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <aside id="specPanel" class="spec-panel" aria-label="Hardware specifications">
+    <div class="spec-row"><span class="spec-k">Controller</span><span class="spec-v">ESP32-S3-CAM</span></div>
+    <div class="spec-row"><span class="spec-k">Display</span><span class="spec-v">1.69" ST7789V2</span></div>
+    <div class="spec-row"><span class="spec-k">Drive</span><span class="spec-v">4× N20 200RPM</span></div>
+    <div class="spec-row"><span class="spec-k">Tires</span><span class="spec-v">44 × 18 mm</span></div>
+    <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR</span></div>
+    <div class="spec-row"><span class="spec-k">Audio</span><span class="spec-v">MAX98357A · INMP441</span></div>
+    <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">9V 2S · USB-C 2A</span></div>
+  </aside>
+
+  <model-viewer
+    id="rover"
+    src="cad/neko_rover_web.glb?v=54"
+    poster="renders/hero.png"
+    alt="NekoRover 4WD 3D Model"
+    camera-controls
+    auto-rotate
+    auto-rotate-delay="1400"
+    rotation-per-second="16deg"
+    camera-orbit="34deg 70deg 0.34m"
+    min-camera-orbit="auto auto 0.16m"
+    max-camera-orbit="auto auto 0.72m"
+    field-of-view="27deg"
+    shadow-intensity="1.15"
+    shadow-softness="0.80"
+    exposure="0.66"
+    tone-mapping="commerce"
+    environment-image="neutral"
+    interaction-prompt="none"
+    ar
+    ar-modes="webxr scene-viewer quick-look"
+  ></model-viewer>
+
+  <div class="dock-wrap">
+    <div class="dock" role="toolbar" aria-label="Camera views">
+      <button class="active" type="button" data-orbit="34deg 70deg 0.34m">Hero</button>
+      <button type="button" data-orbit="0deg 78deg 0.31m">Front</button>
+      <button type="button" data-orbit="90deg 82deg 0.34m">Side</button>
+      <button type="button" data-orbit="150deg 72deg 0.34m">Rear</button>
+      <button type="button" data-orbit="0deg 10deg 0.36m">Top</button>
+      <span class="divider" aria-hidden="true"></span>
+      <button id="spinBtn" class="spin-btn spinning" type="button" title="Pause rotation" aria-label="Pause rotation">
+        <svg id="iconPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <rect x="6" y="5" width="4" height="14" rx="1" />
+          <rect x="14" y="5" width="4" height="14" rx="1" />
+        </svg>
+        <svg id="iconPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none">
+          <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" />
+        </svg>
+      </button>
+    </div>
+    <div class="hint">Drag to orbit · Scroll to zoom</div>
+  </div>
+
+  <script>
+    const viewer = document.getElementById("rover");
+    const viewButtons = document.querySelectorAll(".dock button[data-orbit]");
+    const spinBtn = document.getElementById("spinBtn");
+    const specsBtn = document.getElementById("specsBtn");
+    const specPanel = document.getElementById("specPanel");
+    const isPortraitMobile = () => window.innerWidth < 600;
+
+    function scaledOrbit(orbitStr) {
+      if (!isPortraitMobile()) return orbitStr;
+      return orbitStr.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 1.24).toFixed(2)}m`);
+    }
+
+    if (isPortraitMobile()) {
+      viewer.cameraOrbit = scaledOrbit("34deg 70deg 0.34m");
+    }
+
+    viewButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        viewButtons.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        viewer.cameraOrbit = scaledOrbit(btn.dataset.orbit);
+      });
+    });
+
+    const iconPause = document.getElementById("iconPause");
+    const iconPlay = document.getElementById("iconPlay");
+
+    spinBtn.addEventListener("click", () => {
+      const enabled = viewer.hasAttribute("auto-rotate");
+      if (enabled) {
+        viewer.removeAttribute("auto-rotate");
+        spinBtn.classList.remove("spinning");
+        iconPause.style.display = "none";
+        iconPlay.style.display = "block";
+        spinBtn.title = "Play rotation";
+        spinBtn.setAttribute("aria-label", "Play rotation");
+      } else {
+        viewer.setAttribute("auto-rotate", "");
+        spinBtn.classList.add("spinning");
+        iconPause.style.display = "block";
+        iconPlay.style.display = "none";
+        spinBtn.title = "Pause rotation";
+        spinBtn.setAttribute("aria-label", "Pause rotation");
+      }
+    });
+
+    specsBtn.addEventListener("click", () => {
+      const open = specPanel.classList.toggle("open");
+      specsBtn.classList.toggle("active", open);
+      specsBtn.setAttribute("aria-expanded", String(open));
+    });
+
+    document.addEventListener("click", (e) => {
+      if (specPanel.classList.contains("open") && !specPanel.contains(e.target) && !specsBtn.contains(e.target)) {
+        specPanel.classList.remove("open");
+        specsBtn.classList.remove("active");
+        specsBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  </script>
+</body>
+</html>

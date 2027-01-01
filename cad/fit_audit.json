@@ -1,0 +1,36 @@
+{
+  "version": "v5.2-4WD",
+  "stls": {
+    "01_chassis_base_BLACK.stl": {
+      "non_manifold_edges": 0,
+      "connected_islands": 1,
+      "volume_mm3": 43927.17
+    },
+    "02_upper_shell_WHITE.stl": {
+      "non_manifold_edges": 0,
+      "connected_islands": 1,
+      "volume_mm3": 50680.68
+    },
+    "03_battery_door_BLACK.stl": {
+      "non_manifold_edges": 0,
+      "connected_islands": 1,
+      "volume_mm3": 3916.68
+    },
+    "04_visor_bezel_BLACK.stl": {
+      "non_manifold_edges": 0,
+      "connected_islands": 1,
+      "volume_mm3": 4347.33
+    },
+    "05_internal_deck_GREY.stl": {
+      "non_manifold_edges": 0,
+      "connected_islands": 1,
+      "volume_mm3": 15507.86
+    },
+    "06_top_light_diffuser_WHITE.stl": {
+      "non_manifold_edges": 0,
+      "connected_islands": 1,
+      "volume_mm3": 501.8
+    }
+  },
+  "overlaps": []
+}

@@ -462,8 +462,14 @@ function renderEyeCanvas(dt, nowMs, state) {
   const img = spriteImgs[emo];
   const meta = spriteMeta[emo];
   if (img && img.complete && img.naturalWidth > 0 && meta && meta.frames > 0) {
-    const fps = meta.fps || 15;
-    const frameIdx = Math.floor(((nowMs - animStartMs) / 1000) * fps) % meta.frames;
+    // Natural calm EMO pacing (~0.68x gentler speed + organic resting hold between loops)
+    const fps = Math.max(6, (meta.fps || 12) * 0.68);
+    const animSec = meta.frames / fps;
+    const holdSec = (emo === 'neutral') ? 1.15 : 0.30;
+    const cycleT = ((nowMs - animStartMs) / 1000) % (animSec + holdSec);
+    const frameIdx = (cycleT < animSec)
+      ? Math.min(meta.frames - 1, Math.floor(cycleT * fps))
+      : 0;
     const fw = meta.fw || 164;
     const fh = meta.fh || 140;
     const gxOff = Math.round((state.gazeX || 0) * 8);

@@ -271,19 +271,23 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         g_next_gif_ms = now_ms;
     }
 
-    // 3. Advance GIF frame at native animation cadence (zero blocking!)
+    // 3. Advance GIF frame at natural calm EMO cadence (~1.45x gentler + natural loop hold)
     if (g_gif_open && static_cast<int32_t>(now_ms - g_next_gif_ms) >= 0) {
-        int   frame_delay_ms = 33;
+        int   frame_delay_ms = 55;
         auto& tft            = Display::gfx();
         tft.startWrite();
         const int rc = g_gif.playFrame(false, &frame_delay_ms);
         tft.endWrite();
         if (rc == 0) {
-            // Reached end of loop -> rewind smoothly
+            // Reached end of loop -> natural resting pause before next blink/cycle
             g_gif.reset();
+            const uint32_t hold_ms = (g_cur_emo == EmotionId::Neutral) ? 1100u : 280u;
+            g_next_gif_ms          = now_ms + hold_ms;
+        } else {
+            int paced = static_cast<int>(static_cast<float>(frame_delay_ms) * 1.45f);
+            if (paced < 55) paced = 55;
+            g_next_gif_ms = now_ms + static_cast<uint32_t>(paced);
         }
-        if (frame_delay_ms < 20) frame_delay_ms = 30;
-        g_next_gif_ms = now_ms + static_cast<uint32_t>(frame_delay_ms);
     }
 #else
     // Host HIL simulation path: draw clean cyan-blue eye indicator band

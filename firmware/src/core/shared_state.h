@@ -108,6 +108,9 @@ struct VisionSnapshot {
     bool     motion_detected;
     float    motion_x;         // -1.0 (left) .. +1.0 (right)
     float    motion_y;         // -1.0 (up)   .. +1.0 (down)
+    bool     human_detected;   // YCbCr skin-tone cluster (face/hand, rejects bottles/mugs!)
+    float    human_x;          // -1.0 (left) .. +1.0 (right)
+    float    human_y;          // -1.0 (up)   .. +1.0 (down)
     uint32_t timestamp_ms;
 };
 

@@ -1021,11 +1021,11 @@ function stepSimulation(now) {
           sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : ((beat & 4) ? 'funny' : 'cool'));
           setThought('Grooving to the beat!');
         }
-      } else if (sim.handActive && sim.tofMm >= 85 && sim.tofMm <= 340) {
-        if (now > sim.emoHoldUntil) sim.emotion = 'thinking';
-        sim.gazeY = 0.25; setThought(`Inspecting your hand (${sim.tofMm} mm)...`);
-        if (sim.tofMm > 140) cmdLin = 0.30;
-        else if (sim.tofMm < 105) cmdLin = -0.22;
+      } else if (sim.handActive && sim.mode === 'follow' && sim.tofMm >= 85 && sim.tofMm <= 340) {
+        if (now > sim.emoHoldUntil) sim.emotion = 'happy';
+        sim.gazeY = 0.25; setThought(`OV2640 Human Follow (${sim.tofMm} mm)...`);
+        if (sim.tofMm > 135) cmdLin = 0.28;
+        else if (sim.tofMm < 105) cmdLin = -0.20;
       } else if (sim.habit !== 'none') {
         const el = now - sim.habitStart;
         if (el >= sim.habitDur) {
@@ -1064,6 +1064,16 @@ function stepSimulation(now) {
         } else if (sim.habit === 'idle_hum') {
           cmdAng = Math.sin(el * 0.012) * 0.22;
           sim.gazeX = -Math.sin(el * 0.012) * 0.45;
+        } else if (sim.habit === 'come_to_human') {
+          if (sim.tofMm <= 125) {
+            sim.habit = 'none';
+            setEmotion('loving', 2800); playVoice('purr'); setLed('#64ebff', 'BREATH');
+            setThought('Reached your hand (120 mm)! Purring ♥');
+            addLog('Smart Come Here -> Gentle 120 mm hand-stop + Loving ♥', 'ev-ok');
+          } else {
+            sim.gazeY = 0.15;
+            cmdLin = 0.34;
+          }
         } else if (sim.habit === 'curious_arc') {
           sim.gazeX = -sim.habitDir * 0.65;
           if (el >= 110) { cmdLin = 0.42; cmdAng = sim.habitDir * 0.24; }
@@ -1376,7 +1386,7 @@ document.getElementById('vCome').onclick = () => {
   sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.04); sim.traitBold = Math.min(1, sim.traitBold + 0.03);
   if (canVoiceMove()) {
     setMode('auto');
-    startHabit('curious_arc', 1200, performance.now(), 'Voice: "Come here!" — rolling over!', 'happy', 'excited', '#00ffc8');
+    startHabit('come_to_human', 2800, performance.now(), 'Voice: "Come here!" — OV2640 tracking human...', 'happy', 'excited', '#00ffc8');
   } else {
     setEmotion(sim.soc <= 10 ? 'crying' : 'happy', 2200); playVoice(sim.soc <= 10 ? 'beg' : 'excited');
     setThought('Voice: "Come here!" (wheels locked right now)');

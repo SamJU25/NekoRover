@@ -85,8 +85,8 @@ bool initCameraLocked(CameraMode mode, const NekoConfig& cfg) {
     c.fb_count     = 2;
 
     if (mode == CameraMode::AutoCv) {
-        c.pixel_format = PIXFORMAT_GRAYSCALE;
-        c.frame_size   = FRAMESIZE_QQVGA;  // 160x120 = 19.2 KB
+        c.pixel_format = PIXFORMAT_RGB565;
+        c.frame_size   = FRAMESIZE_QQVGA;  // 160x120x2 = 38.4 KB in Octal PSRAM (enables YCbCr human/hand + motion!)
         c.jpeg_quality = 16;
     } else {
         c.pixel_format = PIXFORMAT_JPEG;
@@ -138,40 +138,75 @@ void markCameraFailedLocked() {
     publishNeutralVision(false);
 }
 
-void processGrayscaleCv(const camera_fb_t* fb, uint32_t now_ms) {
-    if (!fb || !fb->buf || fb->format != PIXFORMAT_GRAYSCALE ||
-        fb->width != 160 || fb->height != 120 || fb->len < (160u * 120u)) {
+void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
+    if (!fb || !fb->buf || fb->format != PIXFORMAT_RGB565 ||
+        fb->width != 160 || fb->height != 120 || fb->len < (160u * 120u * 2u)) {
         return;
     }
 
+    const uint8_t* raw = fb->buf;
     uint8_t  cur_grid[kGridW * kGridH];
     uint32_t luma_sum  = 0;
     float    mot_sum_w = 0.0f;
     float    mot_sum_x = 0.0f;
     float    mot_sum_y = 0.0f;
+    float    hum_sum_w = 0.0f;
+    float    hum_sum_x = 0.0f;
+    float    hum_sum_y = 0.0f;
+    int      hum_cells = 0;
 
-    // 8x8 block subsampling (4 pixels per block = 1,200 reads -> < 1 ms on Core 0)
+    // 8x8 block subsampling (4 RGB565 pixels/block = 1,200 reads -> ~1.5 ms on Core 0)
+    // Computes luma + motion centroid + YCbCr human skin-tone blob (face/hand, rejects mugs/books!)
     for (int gy = 0; gy < kGridH; ++gy) {
         const int y0 = gy * 8;
         for (int gx = 0; gx < kGridW; ++gx) {
             const int x0 = gx * 8;
-            const uint32_t p =
-                static_cast<uint32_t>(fb->buf[(y0 + 2) * 160 + (x0 + 2)]) +
-                static_cast<uint32_t>(fb->buf[(y0 + 2) * 160 + (x0 + 5)]) +
-                static_cast<uint32_t>(fb->buf[(y0 + 5) * 160 + (x0 + 2)]) +
-                static_cast<uint32_t>(fb->buf[(y0 + 5) * 160 + (x0 + 5)]);
-            const uint8_t avg = static_cast<uint8_t>(p >> 2);
+            static constexpr int kOff[4][2] = {{2, 2}, {5, 2}, {2, 5}, {5, 5}};
+            uint32_t cell_y = 0;
+            int      skin_hits = 0;
+            for (int k = 0; k < 4; ++k) {
+                const size_t px_off = (static_cast<size_t>(y0 + kOff[k][1]) * 160u +
+                                       static_cast<size_t>(x0 + kOff[k][0])) * 2u;
+                // OV2640 RGB565 is big-endian: high byte first
+                const uint16_t p16 = (static_cast<uint16_t>(raw[px_off]) << 8) | raw[px_off + 1u];
+                const int r = ((p16 >> 11) & 0x1F) << 3;
+                const int g = ((p16 >> 5) & 0x3F) << 2;
+                const int b = (p16 & 0x1F) << 3;
+
+                const int y  = (77 * r + 150 * g + 29 * b) >> 8;
+                const int cb = 128 + ((-43 * r - 85 * g + 128 * b) >> 8);
+                const int cr = 128 + ((128 * r - 107 * g - 21 * b) >> 8);
+                cell_y += static_cast<uint32_t>(y);
+
+                // Standard Chai & Ngan YCbCr human skin gamut (works across light to deep skin tones)
+                if (y > 45 && y < 235 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > b + 12) {
+                    ++skin_hits;
+                }
+            }
+
+            const uint8_t avg = static_cast<uint8_t>(cell_y >> 2);
             const int     idx = gy * kGridW + gx;
             cur_grid[idx]     = avg;
             luma_sum += avg;
+
+            const float nx = (static_cast<float>(gx) + 0.5f) / static_cast<float>(kGridW) * 2.0f - 1.0f;
+            const float ny = (static_cast<float>(gy) + 0.5f) / static_cast<float>(kGridH) * 2.0f - 1.0f;
+
+            if (skin_hits >= 2) {
+                ++hum_cells;
+                const float sw = static_cast<float>(skin_hits);
+                hum_sum_w += sw;
+                hum_sum_x += sw * nx;
+                hum_sum_y += sw * ny;
+            }
 
             if (g_prev_valid) {
                 const int diff = abs(static_cast<int>(avg) - static_cast<int>(g_prev_grid[idx]));
                 if (diff > 18) {
                     const float w = static_cast<float>(diff - 18);
                     mot_sum_w += w;
-                    mot_sum_x += w * ((static_cast<float>(gx) + 0.5f) / static_cast<float>(kGridW) * 2.0f - 1.0f);
-                    mot_sum_y += w * ((static_cast<float>(gy) + 0.5f) / static_cast<float>(kGridH) * 2.0f - 1.0f);
+                    mot_sum_x += w * nx;
+                    mot_sum_y += w * ny;
                 }
             }
         }
@@ -187,6 +222,12 @@ void processGrayscaleCv(const camera_fb_t* fb, uint32_t now_ms) {
     if (vs.motion_detected) {
         vs.motion_x = mot_sum_x / mot_sum_w;
         vs.motion_y = mot_sum_y / mot_sum_w;
+    }
+    // Require a realistic face/hand cluster (8..190 cells out of 300 -> rejects tiny noise & wood walls!)
+    vs.human_detected = (hum_cells >= 8 && hum_cells <= 190 && hum_sum_w > 0.0f);
+    if (vs.human_detected) {
+        vs.human_x = hum_sum_x / hum_sum_w;
+        vs.human_y = hum_sum_y / hum_sum_w;
     }
     vs.timestamp_ms = now_ms;
     g_state.vision.write(vs);
@@ -241,7 +282,7 @@ void cameraTask(void* /*param*/) {
                 if (g_cam_inited) {
                     camera_fb_t* fb = esp_camera_fb_get();
                     if (fb) {
-                        processGrayscaleCv(fb, millis());
+                        processRgb565Cv(fb, millis());
                         esp_camera_fb_return(fb);
                     }
                 }

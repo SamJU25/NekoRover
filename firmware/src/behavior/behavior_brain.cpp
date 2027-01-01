@@ -2,6 +2,7 @@
 #include "config/nvs_store.h"
 #include "core/event_queues.h"
 #include "drivers/audio_full_duplex.h"
+#include "drivers/camera_ov2640.h"
 #include "drivers/led_ws2812.h"
 #include "drivers/sensors_safety.h"
 #include "drivers/voice_commands.h"
@@ -30,7 +31,8 @@ enum class PrimitiveType : uint8_t {
     CuriousRoamArc,
     ScanDesk,
     PlayfulZoomie,
-    BegAttention
+    BegAttention,
+    ComeToHuman
 };
 
 struct ActivePrimitive {
@@ -100,8 +102,10 @@ void behaviorBrainTask(void* /*param*/) {
     uint32_t        last_gasp_ms      = 0;
     uint32_t        last_poke_ms      = 0;
     uint32_t        last_motion_ms    = 0;
-    uint32_t        grounded_since_ms = 0;
-    uint32_t        last_cliff_ms     = 0;
+    uint32_t        grounded_since_ms  = 0;
+    uint32_t        last_cliff_ms      = 0;
+    uint32_t        cam_auto_off_ms    = 0;
+    bool            cam_owned_by_brain = false;
     uint8_t         poke_streak       = 0;
     bool            was_charging       = false;
     bool            was_reflex         = false;
@@ -139,6 +143,15 @@ void behaviorBrainTask(void* /*param*/) {
         if (g_ext.mode_dirty.exchange(false)) {
             mood.mode = static_cast<PetMode>(g_ext.mode_req.load());
             prim.type = PrimitiveType::None;
+            if (mood.mode == PetMode::Follow && CameraOv2640::getMode() == CameraMode::Off) {
+                CameraOv2640::setMode(CameraMode::AutoCv);
+                cam_owned_by_brain = true;
+                cam_auto_off_ms    = 0;
+            } else if (mood.mode != PetMode::Follow && cam_owned_by_brain && cam_auto_off_ms == 0 &&
+                       CameraOv2640::getMode() == CameraMode::AutoCv) {
+                CameraOv2640::setMode(CameraMode::Off);
+                cam_owned_by_brain = false;
+            }
             if (mood.mode == PetMode::Sleep) {
                 is_sleeping = true;
                 SafetySensors::setTofSleepMode(true);
@@ -453,10 +466,15 @@ void behaviorBrainTask(void* /*param*/) {
                     mood.mode         = PetMode::Auto;
                     mood.trait_cuddly = clamp01(mood.trait_cuddly + 0.015f);
                     mood.trait_bold   = clamp01(mood.trait_bold + 0.010f);
-                    setEmoHold(EmotionId::Happy, 3000u, now_ms);
+                    setEmoHold(EmotionId::Happy, 3400u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
                     LedBar::setPattern(LedPattern::Breath, 0, 255, 210, 80);
-                    if (can_move) prim = {PrimitiveType::CuriousRoamArc, now_ms, 1200u, 1, 0.44f};
+                    if (CameraOv2640::getMode() == CameraMode::Off) {
+                        CameraOv2640::setMode(CameraMode::AutoCv);
+                        cam_owned_by_brain = true;
+                    }
+                    if (cam_owned_by_brain) cam_auto_off_ms = now_ms + 8000u;
+                    if (can_move) prim = {PrimitiveType::ComeToHuman, now_ms, 3000u, 1, 0.36f};
                     break;
                 case VoiceCmdId::Dance:
                     mood.mode          = PetMode::Dance;
@@ -504,6 +522,11 @@ void behaviorBrainTask(void* /*param*/) {
                     setEmoHold(EmotionId::Thinking, 2200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 70);
+                    if (CameraOv2640::getMode() == CameraMode::Off) {
+                        CameraOv2640::setMode(CameraMode::AutoCv);
+                        cam_owned_by_brain = true;
+                        cam_auto_off_ms    = 0;
+                    }
                     break;
                 case VoiceCmdId::BeCool:
                     mood.trait_playful = clamp01(mood.trait_playful + 0.015f);
@@ -709,6 +732,27 @@ void behaviorBrainTask(void* /*param*/) {
                             out_ang = (((el / 220u) & 1u) ? 0.45f : -0.45f);
                         }
                         break;
+                    case PrimitiveType::ComeToHuman:
+                        // Camera-guided approach: prioritize YCbCr human face/hand, fallback to motion;
+                        // stop gently at <= 125 mm (before 75 mm obstacle panic!) with Loving + Purr!
+                        if (!sens.tof_fault && sens.tof_mm > 0 && sens.tof_mm <= 125) {
+                            prim.type = PrimitiveType::None;
+                            setEmoHold(EmotionId::Loving, 2800u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                            LedBar::setPattern(LedPattern::Breath, 100, 235, 255, 76);
+                        } else {
+                            float steer_x = 0.0f;
+                            if (vis.cam_active && vis.human_detected) {
+                                steer_x = vis.human_x;
+                                gaze_y  = vis.human_y * 0.35f;
+                            } else if (vis.cam_active && vis.motion_detected) {
+                                steer_x = vis.motion_x;
+                            }
+                            gaze_x  = steer_x;
+                            out_ang = steer_x * 0.55f;
+                            out_lin = prim.speed;
+                        }
+                        break;
                     default:
                         break;
                 }
@@ -731,27 +775,42 @@ void behaviorBrainTask(void* /*param*/) {
                 mood.emotion = low_batt_10 ? EmotionId::Crying : (low_batt_20 ? EmotionId::Sad : EmotionId::Happy);
             }
         } else if (mood.mode == PetMode::Follow) {
-            // Genuine Follow Mode: track user motion with eyes + steer gently toward person!
-            if (vis.cam_active && vis.motion_detected) {
-                gaze_x  = vis.motion_x;
-                gaze_y  = vis.motion_y;
-                out_ang = vis.motion_x * 0.55f;
-                if (sens.tof_fault || sens.tof_mm > 150) out_lin = 0.28f;
-                if (emoHoldExpired(now_ms) && !cuddling) mood.emotion = EmotionId::Thinking;
+            // Genuine Follow Mode: prioritize OV2640 human face/hand, fallback to motion; stop gently at 135 mm!
+            if (vis.cam_active && (vis.human_detected || vis.motion_detected)) {
+                const float tx = vis.human_detected ? vis.human_x : vis.motion_x;
+                const float ty = vis.human_detected ? vis.human_y : vis.motion_y;
+                gaze_x  = tx;
+                gaze_y  = ty;
+                out_ang = tx * 0.55f;
+                if (sens.tof_fault || sens.tof_mm > 135) out_lin = 0.28f;
+                if (emoHoldExpired(now_ms) && !cuddling) {
+                    mood.emotion = vis.human_detected ? EmotionId::Happy : EmotionId::Thinking;
+                }
             } else if (emoHoldExpired(now_ms) && !cuddling) {
                 mood.emotion = low_batt_10 ? EmotionId::Crying : (low_batt_20 ? EmotionId::Sad : EmotionId::Neutral);
             }
         } else if (mood.mode == PetMode::Auto) {
-            // Tier-1 Hand Inspection via VL53L0X (85..340 mm) -> curious approach stopping at ~120 mm!
-            if (!is_sleeping && !sens.tof_fault && sens.tof_mm >= 85 && sens.tof_mm <= 340) {
+            // Auto-sleep OV2640 after temporary "Come here" window expires (saves 150-250 mA!)
+            if (cam_owned_by_brain && cam_auto_off_ms != 0u &&
+                static_cast<int32_t>(now_ms - cam_auto_off_ms) >= 0) {
+                cam_auto_off_ms = 0u;
+                if (CameraOv2640::getMode() == CameraMode::AutoCv) {
+                    CameraOv2640::setMode(CameraMode::Off);
+                }
+                cam_owned_by_brain = false;
+            }
+            // Only approach an object at 85..340 mm when OV2640 actually sees a human face/hand (never a static mug!)
+            if (!is_sleeping && vis.cam_active && vis.human_detected &&
+                !sens.tof_fault && sens.tof_mm >= 85 && sens.tof_mm <= 340) {
                 if (emoHoldExpired(now_ms)) {
                     mood.emotion = EmotionId::Thinking;
                 }
+                gaze_x = vis.human_x;
                 gaze_y = (sens.tof_mm < 150) ? 0.25f : 0.0f;
                 if (sens.tof_mm > 135) {
-                    out_lin = 0.28f;
+                    out_lin = 0.26f;
                 } else if (sens.tof_mm < 105) {
-                    out_lin = -0.24f;
+                    out_lin = -0.22f;
                 }
             } else if (!is_sleeping && !cuddling && vis.cam_active && vis.motion_detected &&
                        (now_ms - last_motion_ms) > 4000u && emoHoldExpired(now_ms)) {

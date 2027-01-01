@@ -16,7 +16,7 @@ std::atomic<bool> g_listening{false};
 // Offline MultiNet English Commands (CMUdict ARPAbet -> Espressif MultiNet phoneme alphabet)
 // Wake word: "Hi ESP" (bundled in framework-arduinoespressif32-libs/esp32s3/esp_sr/srmodels.bin)
 static const sr_cmd_t kVoiceCmds[] = {
-    {static_cast<int>(VoiceCmdId::ComeHere), "Come here",    "KcM hgR"},
+    {static_cast<int>(VoiceCmdId::ComeHere), "Come here",    "KcM hmR"},
     {static_cast<int>(VoiceCmdId::Dance),    "Dance now",    "DaNS Nt"},
     {static_cast<int>(VoiceCmdId::Dance),    "Dance for me", "DaNS FeR Mm"},
     {static_cast<int>(VoiceCmdId::Sleep),    "Go to sleep",  "Gb To SLmP"},
@@ -25,12 +25,12 @@ static const sr_cmd_t kVoiceCmds[] = {
     {static_cast<int>(VoiceCmdId::Stop),     "Stop now",     "STnP Nt"},
     {static_cast<int>(VoiceCmdId::Stop),     "Stop moving",  "STnP MoVgl"},
     {static_cast<int>(VoiceCmdId::Spin),     "Do a spin",    "Do c SPgN"},
-    {static_cast<int>(VoiceCmdId::Spin),     "Spin around",  "SPgN kRtND"},
+    {static_cast<int>(VoiceCmdId::Spin),     "Spin around",  "SPgN ktND"},
     {static_cast<int>(VoiceCmdId::GoodBoy),  "Good boy",     "GwD Bu"},
     {static_cast<int>(VoiceCmdId::GoodBoy),  "Good kitty",   "GwD KgTm"},
     {static_cast<int>(VoiceCmdId::FollowMe), "Follow me",    "FnLb Mm"},
     {static_cast<int>(VoiceCmdId::BeCool),   "Be cool",      "Bm KoL"},
-    {static_cast<int>(VoiceCmdId::BeCool),   "Show off",     "sb eF"},
+    {static_cast<int>(VoiceCmdId::BeCool),   "Show me off",  "sb Mm eF"},
     {static_cast<int>(VoiceCmdId::Explore),  "Explore",      "gKSPLeR"},
     {static_cast<int>(VoiceCmdId::Explore),  "Go play",      "Gb PLd"},
 };
@@ -50,19 +50,18 @@ esp_err_t voiceFillCb(void* /*arg*/, void* out, size_t len, size_t* bytes_read, 
 }
 
 // Handles WakeNet + MultiNet events from ESP-SR Handler Task (never blocks!).
+// Matches Espressif ESP_SR state machine: switch to SR_MODE_COMMAND only on
+// SR_EVENT_WAKEWORD_CHANNEL (after esp32-hal-sr sets SR_MODE_OFF cleanly).
 void voiceEventCb(void* /*arg*/, sr_event_t event, int command_id, int /*phrase_id*/) {
     switch (event) {
         case SR_EVENT_WAKEWORD:
-            // WakeNet spotted "Hi ESP" — switch to MultiNet command window
-            g_listening.store(true);
-            sr_set_mode(SR_MODE_COMMAND);
-            EventQueues::sendVoice({VoiceCmdId::WakeWord});
+            // Wait for SR_EVENT_WAKEWORD_CHANNEL before switching mode (prevents AFE/MN race!)
             break;
 
         case SR_EVENT_WAKEWORD_CHANNEL:
-            // Channel verified (esp32-hal-sr sets SR_MODE_OFF internally -> arm COMMAND mode!)
             g_listening.store(true);
             sr_set_mode(SR_MODE_COMMAND);
+            EventQueues::sendVoice({VoiceCmdId::WakeWord});
             break;
 
         case SR_EVENT_COMMAND:
@@ -91,12 +90,16 @@ bool hasFlashedSrModelPartition() {
         Serial.println("[VOICE] No 'model' partition found; offline voice commands disabled.");
         return false;
     }
-    uint32_t header_word = 0xFFFFFFFFu;
-    if (esp_partition_read(part, 0, &header_word, sizeof(header_word)) != ESP_OK) {
+    uint8_t header[8]{};
+    if (esp_partition_read(part, 0, header, sizeof(header)) != ESP_OK) {
         return false;
     }
-    // Erased SPI flash reads 0xFFFFFFFF; valid srmodels.bin starts with model count (1..32)
-    if (header_word == 0xFFFFFFFFu || header_word == 0u || header_word > 32u) {
+    uint32_t model_count = 0;
+    memcpy(&model_count, header, sizeof(model_count));
+    const bool valid_tag = ((header[4] == 'w' && header[5] == 'n') ||
+                            (header[4] == 'm' && header[5] == 'n'));
+    // Valid srmodels.bin starts with model_count (1..32) + first model name ("wn..." or "mn...")
+    if (model_count == 0xFFFFFFFFu || model_count == 0u || model_count > 32u || !valid_tag) {
         Serial.println("[VOICE] 'model' partition is empty — run flash_voice_models.ps1 to enable offline voice commands.");
         return false;
     }
@@ -110,6 +113,10 @@ namespace VoiceCommands {
 bool start() {
     if (g_running.load()) return true;
     if (!hasFlashedSrModelPartition()) {
+        return false;
+    }
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < (96u * 1024u)) {
+        Serial.println("[VOICE] Low internal SRAM (<96KB); skipping ESP-SR for stability.");
         return false;
     }
 

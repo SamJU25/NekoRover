@@ -236,11 +236,14 @@ void audioFullDuplexTask(void* /*param*/) {
         heap_caps_malloc(kBlockSamples * sizeof(int32_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
     int32_t* rx_buf = static_cast<int32_t*>(
         heap_caps_malloc(kBlockSamples * sizeof(int32_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
+    int16_t* pcm16_tap = static_cast<int16_t*>(
+        heap_caps_malloc(kBlockSamples * sizeof(int16_t), MALLOC_CAP_INTERNAL));
 
-    if (!tx_buf || !rx_buf) {
+    if (!tx_buf || !rx_buf || !pcm16_tap) {
         Serial.println("[FATAL] Audio DMA buffer allocation failed!");
         if (tx_buf) heap_caps_free(tx_buf);
         if (rx_buf) heap_caps_free(rx_buf);
+        if (pcm16_tap) heap_caps_free(pcm16_tap);
         vTaskDelete(nullptr);
         return;
     }
@@ -297,7 +300,6 @@ void audioFullDuplexTask(void* /*param*/) {
         // 4. INMP441 Mic DSP (DC blocker -> RMS & transient peak -> gated clap/VAD/startle/beat)
         const size_t n_read = bytes_read / sizeof(int32_t);
         if (n_read > 0) {
-            int16_t pcm16_tap[kBlockSamples];
             const bool tap_on = g_voice_tap.load() && (g_voice_sb != nullptr);
             double sum_sq = 0.0;
             float  peak   = 0.0f;
@@ -315,8 +317,8 @@ void audioFullDuplexTask(void* /*param*/) {
                     if (tx_gated) {
                         pcm16_tap[i] = 0;  // Echo-gate: silence while speaker chirps!
                     } else {
-                        // Scale DC-blocked mic signal cleanly into signed 16-bit PCM for ESP-SR
-                        float s = y * 0.5f;
+                        // +24 dB net gain (>> 12) so 65 dB SPL speech at 1m hits WakeNet9 sweet spot!
+                        float s = y * 4.0f;
                         if (s > 32767.0f) s = 32767.0f;
                         if (s < -32768.0f) s = -32768.0f;
                         pcm16_tap[i] = static_cast<int16_t>(s);
@@ -433,7 +435,7 @@ bool start() {
     }
 
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        audioFullDuplexTask, "AudioFullDuplex", 4096, nullptr, 5, nullptr, 0);
+        audioFullDuplexTask, "AudioFullDuplex", 5120, nullptr, 5, nullptr, 0);
     if (ok != pdPASS) {
         i2s_channel_disable(g_tx_chan);
         i2s_channel_disable(g_rx_chan);
@@ -459,9 +461,6 @@ bool isTxActive() {
 }
 
 void setVoiceTapEnabled(bool enabled) {
-    if (g_voice_sb && enabled && !g_voice_tap.load()) {
-        xStreamBufferReset(g_voice_sb);
-    }
     g_voice_tap.store(enabled);
 }
 

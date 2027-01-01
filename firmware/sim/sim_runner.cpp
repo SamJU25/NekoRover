@@ -97,7 +97,9 @@ namespace AudioFullDuplex {
 bool start() { return true; }
 bool playCue(AudioCueId cue, float) { g_stub_cue = cue; return true; }
 void setDucking(bool) {}
-bool isSpeaking() { return false; }
+bool isTxActive() { return false; }
+void setVoiceTapEnabled(bool) {}
+size_t readVoicePcm(void*, size_t, uint32_t) { return 0; }
 }  // namespace AudioFullDuplex
 
 namespace LedBar {
@@ -143,11 +145,15 @@ NekoConfig makeDefaultConfig() {
     c.tof_stop_mm        = 75;
     c.tof_slow_mm        = 300;
     c.vbat_cal_mult      = 1.0f;
+    c.mic_clap_thresh    = 2600;
     c.display_rotation   = 1;
     c.audio_volume       = 65;
     c.cam_res            = 1;
     c.cam_quality        = 14;
     c.affection          = 0.50f;
+    c.trait_playful      = 0.50f;
+    c.trait_cuddly       = 0.50f;
+    c.trait_bold         = 0.50f;
     strncpy(c.setup_pin_plain, g_stub_pin, 7);
     c.pin_initialized = 1;
     return c;

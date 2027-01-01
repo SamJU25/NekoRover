@@ -422,8 +422,9 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     //    - All other expressive animations stay cleanly centered at (0, 0) so they never look awkward!
     const bool is_neutral   = (eye.emotion == EmotionId::Neutral);
     const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Confident) ||
-                              (eye.emotion == EmotionId::Cool) || (eye.emotion == EmotionId::Thinking);
-    const bool look_down    = (eye.gaze_y > 0.50f);  // Picked-up in air or cliff edge peek
+                              (eye.emotion == EmotionId::Cool) || (eye.emotion == EmotionId::Thinking) ||
+                              (eye.emotion == EmotionId::Happy);
+    const bool allow_gaze_y = (fabsf(eye.gaze_y) > 0.15f);
 
     if (is_neutral && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
         g_sacc_rng ^= g_sacc_rng << 13;
@@ -436,7 +437,7 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     }
 
     const float tgt_gx = (allow_turn_x && fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (is_neutral ? g_idle_sx : 0.0f);
-    const float tgt_gy = look_down ? eye.gaze_y : (is_neutral ? g_idle_sy : 0.0f);
+    const float tgt_gy = allow_gaze_y ? eye.gaze_y : (is_neutral ? g_idle_sy : 0.0f);
     const float alpha  = fminf(1.0f, dt_sec * 13.0f);
     g_gx_smooth += (tgt_gx * 20.0f - g_gx_smooth) * alpha;
     g_gy_smooth += (tgt_gy * 12.0f - g_gy_smooth) * alpha;
@@ -444,7 +445,7 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     // Robot-centric +gaze_x (right turn) -> screen -X (viewer's left = robot's right!)
     const int draw_dx = -static_cast<int>(roundf(g_gx_smooth));
     int       draw_dy = static_cast<int>(roundf(g_gy_smooth + (is_neutral ? 1.5f * sinf(now_ms * 0.0028f) : 0.0f)));
-    if (draw_dy < -2) draw_dy = -2;
+    if (draw_dy < -6) draw_dy = -6;
     if (draw_dy > 14) draw_dy = 14;
 
     blitPsramCanvasDma(draw_dx, draw_dy);

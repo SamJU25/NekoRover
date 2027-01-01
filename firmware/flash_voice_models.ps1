@@ -1,5 +1,5 @@
 # Flashes Espressif's bundled WakeNet ("Hi ESP") + MultiNet English model image
-# to NekoRover's `model` partition at offset 0x810000 (one-time flash per board!).
+# to NekoRover's `model` partition at offset 0xC90000 (one-time flash per board!).
 param(
     [string]$Port = "COM3"
 )
@@ -13,6 +13,6 @@ if (-not (Test-Path $srmodels)) {
     Write-Error "srmodels.bin not found at $srmodels. Run 'pio run' once first to download ESP32-S3 framework."
 }
 
-Write-Host "[NekoRover] Flashing offline voice models (WakeNet 'Hi ESP' + MultiNet EN) to 0x810000 on $Port..."
-& $python $esptool --chip esp32s3 --port $Port --baud 921600 write_flash 0x810000 $srmodels
+Write-Host "[NekoRover] Flashing offline voice models (WakeNet 'Hi ESP' + MultiNet EN) to 0xC90000 on $Port..."
+& $python $esptool --chip esp32s3 --port $Port --baud 921600 write_flash 0xC90000 $srmodels
 Write-Host "[NekoRover] Done! Reboot NekoRover and say 'Hi ESP' -> 'Come here', 'Dance now', 'Do a spin', 'Good boy', 'Sleep now'!"

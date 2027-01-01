@@ -834,8 +834,21 @@ function pickNextLivingHabit(now) {
     startHabit('inspect_object', 2200, now, 'Hmm! What is that in front of me?', 'thinking', 'curious', '#00e5ff');
     return;
   }
-  const pool = ['scan_desk', 'zoomie', 'idle_hum', 'silly_wiggle', 'cool_pose', 'wink_hello', 'confident_arc', 'funny_hop'];
-  const pick = pool[Math.floor(Math.random() * pool.length)];
+  // Trait-weighted habit selection (mirrors firmware BehaviorBrain NVS traits!)
+  const weighted = [
+    ['scan_desk',     0.8 + 1.4 * sim.traitBold],
+    ['zoomie',        0.6 + 1.6 * sim.traitPlayful],
+    ['idle_hum',      0.5 + 1.4 * (1 - sim.energy)],
+    ['silly_wiggle',  0.6 + 1.2 * sim.traitPlayful],
+    ['cool_pose',     0.6 + 1.0 * sim.traitBold],
+    ['wink_hello',    0.7 + 1.5 * sim.traitCuddly],
+    ['confident_arc', 0.6 + 1.3 * sim.traitBold],
+    ['funny_hop',     0.6 + 1.1 * sim.traitPlayful],
+  ];
+  const wTot = weighted.reduce((a, b) => a + b[1], 0);
+  let rPick = Math.random() * wTot;
+  let pick = weighted[0][0];
+  for (const [name, w] of weighted) { if (rPick < w) { pick = name; break; } rPick -= w; }
   switch (pick) {
     case 'scan_desk':
       startHabit('scan_desk', 2600, now, 'Scanning the desk left and right...', 'thinking', 'curious', '#00e5ff');
@@ -1000,10 +1013,14 @@ function stepSimulation(now) {
           if (cmdLin || cmdAng) sim.emotion = Math.abs(cmdLin) > 0.70 ? 'cool' : 'confident';
           else sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : 'neutral');
         }
-      } else if (sim.mode === 'dance') {
+      } else if (sim.mode === 'dance' && sim.habit === 'none') {
         const beat = Math.floor(now / 300);
         cmdAng = (beat & 1) ? 0.56 : -0.56;
-        sim.gazeX = -cmdAng; sim.emotion = (beat & 4) ? 'funny' : 'cool'; setThought('Grooving to the beat!');
+        sim.gazeX = -cmdAng;
+        if (now > sim.emoHoldUntil) {
+          sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : ((beat & 4) ? 'funny' : 'cool'));
+          setThought('Grooving to the beat!');
+        }
       } else if (sim.handActive && sim.tofMm >= 85 && sim.tofMm <= 340) {
         if (now > sim.emoHoldUntil) sim.emotion = 'thinking';
         sim.gazeY = 0.25; setThought(`Inspecting your hand (${sim.tofMm} mm)...`);
@@ -1060,10 +1077,10 @@ function stepSimulation(now) {
         if (now >= sim.nextHabitAt) {
           pickNextLivingHabit(now);
         } else if (now > sim.emoHoldUntil) {
-          // Persistent low-battery Sad / Crying baseline (never overwritten by Happy/Neutral!)
+          // Persistent low-battery Sad / Crying baseline (keep Neutral idle for lively glances & blinks!)
           if (sim.soc <= 10) sim.emotion = 'crying';
           else if (sim.soc <= 20) sim.emotion = 'sad';
-          else sim.emotion = sim.affection > 0.75 ? 'happy' : 'neutral';
+          else sim.emotion = 'neutral';
         }
       }
     }
@@ -1217,6 +1234,7 @@ document.getElementById('tTap').onclick = () => {
 document.getElementById('tPet').onclick = () => {
   pokeStreak = 0;  // Petting forgives sulking!
   sim.affection = Math.min(1, sim.affection + 0.18); sim.boredom = 0;
+  sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.03);
   if (sim.mode === 'sleep') {
     setEmotion('relaxed', 2500); playVoice('purr'); setThought('Mmm~ cozy sleepy purr...');
   } else {
@@ -1226,6 +1244,7 @@ document.getElementById('tPet').onclick = () => {
 document.getElementById('tCuddle').onclick = () => {
   pokeStreak = 0;
   sim.affection = Math.min(1, sim.affection + 0.25); sim.boredom = 0;
+  sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.05);
   if (sim.mode === 'sleep') {
     setEmotion('relaxed', 2800); playVoice('love'); setThought('Cozy sleepy cuddle~');
   } else {
@@ -1242,6 +1261,8 @@ document.getElementById('tPoke').onclick = () => {
   if (now - lastPokeMs > 20000) pokeStreak = 0;
   lastPokeMs = now; pokeStreak++;
   sim.affection = Math.max(0, sim.affection - 0.12);
+  sim.traitCuddly = Math.max(0, sim.traitCuddly - 0.025);
+  sim.traitBold = Math.max(0, sim.traitBold - 0.03);
   if (pokeStreak === 1) {
     startHabit('idle_hum', 1800, now, 'Huh? Why did you poke me?', 'confused', 'curious', '#00e5ff');
   } else if (pokeStreak === 2) {
@@ -1252,9 +1273,11 @@ document.getElementById('tPoke').onclick = () => {
 };
 document.getElementById('tClap').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');
+  sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.04);
   startHabit('zoomie', 1800, performance.now(), 'Double clap! Playtime zoomie!!', 'laughing', 'excited', '#00ffcc');
 };
 document.getElementById('tStartle').onclick = () => {
+  sim.traitBold = Math.max(0, sim.traitBold - 0.025);
   setEmotion('shocked', 2200); setLed('#ffffff', 'SOLID'); playVoice('gasp');
   setThought('EEEEK! What was that loud noise?!');
   addLog('INMP441 Loud Peak -> Shocked!', 'ev-safe');
@@ -1336,8 +1359,12 @@ document.getElementById('btnStop').onclick = () => {
   setMode('manual'); sim.keys = {w:false,a:false,s:false,d:false}; sim.driveToCliff = false; sim.habit = 'none';
 };
 
-// Offline ESP-SR Voice Command simulation buttons (mirrors firmware VoiceCommands + BehaviorBrain)
+// Offline ESP-SR Voice Command simulation buttons (mirrors firmware VoiceCommands + BehaviorBrain safety gates!)
+const canVoiceAct = () => !sim.lowBattHalt && sim.reflex === 'none';
+const canVoiceMove = () => canVoiceAct() && !sim.pickedUp && !sim.charging && sim.soc > 10;
+
 document.getElementById('vWake').onclick = () => {
+  if (!canVoiceAct()) return;
   if (sim.mode === 'sleep') setMode('auto');
   sim.habit = 'none';
   setEmotion('surprised', 5000); setLed('#00ebff', 'SOLID'); playVoice('curious');
@@ -1345,22 +1372,52 @@ document.getElementById('vWake').onclick = () => {
   addLog('ESP-SR WakeNet -> "Hi ESP" detected (listening 5.7s)', 'ev-ok');
 };
 document.getElementById('vCome').onclick = () => {
-  setMode('auto'); sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.04); sim.traitBold = Math.min(1, sim.traitBold + 0.03);
-  startHabit('curious_arc', 1200, performance.now(), 'Voice: "Come here!" — rolling over!', 'happy', 'excited', '#00ffc8');
+  if (!canVoiceAct()) return;
+  sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.04); sim.traitBold = Math.min(1, sim.traitBold + 0.03);
+  if (canVoiceMove()) {
+    setMode('auto');
+    startHabit('curious_arc', 1200, performance.now(), 'Voice: "Come here!" — rolling over!', 'happy', 'excited', '#00ffc8');
+  } else {
+    setEmotion(sim.soc <= 10 ? 'crying' : 'happy', 2200); playVoice(sim.soc <= 10 ? 'beg' : 'excited');
+    setThought('Voice: "Come here!" (wheels locked right now)');
+  }
 };
 document.getElementById('vDance').onclick = () => {
-  setMode('dance'); sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06);
-  startHabit('happy_wiggle', 1200, performance.now(), 'Voice: "Dance now!" — party time!', 'laughing', 'excited', '#00f0ff');
+  if (!canVoiceAct()) return;
+  sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06);
+  if (canVoiceMove()) {
+    setMode('dance');
+    startHabit('happy_wiggle', 1200, performance.now(), 'Voice: "Dance now!" — party time!', 'laughing', 'excited', '#00f0ff');
+  } else {
+    setEmotion(sim.soc <= 10 ? 'crying' : 'laughing', 2200); playVoice(sim.soc <= 10 ? 'beg' : 'excited');
+    setThought('Voice: "Dance!" (wheels locked right now)');
+  }
 };
 document.getElementById('vSpin').onclick = () => {
-  setMode('auto'); sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06); sim.traitBold = Math.min(1, sim.traitBold + 0.04);
-  startHabit('playful_zoomie', 1500, performance.now(), 'Voice: "Do a spin!" — 360° zoomie!', 'cool', 'excited', '#00ffc8');
+  if (!canVoiceAct()) return;
+  sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06); sim.traitBold = Math.min(1, sim.traitBold + 0.04);
+  if (canVoiceMove()) {
+    setMode('auto');
+    startHabit('zoomie', 1500, performance.now(), 'Voice: "Do a spin!" — 360° zoomie!', 'cool', 'excited', '#00ffc8');
+  } else {
+    setEmotion(sim.soc <= 10 ? 'crying' : 'cool', 2200); playVoice(sim.soc <= 10 ? 'beg' : 'excited');
+    setThought('Voice: "Do a spin!" (wheels locked right now)');
+  }
 };
 document.getElementById('vGood').onclick = () => {
+  if (!canVoiceAct()) return;
+  pokeStreak = 0;
+  if (sim.mode === 'sleep') setMode('auto');
   sim.affection = Math.min(1, sim.affection + 0.16); sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.07);
-  startHabit('happy_wiggle', 1000, performance.now(), 'Voice: "Good boy!" — purring happily ♥', sim.affection > 0.78 ? 'kissy' : 'loving', 'purr', '#70e8ff');
+  const em = sim.affection > 0.78 ? 'kissy' : 'loving';
+  if (canVoiceMove()) {
+    startHabit('happy_wiggle', 1000, performance.now(), 'Voice: "Good boy!" — purring happily ♥', em, 'purr', '#70e8ff');
+  } else {
+    setEmotion(em, 2800); playVoice('purr'); setThought('Voice: "Good boy!" — purring happily ♥');
+  }
 };
 document.getElementById('vSleep').onclick = () => {
+  if (!canVoiceAct() || sim.pickedUp) return;
   setMode('sleep'); sim.habit = 'none';
   setEmotion('sleepy', 8000); setLed('#0055aa', 'BREATH'); playVoice('yawn');
   setThought('Voice: "Go to sleep" — goodnight...');

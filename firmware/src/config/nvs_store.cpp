@@ -139,6 +139,7 @@ bool init() {
     NekoConfig cfg = makeDefaultConfig();
     bool loaded    = false;
 
+    bool migrated  = false;
     if (prefs.begin(kNvsNamespace, true)) {
         const size_t stored_len = prefs.getBytesLength(kNvsKeyBlob);
         if (stored_len == sizeof(NekoConfig)) {
@@ -151,6 +152,52 @@ bool init() {
                 cfg    = tmp;
                 loaded = true;
             }
+        } else {
+            // Backward-compatible OTA migration from v1.2 schema (preserves Wi-Fi, PIN & calibrations!)
+            struct NekoConfigV1 {
+                uint32_t magic;
+                uint16_t schema_ver;
+                int8_t   motor_trim_l, motor_trim_r;
+                uint8_t  motor_invert_l, motor_invert_r;
+                uint16_t max_pwm_duty, min_breakaway_pwm, accel_ms, turn90_ms;
+                uint16_t cliff_band_safe_mv, cliff_band_r_mv, cliff_band_l_mv;
+                uint8_t  cliff_enabled;
+                uint16_t tof_stop_mm, tof_slow_mm;
+                int16_t  tof_offset_mm;
+                float    vbat_cal_mult;
+                uint16_t mic_clap_thresh;
+                uint8_t  display_rotation, audio_volume, audio_mute;
+                uint8_t  cam_res, cam_quality, cam_vflip, cam_hmirror;
+                int8_t   cam_brightness;
+                uint8_t  cam_soft_sleep_ok;
+                WifiSlot wifi_slots[3];
+                uint8_t  pin_sha256[32];
+                char     setup_pin_plain[7];
+                uint8_t  pin_initialized;
+                float    affection;
+                uint32_t pet_count;
+                uint32_t uptime_minutes;
+                uint32_t crc32;
+            };
+            if (stored_len == sizeof(NekoConfigV1)) {
+                NekoConfigV1 v1{};
+                prefs.getBytes(kNvsKeyBlob, &v1, sizeof(NekoConfigV1));
+                const uint32_t v1_crc = crc32Bytes(reinterpret_cast<const uint8_t*>(&v1), offsetof(NekoConfigV1, crc32));
+                if (v1.magic == NEKO_CONFIG_MAGIC && v1.schema_ver == 1 &&
+                    v1.crc32 == v1_crc && v1.pin_initialized == 1) {
+                    memcpy(&cfg, &v1, offsetof(NekoConfigV1, affection));
+                    cfg.schema_ver      = NEKO_CONFIG_SCHEMA_VER;
+                    cfg.affection       = v1.affection;
+                    cfg.trait_playful   = 0.50f;
+                    cfg.trait_cuddly    = 0.50f;
+                    cfg.trait_bold      = 0.50f;
+                    cfg.pet_count       = v1.pet_count;
+                    cfg.voice_cmd_count = 0;
+                    cfg.uptime_minutes  = v1.uptime_minutes;
+                    loaded              = true;
+                    migrated            = true;
+                }
+            }
         }
         prefs.end();
     }
@@ -162,6 +209,8 @@ bool init() {
             cfg.crc32 = computeConfigCrc32(cfg);
             g_state.config.write(cfg);
         }
+    } else if (migrated) {
+        save(cfg);
     } else {
         clampConfig(cfg);
         g_state.config.write(cfg);

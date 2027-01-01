@@ -108,8 +108,6 @@ void setup() {
 
     if (!AudioFullDuplex::start()) {
         Serial.println("[WARN] Full-duplex I2S0 audio startup failed!");
-    } else {
-        VoiceCommands::start();
     }
     if (!CameraOv2640::start()) {
         Serial.println("[WARN] OV2640 camera task startup failed!");
@@ -138,15 +136,15 @@ void setup() {
 
     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
 
-    // 6. Start Core 1 Real-Time Tasks: Safety (Prio 6) + EyeRender (Prio 5) + BehaviorBrain (Prio 4)
+    // 6. Start Core 1 Real-Time Tasks: Safety (Prio 6) + BehaviorBrain (Prio 5) + EyeRender (Prio 4)
     if (!SafetyTask::start(brownout)) {
         Serial.println("[FATAL] SafetyTask startup failed!");
     }
-    if (display_ok) {
-        xTaskCreatePinnedToCore(eyeRenderTask, "EyeRender", 8192, nullptr, 5, nullptr, 1);
-    }
     if (!BehaviorBrain::start()) {
         Serial.println("[FATAL] BehaviorBrain startup failed!");
+    }
+    if (display_ok) {
+        xTaskCreatePinnedToCore(eyeRenderTask, "EyeRender", 8192, nullptr, 4, nullptr, 1);
     }
 
     // 7. Start Core 0 Radio, Auth, BLE GATT, WebSocket, Rescue UI & OTA Server (strictly AFTER DMA/I2S!)
@@ -157,6 +155,9 @@ void setup() {
     if (!WebServer::start()) {
         Serial.println("[WARN] WebServer startup failed!");
     }
+
+    // 8. Start Offline ESP-SR Voice Commands LAST (after all critical stacks & Wi-Fi/BLE are allocated!)
+    VoiceCommands::start();
 
     Serial.printf("[MEM] Free Internal DMA: %u B | Largest Block: %u B | Free PSRAM: %u B\n",
                   static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)),

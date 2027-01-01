@@ -144,6 +144,8 @@ void safetyMotorTask(void* /*param*/) {
             }
         } else {
             low20_since_ms = low10_since_ms = low5_since_ms = 0;
+            warn20_sent = false;
+            warn10_sent = false;
         }
 
         // 4. Motor Stall Voltage-Sag Protection (protects 6F22 BMS if wheels tangle in a cable!)

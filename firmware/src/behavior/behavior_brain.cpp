@@ -26,7 +26,10 @@ enum class PrimitiveType : uint8_t {
     StartledRecoil,
     GrumpyShake,
     SleepySettle,
-    CuriousRoamArc
+    CuriousRoamArc,
+    ScanDesk,
+    PlayfulZoomie,
+    BegAttention
 };
 
 struct ActivePrimitive {
@@ -407,6 +410,29 @@ void behaviorBrainTask(void* /*param*/) {
                             out_ang = static_cast<float>(prim.dir) * 0.22f;
                         }
                         break;
+                    case PrimitiveType::ScanDesk:
+                        // Look left -> turn left -> pause -> look right -> turn right!
+                        if (el < 650u) {
+                            gaze_x = -0.85f;
+                            if (el >= 100u && el < 500u) out_ang = -0.45f;
+                        } else if (el < 1150u) {
+                            gaze_x = -0.35f;
+                        } else if (el < 2000u) {
+                            gaze_x = 0.85f;
+                            if (el >= 1250u && el < 1850u) out_ang = 0.48f;
+                        }
+                        break;
+                    case PrimitiveType::PlayfulZoomie:
+                        gaze_x = static_cast<float>(prim.dir) * 0.80f;
+                        if (el < 1050u) out_ang = static_cast<float>(prim.dir) * 0.78f;
+                        else if (el < 1450u) out_lin = 0.42f;
+                        break;
+                    case PrimitiveType::BegAttention:
+                        gaze_y = -0.25f;
+                        if (el < 400u || (el >= 900u && el < 1300u)) {
+                            out_ang = (((el / 110u) & 1u) ? 0.35f : -0.35f);
+                        }
+                        break;
                     default:
                         break;
                 }
@@ -443,16 +469,45 @@ void behaviorBrainTask(void* /*param*/) {
                 } else if (!is_sleeping && !cuddling && sens.battery_pct > 10 && emoHoldExpired(now_ms)) {
                     if (mood.energy < 0.28f) {
                         mood.emotion = EmotionId::SleepyDrowsy;
-                    } else if (static_cast<int32_t>(now_ms - next_roam_ms) >= 0 && mood.curiosity > 0.45f) {
-                        // Advance PRNG every roam so direction & interval stay organically varied
+                    } else if (static_cast<int32_t>(now_ms - next_roam_ms) >= 0 && mood.curiosity > 0.35f) {
+                        // Living multi-habit autonomous personality (NOT repetitive roaming!)
                         rng ^= rng << 13;
                         rng ^= rng >> 17;
                         rng ^= rng << 5;
-                        mood.emotion   = EmotionId::Exploring;
-                        const int8_t d = ((rng & 1u) ? 1 : -1);
-                        prim           = {PrimitiveType::CuriousRoamArc, now_ms, 1100u, d, 0.38f};
-                        next_roam_ms   = now_ms + 3800u + (rng % 2600u);
-                        LedBar::setPattern(LedPattern::Breath, 0, 220, 255, 56);
+                        const int8_t  d     = ((rng & 1u) ? 1 : -1);
+                        const uint8_t habit = static_cast<uint8_t>((rng >> 4) % 5u);
+                        if (mood.boredom > 0.65f) {
+                            mood.boredom = clamp01(mood.boredom - 0.30f);
+                            setEmoHold(EmotionId::ShyAffectionate, 2200u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng));
+                            LedBar::setPattern(LedPattern::Breath, 255, 100, 160, 64);
+                            prim = {PrimitiveType::BegAttention, now_ms, 1800u, d, 0.35f};
+                        } else if (habit == 0u) {
+                            setEmoHold(EmotionId::CuriousInspecting, 2400u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
+                            LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 68);
+                            prim = {PrimitiveType::ScanDesk, now_ms, 2200u, d, 0.45f};
+                        } else if (habit == 1u && mood.energy > 0.45f) {
+                            setEmoHold(EmotionId::ExcitedPlayful, 2000u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                            LedBar::setPattern(LedPattern::Chase, 0, 255, 200, 82);
+                            prim = {PrimitiveType::PlayfulZoomie, now_ms, 1600u, d, 0.72f};
+                        } else if (habit == 2u) {
+                            setEmoHold(EmotionId::HappyPurring, 1800u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                            LedBar::setPattern(LedPattern::Breath, 0, 255, 190, 70);
+                            prim = {PrimitiveType::HappyWiggle, now_ms, 560u, d, 0.42f};
+                        } else if (habit == 3u) {
+                            setEmoHold(EmotionId::SleepyDrowsy, 1800u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
+                            LedBar::setPattern(LedPattern::Breath, 0, 150, 210, 48);
+                            prim = {PrimitiveType::SleepySettle, now_ms, 850u, d, 0.25f};
+                        } else {
+                            mood.emotion = EmotionId::Exploring;
+                            LedBar::setPattern(LedPattern::Breath, 0, 220, 255, 56);
+                            prim = {PrimitiveType::CuriousRoamArc, now_ms, 1100u, d, 0.38f};
+                        }
+                        next_roam_ms = now_ms + 3200u + (rng % 2400u);
                     } else if (mood.affection > 0.72f) {
                         mood.emotion = EmotionId::HappyPurring;
                     } else {

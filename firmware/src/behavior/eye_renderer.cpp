@@ -16,25 +16,27 @@ inline uint16_t toSwap565(uint8_t r, uint8_t g, uint8_t b) {
     return static_cast<uint16_t>((c >> 8) | (c << 8));
 }
 
-// Lookup table for smooth 16-level cyan-blue anti-aliased bloom + core highlight
-uint16_t g_cyan_lut[32];  // 0 = pure black, 1..22 = glow->core #00E5FF, 23..31 = top glass highlight #B8FAFF
+// Lookup tables: Cyan-Blue (primary), Warm Pink-Rose (Shy/Love Hearts), Fiery Amber-Red (Grumpy)
+uint16_t g_cyan_lut[32];
+uint16_t g_pink_lut[32];
+uint16_t g_amber_lut[32];
 
 void buildPaletteLut() {
-    g_cyan_lut[0] = 0x0000;
+    g_cyan_lut[0]  = 0x0000;
+    g_pink_lut[0]  = 0x0000;
+    g_amber_lut[0] = 0x0000;
     for (int i = 1; i <= 22; ++i) {
-        const float t = static_cast<float>(i) / 22.0f;
-        const float g_curve = powf(t, 0.85f);
-        const uint8_t r = static_cast<uint8_t>(0.0f);
-        const uint8_t g = static_cast<uint8_t>(229.0f * g_curve);
-        const uint8_t b = static_cast<uint8_t>(255.0f * g_curve);
-        g_cyan_lut[i]   = toSwap565(r, g, b);
+        const float   t       = static_cast<float>(i) / 22.0f;
+        const float   g_curve = powf(t, 0.85f);
+        g_cyan_lut[i]         = toSwap565(0, static_cast<uint8_t>(229.0f * g_curve), static_cast<uint8_t>(255.0f * g_curve));
+        g_pink_lut[i]         = toSwap565(static_cast<uint8_t>(255.0f * g_curve), static_cast<uint8_t>(86.0f * g_curve), static_cast<uint8_t>(148.0f * g_curve));
+        g_amber_lut[i]        = toSwap565(static_cast<uint8_t>(255.0f * g_curve), static_cast<uint8_t>(118.0f * g_curve), static_cast<uint8_t>(36.0f * g_curve));
     }
     for (int i = 23; i < 32; ++i) {
-        const float t   = static_cast<float>(i - 22) / 9.0f;
-        const uint8_t r = static_cast<uint8_t>(184.0f * t);
-        const uint8_t g = static_cast<uint8_t>(229.0f + 21.0f * t);
-        const uint8_t b = 255;
-        g_cyan_lut[i]   = toSwap565(r, g, b);
+        const float t  = static_cast<float>(i - 22) / 9.0f;
+        g_cyan_lut[i]  = toSwap565(static_cast<uint8_t>(184.0f * t), static_cast<uint8_t>(229.0f + 21.0f * t), 255);
+        g_pink_lut[i]  = toSwap565(255, static_cast<uint8_t>(86.0f + 135.0f * t), static_cast<uint8_t>(148.0f + 82.0f * t));
+        g_amber_lut[i] = toSwap565(255, static_cast<uint8_t>(118.0f + 110.0f * t), static_cast<uint8_t>(36.0f + 110.0f * t));
     }
 }
 
@@ -634,22 +636,84 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
 
             memset(dst, 0, Display::kEyeBandW * sizeof(uint16_t));
 
-            int xl0 = static_cast<int>(el.cx - el.hw - 3.0f);
-            int xl1 = static_cast<int>(el.cx + el.hw + 4.0f);
+            const uint16_t* pal = (eye.emotion == EmotionId::ShyAffectionate)
+                                      ? g_pink_lut
+                                      : ((eye.emotion == EmotionId::GrumpyAnnoyed) ? g_amber_lut : g_cyan_lut);
+
+            auto evalIconic = [&](float px, float py, const SolvedEye& se) -> uint8_t {
+                const float dx = px - se.cx;
+                const float dy = py - se.cy;
+                if (eye.emotion == EmotionId::ShyAffectionate) {
+                    // Iconic pulsing Heart SDF (x^2 + y^2 - 1)^3 - x^2*y^3 <= 0
+                    const float sc = 1.0f / (30.0f * (1.0f + 0.08f * sinf(now_ms * 0.010f)));
+                    const float nx = dx * sc;
+                    const float ny = -dy * sc - 0.12f;
+                    const float a  = nx * nx + ny * ny - 1.0f;
+                    const float f  = a * a * a - nx * nx * ny * ny * ny;
+                    if (f > 0.12f) return 0;
+                    const float cov = (f <= 0.0f) ? 1.0f : (1.0f - f / 0.12f);
+                    return static_cast<uint8_t>(22.0f * cov + (ny > 0.25f ? 7.0f * cov : 0.0f));
+                }
+                if (eye.emotion == EmotionId::ExcitedPlayful) {
+                    // Iconic 4-Point Starburst SDF |x|^0.62 + |y|^0.62 <= R^0.62
+                    const float r  = 38.0f * (1.0f + 0.07f * sinf(now_ms * 0.014f));
+                    const float ax = fabsf(dx) / r;
+                    const float ay = fabsf(dy) / r;
+                    const float d  = powf(ax, 0.62f) + powf(ay, 0.62f);
+                    if (d > 1.08f) return 0;
+                    const float cov = (d <= 0.94f) ? 1.0f : (1.08f - d) / 0.14f;
+                    return static_cast<uint8_t>(22.0f * cov + (d < 0.55f ? 9.0f : 0.0f));
+                }
+                if (eye.emotion == EmotionId::DizzyConfused) {
+                    // Iconic Rotating Hypnotic Spiral SDF (@ @)
+                    const float rad = sqrtf(dx * dx + dy * dy);
+                    if (rad > 34.0f || rad < 2.0f) return 0;
+                    const float ang = atan2f(dy, dx);
+                    const float dir = se.is_left ? 1.0f : -1.0f;
+                    const float w   = sinf(rad * 0.52f - dir * (ang + now_ms * 0.008f));
+                    if (w < 0.15f) return 0;
+                    const float cov = (w > 0.55f) ? 1.0f : (w - 0.15f) / 0.40f;
+                    return static_cast<uint8_t>(24.0f * cov);
+                }
+                uint8_t idx = evalEyeIntensity(px, py, se);
+                if (idx > 0 && eye.emotion == EmotionId::StartledScared) {
+                    // Trembling dark pinpoint pupil inside startled eye!
+                    const float pdist2 = dx * dx + (dy - 2.0f) * (dy - 2.0f);
+                    if (pdist2 < 49.0f) return 0;
+                } else if (idx > 0 && (eye.emotion == EmotionId::Neutral || eye.emotion == EmotionId::CuriousInspecting ||
+                                       eye.emotion == EmotionId::AlertListening || eye.emotion == EmotionId::Exploring)) {
+                    // Crisp glossy upper-left specular glint
+                    const float gx2 = (dx + se.hw * 0.34f) * (dx + se.hw * 0.34f) / 42.0f +
+                                      (dy + se.hh * 0.42f) * (dy + se.hh * 0.42f) / 18.0f;
+                    if (gx2 < 1.0f && idx < 31) idx = 31;
+                }
+                return idx;
+            };
+
+            const float pad_x = (eye.emotion == EmotionId::ExcitedPlayful || eye.emotion == EmotionId::ShyAffectionate ||
+                                 eye.emotion == EmotionId::DizzyConfused)
+                                    ? 42.0f
+                                    : (el.hw + 4.0f);
+            int xl0 = static_cast<int>(el.cx - pad_x);
+            int xl1 = static_cast<int>(el.cx + pad_x + 1.0f);
             if (xl0 < 0) xl0 = 0;
             if (xl1 > Display::kEyeBandW) xl1 = Display::kEyeBandW;
             for (int x = xl0; x < xl1; ++x) {
-                const uint8_t idx = evalEyeIntensity(static_cast<float>(x) + 0.5f, py, el);
-                if (idx) dst[x] = g_cyan_lut[idx];
+                const uint8_t idx = evalIconic(static_cast<float>(x) + 0.5f, py, el);
+                if (idx) dst[x] = pal[idx];
             }
 
-            int xr0 = static_cast<int>(er.cx - er.hw - 3.0f);
-            int xr1 = static_cast<int>(er.cx + er.hw + 4.0f);
+            const float pad_xr = (eye.emotion == EmotionId::ExcitedPlayful || eye.emotion == EmotionId::ShyAffectionate ||
+                                  eye.emotion == EmotionId::DizzyConfused)
+                                     ? 42.0f
+                                     : (er.hw + 4.0f);
+            int xr0 = static_cast<int>(er.cx - pad_xr);
+            int xr1 = static_cast<int>(er.cx + pad_xr + 1.0f);
             if (xr0 < 0) xr0 = 0;
             if (xr1 > Display::kEyeBandW) xr1 = Display::kEyeBandW;
             for (int x = xr0; x < xr1; ++x) {
-                const uint8_t idx = evalEyeIntensity(static_cast<float>(x) + 0.5f, py, er);
-                if (idx) dst[x] = g_cyan_lut[idx];
+                const uint8_t idx = evalIconic(static_cast<float>(x) + 0.5f, py, er);
+                if (idx) dst[x] = pal[idx];
             }
 
             // Twinkling 4-point star sparkles for ExcitedPlayful

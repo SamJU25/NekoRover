@@ -2,6 +2,7 @@
 #include "config/pins.h"
 #include "core/shared_state.h"
 #include "drivers/audio_full_duplex.h"
+#include "drivers/person_detector_ai.h"
 
 #include <Arduino.h>
 #include <atomic>
@@ -28,6 +29,8 @@ bool                 g_hum_locked   = false;
 float                g_hum_lock_x   = 0.0f;
 uint32_t             g_hum_lock_ms  = 0;
 uint32_t             g_last_mov_ms  = 0;
+uint32_t             g_ai_person_ms = 0;
+uint8_t              g_ai_frame_div = 0;
 
 framesize_t mapRes(uint8_t cam_res) {
     if (cam_res == 0) return FRAMESIZE_QQVGA;
@@ -277,21 +280,59 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
         }
     }
 
+    // Run ESP32-S3 SIMD TFLite Micro MobileNetV1 person_detect every 2nd frame (~4 Hz, 144 KB PSRAM arena)
+    PersonDetectorAi::init();
+    if (PersonDetectorAi::isReady() && ((++g_ai_frame_div & 1u) == 0u)) {
+        int8_t p_score = -128, np_score = 127;
+        if (PersonDetectorAi::detectRgb565(raw, p_score, np_score)) {
+            g_ai_person_ms = now_ms;
+        }
+    }
+    const bool ai_person_active = (g_ai_person_ms != 0u && (now_ms - g_ai_person_ms) <= 900u);
+
     // Block ego-motion / global scene shift (>15% frame moving) from spoofing motion-gated lock!
     const bool motion_clean = !ego_moving && (total_mot_cells <= 45);
     if (g_hum_locked && (now_ms - g_hum_lock_ms) > 2500u) {
         g_hum_locked = false;
     }
-    bool human_ok = false;
-    if (best_cells >= 6 && best_w > 0.0f) {
-        const bool near_lock       = g_hum_locked && (fabsf(best_x - g_hum_lock_x) < 0.38f);
-        const bool moving_skin     = motion_clean && (best_mot >= 2);
-        // Compact foreground static-skin fallback (allows stationary seated human calling "Come here",
-        // while rejecting full-frame beige walls/wood desks where total_skin_cells >> best_cells!)
-        const bool compact_static  = !ego_moving && (best_cells >= 10) &&
-                                     (total_skin_cells <= best_cells + 16);
+    bool  human_ok = false;
+    float out_hx   = 0.0f;
+    float out_hy   = 0.0f;
+
+    const bool has_skin    = (best_cells >= 6 && best_w > 0.0f);
+    const bool near_lock   = has_skin && g_hum_locked && (fabsf(best_x - g_hum_lock_x) < 0.38f);
+    const bool moving_skin = has_skin && motion_clean && (best_mot >= 2);
+
+    if (ai_person_active) {
+        // Real Neural Network confirmed a human! Works even in RGB lighting / backlit rooms!
+        human_ok = true;
+        if (has_skin) {
+            out_hx        = best_x;
+            out_hy        = best_y;
+            g_hum_locked  = true;
+            g_hum_lock_x  = best_x;
+            g_hum_lock_ms = now_ms;
+        } else if (motion_clean && mot_sum_w > 140.0f) {
+            out_hx = mot_sum_x / mot_sum_w;
+            out_hy = mot_sum_y / mot_sum_w;
+        }
+    } else if (PersonDetectorAi::isReady()) {
+        // AI says NO full person -> veto static wood/cardboard/mugs; allow ONLY close-up waving hand!
+        if (moving_skin && best_cells >= 10) {
+            human_ok      = true;
+            out_hx        = best_x;
+            out_hy        = best_y;
+            g_hum_locked  = true;
+            g_hum_lock_x  = best_x;
+            g_hum_lock_ms = now_ms;
+        }
+    } else if (has_skin) {
+        // Fallback if TFLite Micro unavailable
+        const bool compact_static = !ego_moving && (best_cells >= 10) && (total_skin_cells <= best_cells + 16);
         if (moving_skin || near_lock || compact_static) {
             human_ok      = true;
+            out_hx        = best_x;
+            out_hy        = best_y;
             g_hum_locked  = true;
             g_hum_lock_x  = best_x;
             g_hum_lock_ms = now_ms;
@@ -308,8 +349,8 @@ void processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     }
     vs.human_detected = human_ok;
     if (human_ok) {
-        vs.human_x = best_x;
-        vs.human_y = best_y;
+        vs.human_x = out_hx;
+        vs.human_y = out_hy;
     }
     vs.timestamp_ms = now_ms;
     g_state.vision.write(vs);
@@ -388,7 +429,7 @@ bool start() {
     publishNeutralVision(false);
 
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        cameraTask, "CameraTask", 6144, nullptr, 3, nullptr, 0);
+        cameraTask, "CameraTask", 8192, nullptr, 3, nullptr, 0);
     return ok == pdPASS;
 }
 

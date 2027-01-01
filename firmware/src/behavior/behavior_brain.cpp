@@ -420,23 +420,24 @@ void behaviorBrainTask(void* /*param*/) {
                         }
                         break;
                     case PrimitiveType::HappyWiggle: {
-                        const uint32_t step = el / 110u;
+                        // 220 ms half-periods so 4WD N20 wheels clear S-curve + 45 ms dead-time cleanly!
+                        const uint32_t step = el / 220u;
                         const int8_t   sgn  = (step & 1u) ? -1 : 1;
-                        gaze_x              = static_cast<float>(sgn) * 0.45f;
+                        gaze_x              = static_cast<float>(sgn) * 0.55f;
                         out_ang             = (step < 3u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
-                        out_lin             = (step == 3u) ? 0.35f : 0.0f;
+                        out_lin             = (step == 3u) ? 0.38f : 0.0f;
                         break;
                     }
                     case PrimitiveType::StartledRecoil:
                         gaze_y  = -0.25f;
-                        out_lin = (el < 180u) ? -prim.speed : 0.0f;
-                        out_ang = (el >= 220u && el < 320u) ? (((el / 50u) & 1u) ? 0.30f : -0.30f) : 0.0f;
+                        out_lin = (el < 240u) ? -prim.speed : 0.0f;
+                        out_ang = (el >= 280u && el < 500u) ? (static_cast<float>(prim.dir) * 0.42f) : 0.0f;
                         break;
                     case PrimitiveType::GrumpyShake: {
-                        const int8_t sgn = ((el / 90u) & 1u) ? -1 : 1;
-                        gaze_x           = static_cast<float>(sgn) * 0.55f;
-                        out_ang          = (el < 270u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
-                        out_lin          = (el >= 270u) ? -0.35f : 0.0f;
+                        const int8_t sgn = ((el / 210u) & 1u) ? -1 : 1;
+                        gaze_x           = static_cast<float>(sgn) * 0.65f;
+                        out_ang          = (el < 420u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
+                        out_lin          = (el >= 450u) ? -0.38f : 0.0f;
                         break;
                     }
                     case PrimitiveType::SleepySettle:
@@ -469,8 +470,8 @@ void behaviorBrainTask(void* /*param*/) {
                         break;
                     case PrimitiveType::BegAttention:
                         gaze_y = -0.25f;
-                        if (el < 400u || (el >= 900u && el < 1300u)) {
-                            out_ang = (((el / 110u) & 1u) ? 0.35f : -0.35f);
+                        if (el < 440u || (el >= 900u && el < 1340u)) {
+                            out_ang = (((el / 220u) & 1u) ? 0.45f : -0.45f);
                         }
                         break;
                     default:

@@ -153,9 +153,9 @@ void safetyMotorTask(void* /*param*/) {
                 if (stall_since_ms == 0) stall_since_ms = now_ms;
                 if (now_ms - stall_since_ms >= 600u && phase == ReflexPhase::Idle) {
                     stall_since_ms = 0;
-                    MotorDrive::activeBrake();
-                    phase          = ReflexPhase::Brake;
-                    phase_until_ms = now_ms + 45u;
+                    MotorDrive::coast();
+                    phase          = ReflexPhase::LedgeTrapLockout;
+                    phase_until_ms = now_ms + 1200u;  // Brief coast recovery instead of blindly reversing
                     double_cliff   = false;
                     escape_dir     = 1;
                     g_reflex_active.store(true);
@@ -250,6 +250,7 @@ void safetyMotorTask(void* /*param*/) {
                 case ReflexPhase::Reverse:
                     MotorDrive::update(-0.72f, 0.0f, dt_sec, cfg, batt_cap_scale);
                     if (static_cast<int32_t>(now_ms - phase_until_ms) >= 0) {
+                        MotorDrive::coast();  // Symmetric zero-crossing before TurnAway!
                         phase          = ReflexPhase::TurnAway;
                         phase_until_ms = now_ms + (double_cliff ? (cfg.turn90_ms * 2u) : cfg.turn90_ms);
                     }

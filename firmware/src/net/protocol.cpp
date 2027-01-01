@@ -102,19 +102,23 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
     const int   id    = doc["id"] | -1;
     JsonObject  p     = doc["p"].as<JsonObject>();
 
-    // High-rate 20 Hz joystick move (no ack overhead unless id >= 0)
+    // High-rate 20 Hz joystick move (clamped to [-1, 1], no redundant setMode spam!)
     if (strcmp(topic, "move") == 0) {
-        const float x   = p["x"] | 0.0f;
-        const float y   = p["y"] | 0.0f;
+        auto clamp1 = [](float v) { return (v < -1.0f) ? -1.0f : ((v > 1.0f) ? 1.0f : v); };
+        const float x   = clamp1(p["x"] | 0.0f);
+        const float y   = clamp1(p["y"] | 0.0f);
         const float spd = p["spd"] | 1.0f;
         const float s   = (spd < 0.0f) ? 0.0f : ((spd > 1.0f) ? 1.0f : spd);
-        BehaviorBrain::setMode(PetMode::Manual);
+        if (g_state.mood.read().mode != PetMode::Manual) {
+            BehaviorBrain::setMode(PetMode::Manual);
+        }
         BehaviorBrain::setTeleopVelocity(y * s, x * s, millis());
         if (id < 0 || !out_reply || reply_cap < 48) return 0;
         return clampSnprintf(snprintf(out_reply, reply_cap, "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true}", id), reply_cap);
     }
 
     if (strcmp(topic, "stop") == 0) {
+        BehaviorBrain::setMode(PetMode::Manual);  // Also stops active Auto/Dance/Follow primitives!
         BehaviorBrain::setTeleopVelocity(0.0f, 0.0f, millis());
         if (id < 0 || !out_reply || reply_cap < 48) return 0;
         return clampSnprintf(snprintf(out_reply, reply_cap, "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true}", id), reply_cap);

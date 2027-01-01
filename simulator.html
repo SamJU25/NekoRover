@@ -164,7 +164,7 @@
       <div class="dpad">
         <div></div><button id="btnFwd">▲ W</button><div></div>
         <button id="btnLeft">◀ A</button><button id="btnStop" class="danger">■</button><button id="btnRight">▶ D</button>
-        <div></div><button id="btnBack">▼ S</button><div></div>
+        <button id="btnTurn180" style="font-size:11px;">↺ 180°</button><button id="btnBack">▼ S</button><div></div>
       </div>
     </div>
 
@@ -222,8 +222,8 @@
 
     <div class="card">
       <h3>DRV8833 4WD Motors (20 kHz, 70% Cap)</h3>
-      <div class="kv"><span>Left (GPIO 41/42)</span><span id="elPwmL">0 / 0 (0%)</span></div>
-      <div class="kv"><span>Right (GPIO 45/46)</span><span id="elPwmR">0 / 0 (0%)</span></div>
+      <div class="kv"><span>Left (GPIO 45/46)</span><span id="elPwmL">0 / 0 (0%)</span></div>
+      <div class="kv"><span>Right (GPIO 41/42)</span><span id="elPwmR">0 / 0 (0%)</span></div>
       <div class="kv"><span>Bridge State</span><span id="elBridge">COAST</span></div>
       <div class="kv"><span>I2S0 Voice Synth</span><span id="elVoice">IDLE</span></div>
     </div>
@@ -913,7 +913,7 @@ function stepSimulation(now) {
     setEmotion('shocked', 2100); setLed('#ff7020', 'ALERT'); playVoice('gasp');
     setThought('WHOA!! Desk edge! Braking & backing away!');
     addLog(`TIER-0 CLIFF (${sim.cliffMv}mV) -> SHORT BRAKE & EVADE!`, 'ev-crit');
-  } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.handActive) {
+  } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.handActive && (sim.velL + sim.velR) > 0.05) {
     sim.reflex = 'obs_back'; sim.reflexUntil = now + 260; sim.reflexDir = Math.random() > 0.5 ? 1 : -1;
     sim.habit = 'none'; setEmotion('embarrassed', 1600); setLed('#ffb020', 'ALERT'); playVoice('gasp');
     setThought('Oops! Almost bumped that obstacle!');
@@ -929,17 +929,21 @@ function stepSimulation(now) {
       cmdLin = -0.62;
       if (now >= sim.reflexUntil) { sim.reflex = 'turn'; sim.reflexUntil = now + 450; }
     } else if (sim.reflex === 'turn') {
-      cmdAng = sim.reflexDir * 0.68;
-      if (now >= sim.reflexUntil) {
-        sim.reflex = 'none'; setLed('#00e5ff', 'BREATH');
-        setEmotion('angry', 1200); playVoice('grumpy');
-        setThought('Phew... that edge was scary!');
+      if (sim.cliffL || sim.cliffR) {
+        sim.reflex = 'brake'; sim.reflexUntil = now + 100;
+      } else {
+        cmdAng = sim.reflexDir * 0.68;
+        if (now >= sim.reflexUntil) {
+          sim.reflex = 'none'; setLed('#00e5ff', 'BREATH');
+          setEmotion('angry', 1200); playVoice('grumpy');
+          setThought('Phew... that edge was scary!');
+        }
       }
     } else if (sim.reflex === 'obs_back') {
       cmdLin = -0.48;
       if (now >= sim.reflexUntil) { sim.reflex = 'turn'; sim.reflexUntil = now + 380; }
     }
-  } else if (!sim.lowBattHalt) {
+  } else if (!sim.lowBattHalt && !sim.charging) {
     if (sim.mode === 'sleep') {
       sim.energy = Math.min(1, sim.energy + dt * 0.04);
       sim.emotion = 'sleepy'; setThought('Zzz... recharging energy');
@@ -950,13 +954,16 @@ function stepSimulation(now) {
         cmdLin = 0.66; sim.emotion = 'confident'; setThought('Driving toward the cliff edge...');
       } else if (sim.mode === 'manual') {
         cmdLin = (sim.keys.w ? 0.75 : 0) + (sim.keys.s ? -0.65 : 0);
-        cmdAng = (sim.keys.d ? 0.70 : 0) + (sim.keys.a ? -0.70 : 0);
-        sim.gazeX = cmdAng;
+        let rawAng = (sim.keys.d ? 1 : 0) + (sim.keys.a ? -1 : 0);
+        // Car-like reverse-turn + smooth inner-wheel arc when driving + steering!
+        if (cmdLin < -0.05 && rawAng !== 0) rawAng = -rawAng;
+        cmdAng = rawAng * (cmdLin !== 0 ? 0.42 : 0.72);
+        sim.gazeX = -cmdAng;
         if (now > sim.emoHoldUntil && (cmdLin || cmdAng)) sim.emotion = 'cool';
       } else if (sim.mode === 'dance') {
         const beat = Math.floor(now / 300);
         cmdAng = (beat & 1) ? 0.56 : -0.56;
-        sim.gazeX = cmdAng; sim.emotion = (beat & 4) ? 'funny' : 'cool'; setThought('Grooving to the beat!');
+        sim.gazeX = -cmdAng; sim.emotion = (beat & 4) ? 'funny' : 'cool'; setThought('Grooving to the beat!');
       } else if (sim.handActive && sim.tofMm >= 85 && sim.tofMm <= 340) {
         if (now > sim.emoHoldUntil) sim.emotion = 'thinking';
         sim.gazeY = 0.25; setThought(`Inspecting your hand (${sim.tofMm} mm)...`);
@@ -966,6 +973,9 @@ function stepSimulation(now) {
         const el = now - sim.habitStart;
         if (el >= sim.habitDur) {
           sim.habit = 'none';
+        } else if (sim.habit === 'turn180') {
+          sim.gazeX = 0.90;
+          if (el >= 70) cmdAng = -0.78; // Crisp 180 deg in-place back-turn!
         } else if (sim.habit === 'scan_desk') {
           // Pixar 90ms anticipation aligned 1:1 with turn direction (+gazeX = +vAng = robot's left)
           if (el < 650)      { sim.gazeX =  0.85; if (el > 100 && el < 500) cmdAng = -0.45; }
@@ -973,19 +983,19 @@ function stepSimulation(now) {
           else if (el < 2100){ sim.gazeX = -0.85; if (el > 1300 && el < 1950) cmdAng = 0.48; }
           else               { sim.gazeX =  0.0; }
         } else if (sim.habit === 'zoomie') {
-          sim.gazeX = sim.habitDir * 0.8;
+          sim.gazeX = -sim.habitDir * 0.8;
           if (el < 1100) cmdAng = sim.habitDir * 0.82;
           else if (el < 1500) cmdLin = 0.45;
         } else if (sim.habit === 'happy_wiggle') {
-          const step = Math.floor(el / 120);
+          const step = Math.floor(el / 210);
           const sgn = (step & 1) ? -1 : 1;
-          sim.gazeX = sgn * 0.55;
-          if (step < 5) cmdAng = sgn * 0.55;
-          else if (step === 6) cmdLin = 0.28;
+          sim.gazeX = -sgn * 0.55;
+          if (step < 4) cmdAng = sgn * 0.55;
+          else if (step === 4) cmdLin = 0.28;
         } else if (sim.habit === 'inspect_object') {
           sim.gazeY = 0.20;
           if (el < 700 && sim.tofMm > 130) cmdLin = 0.28;
-          else if (el > 1100 && el < 1500) cmdAng = (Math.floor(el / 140) & 1) ? 0.35 : -0.35;
+          else if (el > 1100 && el < 1500) cmdAng = (Math.floor(el / 200) & 1) ? 0.38 : -0.38;
           else if (el > 1650) cmdLin = -0.25;
         } else if (sim.habit === 'stretch_yawn') {
           sim.gazeY = 0.45;
@@ -993,17 +1003,17 @@ function stepSimulation(now) {
           else if (el > 1200 && el < 1600) cmdLin = 0.22;
         } else if (sim.habit === 'beg_attention') {
           sim.gazeY = -0.25;
-          if (el < 400 || (el > 900 && el < 1300)) cmdAng = ((el / 110) & 1) ? 0.36 : -0.36;
+          if (el < 440 || (el > 900 && el < 1340)) cmdAng = ((Math.floor(el / 220)) & 1) ? 0.38 : -0.38;
         } else if (sim.habit === 'idle_hum') {
           cmdAng = Math.sin(el * 0.012) * 0.22;
-          sim.gazeX = Math.sin(el * 0.008) * 0.45;
+          sim.gazeX = -Math.sin(el * 0.012) * 0.45;
         } else if (sim.habit === 'curious_arc') {
-          sim.gazeX = sim.habitDir * 0.65;
+          sim.gazeX = -sim.habitDir * 0.65;
           if (el >= 110) { cmdLin = 0.42; cmdAng = sim.habitDir * 0.24; }
         } else if (sim.habit === 'shake') {
-          const sgn = (Math.floor(el / 90) & 1) ? -1 : 1;
-          sim.gazeX = sgn * 0.65;
-          if (el < 280) cmdAng = sgn * 0.62;
+          const sgn = (Math.floor(el / 200) & 1) ? -1 : 1;
+          sim.gazeX = -sgn * 0.65;
+          if (el < 400) cmdAng = sgn * 0.62;
           else cmdLin = -0.35;
         }
       } else if (sim.mode === 'auto' || sim.mode === 'follow') {
@@ -1016,27 +1026,34 @@ function stepSimulation(now) {
     }
   }
 
-  // DRV8833 20 kHz PWM + 70% Cap + 45 ms Dead-Time
+  // DRV8833 20 kHz PWM + Peak Normalization + 70% Cap + Fixed Non-Locking 45 ms Dead-Time!
   const capScale = sim.soc <= 10 ? 0.50 : (sim.soc <= 20 ? 0.70 : 1.0);
   const maxDuty = Math.round(716 * capScale);
-  const tgtL = Math.max(-1, Math.min(1, cmdLin + cmdAng));
-  const tgtR = Math.max(-1, Math.min(1, cmdLin - cmdAng));
+  let tgtL = cmdLin + cmdAng;
+  let tgtR = cmdLin - cmdAng;
+  const peak = Math.max(1.0, Math.abs(tgtL), Math.abs(tgtR));
+  tgtL /= peak; tgtR /= peak;
 
   if (emergencyBrake) {
-    sim.velL = 0; sim.velR = 0;
+    sim.velL = 0; sim.velR = 0; sim.dirL = 0; sim.dirR = 0;
     sim.pwmL1 = 1023; sim.pwmL2 = 1023; sim.pwmR1 = 1023; sim.pwmR2 = 1023;
     sim.bridgeState = 'SHORT-BRAKE';
   } else {
     const stepCh = (cur, tgt, dirKey, deadKey) => {
       const wantDir = tgt > 0.02 ? 1 : (tgt < -0.02 ? -1 : 0);
-      if (wantDir !== 0 && sim[dirKey] !== 0 && wantDir !== sim[dirKey]) {
-        sim[deadKey] = now + 45; cur = 0;
+      if (wantDir !== 0 && sim[dirKey] !== 0 && wantDir !== sim[dirKey] && now >= sim[deadKey]) {
+        sim[deadKey] = now + 45;
+        sim[dirKey] = 0;  // Clear immediately so dead-time NEVER locks up infinitely!
+        cur = 0;
       }
       if (now < sim[deadKey]) return { v: 0, p1: 0, p2: 0, dead: true };
-      const nv = cur + (tgt - cur) * Math.min(1, dt * 10);
-      if (Math.abs(nv) < 0.02) return { v: 0, p1: 0, p2: 0, dead: false };
+      const nv = cur + (tgt - cur) * Math.min(1, dt * 11);
+      if (Math.abs(nv) < 0.02) {
+        if (wantDir === 0) sim[dirKey] = 0;
+        return { v: 0, p1: 0, p2: 0, dead: false };
+      }
       sim[dirKey] = nv > 0 ? 1 : -1;
-      const d = Math.min(maxDuty, Math.round(330 + Math.abs(nv) * (maxDuty - 330)));
+      const d = Math.min(maxDuty, Math.round(330 * capScale + Math.abs(nv) * (maxDuty - 330 * capScale)));
       return nv > 0 ? { v: nv, p1: d, p2: 0, dead: false } : { v: nv, p1: 0, p2: d, dead: false };
     };
     const l = stepCh(sim.velL, tgtL, 'dirL', 'deadL');
@@ -1232,17 +1249,24 @@ document.getElementById('btnAudio').onclick = () => {
 
 const bindHold = (id, key) => {
   const b = document.getElementById(id);
-  const dn = () => { setMode('manual'); sim.keys[key] = true; };
+  const dn = () => { setMode('manual'); sim.driveToCliff = false; sim.habit = 'none'; sim.keys[key] = true; };
   const up = () => { sim.keys[key] = false; };
   b.onmousedown = dn; b.onmouseup = up; b.onmouseleave = up;
-  b.ontouchstart = (e) => { e.preventDefault(); dn(); }; b.ontouchend = up;
+  b.ontouchstart = (e) => { e.preventDefault(); dn(); }; b.ontouchend = up; b.ontouchcancel = up;
 };
 bindHold('btnFwd','w'); bindHold('btnBack','s'); bindHold('btnLeft','a'); bindHold('btnRight','d');
-document.getElementById('btnStop').onclick = () => { sim.keys = {w:false,a:false,s:false,d:false}; sim.driveToCliff = false; };
+document.getElementById('btnTurn180').onclick = () => {
+  setMode('auto'); sim.driveToCliff = false;
+  startHabit('turn180', 840, performance.now(), '180° quick back-turn!', 'cool', 'wake', '#00e5ff');
+};
+document.getElementById('btnStop').onclick = () => {
+  setMode('manual'); sim.keys = {w:false,a:false,s:false,d:false}; sim.driveToCliff = false; sim.habit = 'none';
+};
 
+window.addEventListener('blur', () => { sim.keys = {w:false,a:false,s:false,d:false}; });
 window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
-  if (k in sim.keys) { if (sim.mode !== 'manual') setMode('manual'); sim.keys[k] = true; }
+  if (k in sim.keys) { if (sim.mode !== 'manual') setMode('manual'); sim.driveToCliff = false; sim.habit = 'none'; sim.keys[k] = true; }
 });
 window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();

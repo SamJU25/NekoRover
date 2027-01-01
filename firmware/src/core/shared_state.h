@@ -26,7 +26,8 @@ enum class EmotionId : uint8_t {
     Sad = 18,
     Crying = 19,
     Sleepy = 20,
-    Count = 21,
+    Dizzy = 21,
+    Count = 22,
 
     // Semantic aliases for clean behavior-engine readability
     HappyPurring      = Happy,
@@ -37,7 +38,7 @@ enum class EmotionId : uint8_t {
     SleepyDrowsy      = Relaxed,
     SleepingSnoring   = Sleepy,
     ShyAffectionate   = Loving,
-    DizzyConfused     = Confused,
+    DizzyConfused     = Dizzy,
     AlertListening    = Surprised,
     Exploring         = Winking
 };

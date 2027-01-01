@@ -40,6 +40,7 @@ const char* emotionName(EmotionId e) {
         case EmotionId::Sad:         return "sad";
         case EmotionId::Crying:      return "crying";
         case EmotionId::Sleepy:      return "sleepy";
+        case EmotionId::Dizzy:       return "dizzy";
         default:                     return "neutral";
     }
 }
@@ -58,7 +59,8 @@ EmotionId parseEmotion(const char* name) {
     if (strcmp(name, "relaxed") == 0)     return EmotionId::Relaxed;
     if (strcmp(name, "delicious") == 0)   return EmotionId::Delicious;
     if (strcmp(name, "thinking") == 0 || strcmp(name, "curious") == 0) return EmotionId::Thinking;
-    if (strcmp(name, "confused") == 0 || strcmp(name, "dizzy") == 0)   return EmotionId::Confused;
+    if (strcmp(name, "confused") == 0)    return EmotionId::Confused;
+    if (strcmp(name, "dizzy") == 0)       return EmotionId::Dizzy;
     if (strcmp(name, "surprised") == 0 || strcmp(name, "alert") == 0)  return EmotionId::Surprised;
     if (strcmp(name, "shocked") == 0 || strcmp(name, "startled") == 0) return EmotionId::Shocked;
     if (strcmp(name, "angry") == 0 || strcmp(name, "grumpy") == 0)     return EmotionId::Angry;

@@ -24,7 +24,8 @@ enum class OttoGifId : uint8_t {
     Sad = 18,
     Crying = 19,
     Sleepy = 20,
-    Count = 21
+    Dizzy = 21,
+    Count = 22
 };
 
 struct OttoGifAsset {

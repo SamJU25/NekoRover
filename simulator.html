@@ -179,11 +179,12 @@
         <button id="tStartle">Loud Noise (!)</button>
         <button id="tHand">Place Hand 130mm</button>
         <button id="tCliffTest">Drive to Cliff Edge</button>
+        <button id="tDizzy" style="grid-column:span 2;">Shake / Bump (Dizzy @ @)</button>
       </div>
     </div>
 
     <div class="card">
-      <h3>All 21 XiaoZhi Blue Expressions</h3>
+      <h3>All 22 XiaoZhi Blue Expressions</h3>
       <div class="btn-grid-3" id="emoBtns"></div>
     </div>
   </aside>
@@ -417,7 +418,7 @@ const eyeCtx = eyeCanvas.getContext('2d');
 const EMOTIONS = [
   'neutral','happy','laughing','loving','kissy','funny','cool',
   'winking','silly','confident','relaxed','delicious','thinking','confused',
-  'surprised','shocked','angry','embarrassed','sad','crying','sleepy'
+  'surprised','shocked','angry','embarrassed','sad','crying','sleepy','dizzy'
 ];
 
 const spriteImgs = {};
@@ -1000,7 +1001,7 @@ const EMO_VOICE = {
   funny:'excited', cool:'wake', winking:'happy', silly:'curious', confident:'wake',
   relaxed:'hum', delicious:'happy', thinking:'curious', confused:'dizzy',
   surprised:'curious', shocked:'gasp', angry:'grumpy', embarrassed:'beg',
-  sad:'beg', crying:'beg', sleepy:'yawn'
+  sad:'beg', crying:'beg', sleepy:'yawn', dizzy:'dizzy'
 };
 const emoWrap = document.getElementById('emoBtns');
 EMOTIONS.forEach(e => {
@@ -1064,6 +1065,10 @@ document.getElementById('tHand').onclick = (ev) => {
 document.getElementById('tCliffTest').onclick = () => {
   sim.mode = 'auto'; sim.driveToCliff = true; sim.habit = 'none';
   addLog('Driving straight toward desk cliff edge...', 'ev-safe');
+};
+document.getElementById('tDizzy').onclick = () => {
+  startHabit('shake', 1200, performance.now(), 'Whoa... everything is spinning! @ @', 'dizzy', 'dizzy', '#00e5ff');
+  addLog('Shake / Bump detected -> Dizzy (@ @) + wobble!', 'ev-safe');
 };
 
 document.getElementById('vbatSlider').oninput = (ev) => {

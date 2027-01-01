@@ -1,0 +1,86 @@
+{
+  "neutral": {
+    "frames": 24,
+    "fps": 6.2
+  },
+  "happy": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "laughing": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "loving": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "kissy": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "funny": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "cool": {
+    "frames": 15,
+    "fps": 6.2
+  },
+  "winking": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "silly": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "confident": {
+    "frames": 22,
+    "fps": 6.2
+  },
+  "relaxed": {
+    "frames": 22,
+    "fps": 6.2
+  },
+  "delicious": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "thinking": {
+    "frames": 22,
+    "fps": 6.2
+  },
+  "confused": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "surprised": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "shocked": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "angry": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "embarrassed": {
+    "frames": 22,
+    "fps": 6.2
+  },
+  "sad": {
+    "frames": 22,
+    "fps": 6.2
+  },
+  "crying": {
+    "frames": 20,
+    "fps": 6.2
+  },
+  "sleepy": {
+    "frames": 25,
+    "fps": 6.2
+  }
+}

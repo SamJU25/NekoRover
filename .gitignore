@@ -12,6 +12,7 @@ renders/shell_side_check.png
 firmware/.pio/
 firmware/.vscode/
 firmware/sim/out/
+assets/expressions/
 
 # OS & Python cache
 __pycache__/

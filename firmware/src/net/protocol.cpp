@@ -19,35 +19,53 @@ namespace {
 
 const char* emotionName(EmotionId e) {
     switch (e) {
-        case EmotionId::Neutral:           return "neutral";
-        case EmotionId::HappyPurring:      return "happy";
-        case EmotionId::ExcitedPlayful:    return "excited";
-        case EmotionId::CuriousInspecting: return "curious";
-        case EmotionId::StartledScared:    return "startled";
-        case EmotionId::GrumpyAnnoyed:     return "grumpy";
-        case EmotionId::SleepyDrowsy:      return "sleepy";
-        case EmotionId::SleepingSnoring:   return "sleeping";
-        case EmotionId::ShyAffectionate:   return "shy";
-        case EmotionId::DizzyConfused:     return "dizzy";
-        case EmotionId::AlertListening:    return "alert";
-        case EmotionId::Exploring:         return "exploring";
-        default:                           return "neutral";
+        case EmotionId::Neutral:     return "neutral";
+        case EmotionId::Happy:       return "happy";
+        case EmotionId::Laughing:    return "laughing";
+        case EmotionId::Loving:      return "loving";
+        case EmotionId::Kissy:       return "kissy";
+        case EmotionId::Funny:       return "funny";
+        case EmotionId::Cool:        return "cool";
+        case EmotionId::Winking:     return "winking";
+        case EmotionId::Silly:       return "silly";
+        case EmotionId::Confident:   return "confident";
+        case EmotionId::Relaxed:     return "relaxed";
+        case EmotionId::Delicious:   return "delicious";
+        case EmotionId::Thinking:    return "thinking";
+        case EmotionId::Confused:    return "confused";
+        case EmotionId::Surprised:   return "surprised";
+        case EmotionId::Shocked:     return "shocked";
+        case EmotionId::Angry:       return "angry";
+        case EmotionId::Embarrassed: return "embarrassed";
+        case EmotionId::Sad:         return "sad";
+        case EmotionId::Crying:      return "crying";
+        case EmotionId::Sleepy:      return "sleepy";
+        default:                     return "neutral";
     }
 }
 
 EmotionId parseEmotion(const char* name) {
     if (!name) return EmotionId::Neutral;
-    if (strcmp(name, "happy") == 0)     return EmotionId::HappyPurring;
-    if (strcmp(name, "excited") == 0)   return EmotionId::ExcitedPlayful;
-    if (strcmp(name, "curious") == 0)   return EmotionId::CuriousInspecting;
-    if (strcmp(name, "startled") == 0)  return EmotionId::StartledScared;
-    if (strcmp(name, "grumpy") == 0)    return EmotionId::GrumpyAnnoyed;
-    if (strcmp(name, "sleepy") == 0)    return EmotionId::SleepyDrowsy;
-    if (strcmp(name, "sleeping") == 0)  return EmotionId::SleepingSnoring;
-    if (strcmp(name, "shy") == 0)       return EmotionId::ShyAffectionate;
-    if (strcmp(name, "dizzy") == 0)     return EmotionId::DizzyConfused;
-    if (strcmp(name, "alert") == 0)     return EmotionId::AlertListening;
-    if (strcmp(name, "exploring") == 0) return EmotionId::Exploring;
+    if (strcmp(name, "happy") == 0)       return EmotionId::Happy;
+    if (strcmp(name, "laughing") == 0 || strcmp(name, "excited") == 0) return EmotionId::Laughing;
+    if (strcmp(name, "loving") == 0 || strcmp(name, "shy") == 0 || strcmp(name, "love") == 0) return EmotionId::Loving;
+    if (strcmp(name, "kissy") == 0)       return EmotionId::Kissy;
+    if (strcmp(name, "funny") == 0)       return EmotionId::Funny;
+    if (strcmp(name, "cool") == 0)        return EmotionId::Cool;
+    if (strcmp(name, "winking") == 0 || strcmp(name, "exploring") == 0) return EmotionId::Winking;
+    if (strcmp(name, "silly") == 0)       return EmotionId::Silly;
+    if (strcmp(name, "confident") == 0)   return EmotionId::Confident;
+    if (strcmp(name, "relaxed") == 0)     return EmotionId::Relaxed;
+    if (strcmp(name, "delicious") == 0)   return EmotionId::Delicious;
+    if (strcmp(name, "thinking") == 0 || strcmp(name, "curious") == 0) return EmotionId::Thinking;
+    if (strcmp(name, "confused") == 0 || strcmp(name, "dizzy") == 0)   return EmotionId::Confused;
+    if (strcmp(name, "surprised") == 0 || strcmp(name, "alert") == 0)  return EmotionId::Surprised;
+    if (strcmp(name, "shocked") == 0 || strcmp(name, "startled") == 0) return EmotionId::Shocked;
+    if (strcmp(name, "angry") == 0 || strcmp(name, "grumpy") == 0)     return EmotionId::Angry;
+    if (strcmp(name, "embarrassed") == 0) return EmotionId::Embarrassed;
+    if (strcmp(name, "sad") == 0)         return EmotionId::Sad;
+    if (strcmp(name, "crying") == 0)      return EmotionId::Crying;
+    if (strcmp(name, "sleepy") == 0 || strcmp(name, "sleeping") == 0)  return EmotionId::Sleepy;
     return EmotionId::Neutral;
 }
 

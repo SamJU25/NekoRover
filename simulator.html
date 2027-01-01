@@ -183,7 +183,7 @@
     </div>
 
     <div class="card">
-      <h3>Direct Expression Test (12 Iconic Eyes)</h3>
+      <h3>All 21 XiaoZhi Blue Expressions</h3>
       <div class="btn-grid-3" id="emoBtns"></div>
     </div>
   </aside>
@@ -410,131 +410,39 @@ function playVoice(cue) {
 }
 
 // =============================================================================
-// 2. Iconic EMO-Grade 280x240 Eye Engine (12 Unmistakable Living Expressions!)
+// 2. Real 21 XiaoZhi Otto Animated Cyan-Blue Expression Player (280x240 IPS)
 // =============================================================================
 const eyeCanvas = document.getElementById('eyeMirror');
 const eyeCtx = eyeCanvas.getContext('2d');
 const EMOTIONS = [
-  'neutral','happy','excited','curious','startled','grumpy',
-  'sleepy','sleeping','shy','dizzy','alert','exploring'
+  'neutral','happy','laughing','loving','kissy','funny','cool',
+  'winking','silly','confident','relaxed','delicious','thinking','confused',
+  'surprised','shocked','angry','embarrassed','sad','crying','sleepy'
 ];
 
-class Spring {
-  constructor(v = 0) { this.val = v; this.vel = 0; }
-  step(t, k, c, dt) {
-    const a = k * (t - this.val) - c * this.vel;
-    this.vel += a * dt;
-    this.val += this.vel * dt;
-    return this.val;
-  }
-}
-const sp = {
-  gx: new Spring(0), gy: new Spring(0),
-  blink: new Spring(0), pop: new Spring(1),
-  winkR: new Spring(0)
-};
-let nextBlinkMs = 2400;
-let nextSaccadeMs = 1500;
-let idleSaccX = 0, idleSaccY = 0;
-let prevEmotion = 'neutral';
+const spriteImgs = {};
+const spriteMeta = {};
+let animCurEmo = 'neutral';
+let animStartMs = performance.now();
 
-function drawHeart(ctx, cx, cy, size, fill) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.moveTo(0, size * 0.36);
-  ctx.bezierCurveTo(-size * 0.05, -size * 0.1, -size * 0.95, -size * 0.1, -size * 0.95, size * 0.38);
-  ctx.bezierCurveTo(-size * 0.95, size * 0.88, -size * 0.25, size * 1.15, 0, size * 1.38);
-  ctx.bezierCurveTo(size * 0.25, size * 1.15, size * 0.95, size * 0.88, size * 0.95, size * 0.38);
-  ctx.bezierCurveTo(size * 0.95, -size * 0.1, size * 0.05, -size * 0.1, 0, size * 0.36);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawStar4(ctx, cx, cy, rOuter, rInner, rot, fill) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(rot);
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  for (let i = 0; i < 8; ++i) {
-    const r = (i & 1) ? rInner : rOuter;
-    const a = (i * Math.PI) / 4;
-    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawSpiral(ctx, cx, cy, maxR, phase, dir) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.strokeStyle = '#00e5ff';
-  ctx.lineWidth = 6.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  const turns = 2.6;
-  const steps = 60;
-  for (let i = 0; i <= steps; ++i) {
-    const t = i / steps;
-    const ang = dir * (t * turns * Math.PI * 2 + phase);
-    const r = 3 + t * maxR;
-    const x = Math.cos(ang) * r;
-    const y = Math.sin(ang) * r;
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawGlossyEye(ctx, cx, cy, w, h, colTop, colMid, colBot, rad = 20) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(cx - w, cy - h, w * 2, h * 2, Math.min(rad, w * 0.85, h * 0.85));
-  ctx.clip();
-  const g = ctx.createLinearGradient(cx, cy - h, cx, cy + h);
-  g.addColorStop(0, colTop);
-  g.addColorStop(0.28, colMid);
-  g.addColorStop(1, colBot);
-  ctx.fillStyle = g;
-  ctx.fillRect(cx - w - 2, cy - h - 2, w * 2 + 4, h * 2 + 4);
-  // Crisp glossy eye specular highlight (makes eyes look wet & alive!)
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath();
-  ctx.ellipse(cx - w * 0.34, cy - h * 0.42, Math.max(3, w * 0.22), Math.max(2, h * 0.14), -0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
+fetch('./assets/expressions_blue/manifest.json')
+  .then(r => r.json())
+  .then(m => {
+    Object.assign(spriteMeta, m);
+    EMOTIONS.forEach(name => {
+      const img = new Image();
+      img.src = `./assets/expressions_blue/${name}.png`;
+      spriteImgs[name] = img;
+    });
+  })
+  .catch(() => {});
 
 function renderEyeCanvas(dt, nowMs, state) {
-  const emo = state.emotion;
-  if (emo !== prevEmotion) {
-    prevEmotion = emo;
-    sp.pop.val = 0.72; // Pixar squash-and-stretch pop on every emotion transition!
-    sp.pop.vel = 3.2;
+  const emo = spriteMeta[state.emotion] ? state.emotion : (EMOTIONS.includes(state.emotion) ? state.emotion : 'neutral');
+  if (emo !== animCurEmo) {
+    animCurEmo = emo;
+    animStartMs = nowMs;
   }
-
-  // Organic micro-saccades during idle/exploring
-  if (nowMs > nextSaccadeMs) {
-    nextSaccadeMs = nowMs + (emo === 'exploring' ? 550 : 1400) + Math.random() * 1400;
-    idleSaccX = (Math.random() - 0.5) * (emo === 'exploring' ? 1.5 : 0.7);
-    idleSaccY = (Math.random() - 0.5) * 0.55;
-  }
-
-  // Natural blinking (occasional playful wink!)
-  let blinkT = 0;
-  if (emo !== 'sleeping' && emo !== 'dizzy' && emo !== 'startled' && nowMs > nextBlinkMs) {
-    blinkT = 1;
-    if (nowMs > nextBlinkMs + 125) nextBlinkMs = nowMs + 2000 + Math.random() * 2600;
-  }
-
-  const pop = Math.max(0.65, Math.min(1.22, sp.pop.step(1.0, 220, 16, dt)));
-  const blink = sp.blink.step(blinkT, 520, 34, dt);
-  const gx = sp.gx.step((state.gazeX || idleSaccX * 0.5) * 16, 170, 22, dt);
-  const gy = sp.gy.step((state.gazeY || idleSaccY * 0.4) * 10, 170, 22, dt);
 
   eyeCtx.fillStyle = '#000000';
   eyeCtx.fillRect(0, 0, 280, 240);
@@ -550,193 +458,43 @@ function renderEyeCanvas(dt, nowMs, state) {
     return;
   }
 
-  // Rounded-corner-safe Top HUD
+  // Draw the real Cyan-Blue Otto animated sprite frame centered in 280x240!
+  const img = spriteImgs[emo];
+  const meta = spriteMeta[emo];
+  if (img && img.complete && img.naturalWidth > 0 && meta && meta.frames > 0) {
+    const fps = meta.fps || 15;
+    const frameIdx = Math.floor(((nowMs - animStartMs) / 1000) * fps) % meta.frames;
+    const fw = 140;
+    const gxOff = Math.round((state.gazeX || 0) * 10);
+    const gyOff = Math.round((state.gazeY || 0) * 6);
+    // Render 216x216 centered below the 24px top HUD
+    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fw, 32 + gxOff, 22 + gyOff, 216, 216);
+  }
+
+  // Rounded-corner-safe Top HUD (always crisp on top of black top margin)
+  eyeCtx.fillStyle = '#000000';
+  eyeCtx.fillRect(42, 4, 196, 22);
   if (state.fpvLive) {
     eyeCtx.fillStyle = '#ff3848';
-    eyeCtx.beginPath(); eyeCtx.arc(52, 18, 4.5, 0, Math.PI * 2); eyeCtx.fill();
+    eyeCtx.beginPath(); eyeCtx.arc(52, 16, 4.5, 0, Math.PI * 2); eyeCtx.fill();
     eyeCtx.font = 'bold 11px "IBM Plex Mono", monospace';
     eyeCtx.textAlign = 'left';
-    eyeCtx.fillText('LIVE', 62, 22);
+    eyeCtx.fillText('LIVE', 62, 20);
   } else {
     eyeCtx.fillStyle = '#00e5ff';
-    eyeCtx.beginPath(); eyeCtx.arc(50, 18, 3, 0, Math.PI * 2); eyeCtx.fill();
+    eyeCtx.beginPath(); eyeCtx.arc(50, 16, 3, 0, Math.PI * 2); eyeCtx.fill();
     eyeCtx.fillStyle = '#4f9dff';
-    eyeCtx.beginPath(); eyeCtx.arc(62, 18, 3, 0, Math.PI * 2); eyeCtx.fill();
+    eyeCtx.beginPath(); eyeCtx.arc(62, 16, 3, 0, Math.PI * 2); eyeCtx.fill();
   }
   const bcol = state.soc <= 10 ? '#ff4d5a' : (state.soc <= 20 ? '#ffb020' : '#00e5ff');
   eyeCtx.fillStyle = '#9ab0c4';
   eyeCtx.font = '11px "IBM Plex Mono", monospace';
   eyeCtx.textAlign = 'right';
-  eyeCtx.fillText(`${state.soc}%`, 202, 22);
+  eyeCtx.fillText(`${state.soc}%`, 202, 20);
   eyeCtx.strokeStyle = bcol; eyeCtx.lineWidth = 1.5;
-  eyeCtx.strokeRect(206, 12, 24, 12);
+  eyeCtx.strokeRect(206, 10, 24, 12);
   eyeCtx.fillStyle = bcol;
-  eyeCtx.fillRect(208, 14, Math.max(2, Math.round(20 * state.soc / 100)), 8);
-
-  const breath = Math.sin(nowMs * 0.0032) * 2.5;
-  const cxL = 82 + gx, cxR = 198 + gx;
-  const cyBase = 128 + gy + breath;
-
-  // --- RENDER DISTINCT ICONIC EXPRESSION PER EMOTION ---
-  if (emo === 'happy') {
-    // Thick joyful glowing ^ ^ rainbow smile arcs + rosy blush pills + bouncy hop!
-    const bounce = Math.abs(Math.sin(nowMs * 0.008)) * 7;
-    for (const cx of [cxL, cxR]) {
-      eyeCtx.strokeStyle = '#00e5ff';
-      eyeCtx.lineWidth = 13;
-      eyeCtx.lineCap = 'round';
-      eyeCtx.beginPath();
-      eyeCtx.arc(cx, cyBase + 14 - bounce, 34 * pop, Math.PI * 1.14, Math.PI * 1.86);
-      eyeCtx.stroke();
-      // Inner white-cyan sheen
-      eyeCtx.strokeStyle = '#c8fbff';
-      eyeCtx.lineWidth = 4;
-      eyeCtx.beginPath();
-      eyeCtx.arc(cx, cyBase + 11 - bounce, 34 * pop, Math.PI * 1.24, Math.PI * 1.76);
-      eyeCtx.stroke();
-      // Cute rosy cheek blush
-      eyeCtx.fillStyle = 'rgba(255, 110, 165, 0.55)';
-      eyeCtx.beginPath();
-      eyeCtx.ellipse(cx, cyBase + 26 - bounce * 0.5, 14, 5, 0, 0, Math.PI * 2);
-      eyeCtx.fill();
-    }
-  } else if (emo === 'shy') {
-    // Pulsing glowing LOVE HEARTS ♥ ♥ + blushing cheeks!
-    const beat = 1.0 + 0.10 * Math.sin(nowMs * 0.010);
-    for (const cx of [cxL, cxR]) {
-      drawHeart(eyeCtx, cx, cyBase - 36 * beat, 38 * beat * pop, '#ff5c93');
-      drawHeart(eyeCtx, cx, cyBase - 30 * beat, 26 * beat * pop, '#ff9ec0');
-      eyeCtx.fillStyle = 'rgba(255, 92, 147, 0.45)';
-      eyeCtx.beginPath();
-      eyeCtx.ellipse(cx, cyBase + 32, 16, 5, 0, 0, Math.PI * 2);
-      eyeCtx.fill();
-    }
-  } else if (emo === 'excited') {
-    // Spinning 4-point STAR EYES ✦ ✦ + orbiting sparkles!
-    const rot = Math.sin(nowMs * 0.006) * 0.25;
-    const pulse = 1.0 + 0.08 * Math.sin(nowMs * 0.014);
-    for (const [idx, cx] of [[0, cxL], [1, cxR]]) {
-      drawStar4(eyeCtx, cx, cyBase, 44 * pulse * pop, 16 * pulse, rot * (idx ? -1 : 1), '#00e5ff');
-      drawStar4(eyeCtx, cx, cyBase, 26 * pulse * pop, 9 * pulse, rot * (idx ? -1 : 1), '#d6fdff');
-      // Corner mini-sparkle
-      const spX = cx + (idx ? 38 : -38), spY = cyBase - 34 + Math.sin(nowMs * 0.012 + idx) * 4;
-      drawStar4(eyeCtx, spX, spY, 10, 3, nowMs * 0.005, '#ffe066');
-    }
-  } else if (emo === 'dizzy') {
-    // Actual rotating hypnotic SPIRALS @ @ spinning in opposite directions + floating '?'
-    const ph = nowMs * 0.009;
-    drawSpiral(eyeCtx, cxL, cyBase, 34 * pop, ph,  1);
-    drawSpiral(eyeCtx, cxR, cyBase, 34 * pop, ph, -1);
-    eyeCtx.fillStyle = '#ffe066';
-    eyeCtx.font = 'bold 20px "IBM Plex Mono", monospace';
-    eyeCtx.textAlign = 'center';
-    eyeCtx.fillText('?', 140 + Math.sin(nowMs * 0.008) * 8, 56);
-  } else if (emo === 'startled') {
-    // Wide trembling alarmed eyes with tiny pinpoint pupils + red '!' alert!
-    const jx = (Math.random() - 0.5) * 4;
-    const jy = (Math.random() - 0.5) * 4;
-    for (const cx of [cxL, cxR]) {
-      drawGlossyEye(eyeCtx, cx + jx, cyBase + jy, 34 * pop, 44 * pop, '#ffffff', '#00e5ff', '#00b8d4', 28);
-      // Tiny trembling dark pupil inside wide-open eye!
-      eyeCtx.fillStyle = '#041016';
-      eyeCtx.beginPath();
-      eyeCtx.arc(cx + jx * 1.4, cyBase + jy * 1.4 + 4, 8, 0, Math.PI * 2);
-      eyeCtx.fill();
-      eyeCtx.fillStyle = '#ffffff';
-      eyeCtx.beginPath();
-      eyeCtx.arc(cx + jx - 3, cyBase + jy + 1, 2.5, 0, Math.PI * 2);
-      eyeCtx.fill();
-    }
-    eyeCtx.fillStyle = '#ff4d5a';
-    eyeCtx.font = 'bold 24px "IBM Plex Mono", monospace';
-    eyeCtx.textAlign = 'center';
-    eyeCtx.fillText('!', 140, 56);
-  } else if (emo === 'grumpy') {
-    // Sharp inward-slashed angry eyes (warm amber-orange glow!) + pulsing anime anger mark 💢
-    const jx = Math.sin(nowMs * 0.04) * 1.5;
-    for (const side of [-1, 1]) {
-      const cx = (side < 0 ? cxL : cxR) + jx;
-      drawGlossyEye(eyeCtx, cx, cyBase + 4, 38 * pop, 30 * pop, '#ffcf70', '#ff7b29', '#e63946', 14);
-      // Deep sharp V-brow slash
-      eyeCtx.fillStyle = '#000000';
-      eyeCtx.beginPath();
-      eyeCtx.moveTo(cx - 42, cyBase - 34);
-      eyeCtx.lineTo(cx + 42, cyBase - 34);
-      eyeCtx.lineTo(cx + 42, side < 0 ? cyBase + 8 : cyBase - 22);
-      eyeCtx.lineTo(cx - 42, side < 0 ? cyBase - 22 : cyBase + 8);
-      eyeCtx.closePath();
-      eyeCtx.fill();
-    }
-    // Pulsing anger cross-vein in top-right corner
-    const sc = 1 + 0.14 * Math.sin(nowMs * 0.015);
-    eyeCtx.save();
-    eyeCtx.translate(232, 64); eyeCtx.scale(sc, sc);
-    eyeCtx.strokeStyle = '#ff4d5a'; eyeCtx.lineWidth = 3;
-    for (let k = 0; k < 4; ++k) {
-      eyeCtx.rotate(Math.PI / 2);
-      eyeCtx.beginPath(); eyeCtx.moveTo(4, -10); eyeCtx.quadraticCurveTo(4, -4, 10, -4); eyeCtx.stroke();
-    }
-    eyeCtx.restore();
-  } else if (emo === 'curious') {
-    // Classic Vector/EMO asymmetric O_o eyes (one big wide + one small focused) + floating '?'!
-    const hL = Math.max(6, 44 * pop * (1 - 0.85 * blink));
-    const hR = Math.max(5, 24 * pop * (1 - 0.85 * blink));
-    drawGlossyEye(eyeCtx, cxL, cyBase - 4, 40 * pop, hL, '#d0fcff', '#00e5ff', '#00a8c8', 24);
-    drawGlossyEye(eyeCtx, cxR, cyBase + 6, 28 * pop, hR, '#d0fcff', '#00e5ff', '#00a8c8', 16);
-    eyeCtx.fillStyle = '#00e5ff';
-    eyeCtx.font = 'bold 22px "IBM Plex Mono", monospace';
-    eyeCtx.textAlign = 'center';
-    eyeCtx.fillText('?', 234, 68 + Math.sin(nowMs * 0.007) * 4);
-  } else if (emo === 'sleepy') {
-    // Heavy half-closed droopy eyes + gentle yawning sway
-    const sway = Math.sin(nowMs * 0.0025) * 6;
-    for (const cx of [cxL, cxR]) {
-      drawGlossyEye(eyeCtx, cx, cyBase + 10 + sway, 36, 13, '#60c8db', '#009db8', '#00687a', 10);
-      eyeCtx.fillStyle = '#000000';
-      eyeCtx.fillRect(cx - 40, cyBase - 24 + sway, 80, 22);
-    }
-  } else if (emo === 'sleeping') {
-    // Soft closed U U resting arcs + 3 rising z Z Z bubbles!
-    const snore = Math.sin(nowMs * 0.0022) * 3;
-    for (const cx of [cxL, cxR]) {
-      eyeCtx.strokeStyle = '#008ca8';
-      eyeCtx.lineWidth = 8;
-      eyeCtx.lineCap = 'round';
-      eyeCtx.beginPath();
-      eyeCtx.arc(cx, cyBase + 2 + snore, 28, Math.PI * 0.14, Math.PI * 0.86);
-      eyeCtx.stroke();
-    }
-    const ph = (nowMs / 700) % 3;
-    eyeCtx.fillStyle = '#00c8e6';
-    eyeCtx.font = 'bold 13px "IBM Plex Mono", monospace';
-    eyeCtx.fillText('z', 210, 74 - ph * 8);
-    eyeCtx.font = 'bold 17px "IBM Plex Mono", monospace';
-    eyeCtx.fillText('Z', 226, 62 - ((ph + 1) % 3) * 8);
-  } else if (emo === 'alert') {
-    // Focused bright scanning eyes + live voice/sound equalizer bars at bottom!
-    const h = Math.max(6, 42 * pop * (1 - 0.85 * blink));
-    for (const cx of [cxL, cxR]) {
-      drawGlossyEye(eyeCtx, cx, cyBase - 8, 36 * pop, h, '#e8feff', '#00f0ff', '#00b4d8', 20);
-    }
-    // Animated listening EQ bars
-    for (let i = 0; i < 9; ++i) {
-      const bh = 4 + Math.abs(Math.sin(nowMs * 0.015 + i * 0.9)) * 18;
-      eyeCtx.fillStyle = '#00e5ff';
-      eyeCtx.fillRect(104 + i * 9, 206 - bh / 2, 5, bh);
-    }
-  } else if (emo === 'exploring') {
-    // Dynamic darting eyes with subtle eager brow
-    const h = Math.max(6, 36 * pop * (1 - 0.85 * blink));
-    for (const cx of [cxL, cxR]) {
-      drawGlossyEye(eyeCtx, cx, cyBase, 37 * pop, h, '#c8fbff', '#00e5ff', '#00b4d8', 20);
-    }
-  } else {
-    // Living Neutral: breathing glossy pill eyes + micro-saccades + natural blink
-    const h = Math.max(5, 40 * pop * (1 - 0.90 * blink));
-    for (const cx of [cxL, cxR]) {
-      drawGlossyEye(eyeCtx, cx, cyBase, 36 * pop, h, '#d2fcff', '#00e5ff', '#00aed4', 22);
-    }
-  }
+  eyeCtx.fillRect(208, 12, Math.max(2, Math.round(20 * state.soc / 100)), 8);
 }
 
 // =============================================================================
@@ -924,40 +682,55 @@ function startHabit(name, dur, now, thought, emo, voiceCue, ledHex = '#00e5ff') 
 }
 
 function pickNextLivingHabit(now) {
-  // Choose organically based on current drives + environment (NOT repetitive roaming!)
+  // Choose organically across all 21 XiaoZhi Otto expressions based on drives & state!
+  if (sim.charging) {
+    startHabit('idle_hum', 2800, now, 'Yum! Charging up on USB-C!', Math.random() > 0.5 ? 'delicious' : 'relaxed', 'hum', '#00ffc8');
+    return;
+  }
+  if (sim.soc <= 10) {
+    startHabit('beg_attention', 2600, now, 'Battery critically low! Please charge me!', 'crying', 'beg', '#ff4d5a');
+    return;
+  }
+  if (sim.soc <= 20) {
+    startHabit('beg_attention', 2400, now, 'Battery getting low... feeling sad', 'sad', 'beg', '#ffb020');
+    return;
+  }
   if (sim.energy < 0.22) {
     startHabit('stretch_yawn', 2200, now, 'Getting sleepy... big stretch & yawn!', 'sleepy', 'yawn', '#0088b8');
     return;
   }
   if (sim.boredom > 0.62) {
     sim.boredom = Math.max(0.2, sim.boredom - 0.35);
-    startHabit('beg_attention', 2400, now, 'Hey! Pet my roof, I want attention!', 'shy', 'beg', '#ff70a6');
+    startHabit('beg_attention', 2400, now, 'Hey! Pet my roof, I want attention!', 'sad', 'beg', '#00b8ff');
     return;
   }
   if (sim.tofMm > 110 && sim.tofMm < 360) {
-    startHabit('inspect_object', 2200, now, 'Ooh! What is that in front of me?', 'curious', 'curious', '#00e5ff');
+    startHabit('inspect_object', 2200, now, 'Hmm! What is that in front of me?', 'thinking', 'curious', '#00e5ff');
     return;
   }
-  const pool = ['scan_desk', 'zoomie', 'idle_hum', 'curious_arc', 'stretch_yawn', 'happy_wiggle'];
+  const pool = ['scan_desk', 'zoomie', 'idle_hum', 'silly_wiggle', 'cool_pose', 'wink_hello', 'confident_arc'];
   const pick = pool[Math.floor(Math.random() * pool.length)];
   switch (pick) {
     case 'scan_desk':
-      startHabit('scan_desk', 2600, now, 'Scanning the desk left and right...', 'curious', 'curious', '#00e5ff');
+      startHabit('scan_desk', 2600, now, 'Scanning the desk left and right...', 'thinking', 'curious', '#00e5ff');
       break;
     case 'zoomie':
-      startHabit('zoomie', 1800, now, 'Playful zoomie spin!!', 'excited', 'excited', '#00ffcc');
+      startHabit('zoomie', 1800, now, 'Playful zoomie spin!!', 'laughing', 'excited', '#00ffcc');
       break;
     case 'idle_hum':
-      startHabit('idle_hum', 2000, now, 'Humming a happy little robot tune~', 'happy', 'hum', '#00ffc8');
+      startHabit('idle_hum', 2000, now, 'Feeling relaxed & humming a tune~', 'relaxed', 'hum', '#00ffc8');
       break;
-    case 'stretch_yawn':
-      startHabit('stretch_yawn', 2100, now, 'Quick stretch and a cozy sigh...', 'sleepy', 'yawn', '#44a8c8');
+    case 'silly_wiggle':
+      startHabit('happy_wiggle', 1800, now, 'Being silly on the desk!', 'silly', 'happy', '#00e5ff');
       break;
-    case 'happy_wiggle':
-      startHabit('happy_wiggle', 1600, now, 'Feeling happy on the desk!', 'happy', 'happy', '#00ffc8');
+    case 'cool_pose':
+      startHabit('curious_arc', 2000, now, 'Cruising in cool sunglasses mode!', 'cool', 'excited', '#00e5ff');
+      break;
+    case 'wink_hello':
+      startHabit('happy_wiggle', 1600, now, 'Hey there! *wink*', 'winking', 'happy', '#00ffc8');
       break;
     default:
-      startHabit('curious_arc', 1700, now, 'Exploring a new spot on the desk...', 'exploring', null, '#00e5ff');
+      startHabit('curious_arc', 1800, now, 'Confidently exploring the desk!', 'confident', null, '#00e5ff');
   }
 }
 
@@ -1024,13 +797,13 @@ function stepSimulation(now) {
   } else if (sim.reflex === 'none' && (sim.cliffL || sim.cliffR)) {
     sim.reflex = 'brake'; sim.reflexUntil = now + 140; sim.reflexDir = sim.cliffL ? 1 : -1;
     sim.driveToCliff = false; sim.habit = 'none';
-    setEmotion('startled', 2100); setLed('#ff7020', 'ALERT'); playVoice('gasp');
+    setEmotion('shocked', 2100); setLed('#ff7020', 'ALERT'); playVoice('gasp');
     setThought('WHOA!! Desk edge! Braking & backing away!');
     addLog(`TIER-0 CLIFF (${sim.cliffMv}mV) -> SHORT BRAKE & EVADE!`, 'ev-crit');
   } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.handActive) {
     sim.reflex = 'obs_back'; sim.reflexUntil = now + 260; sim.reflexDir = Math.random() > 0.5 ? 1 : -1;
-    sim.habit = 'none'; setEmotion('startled', 1500); setLed('#ffb020', 'ALERT'); playVoice('gasp');
-    setThought('Whoa, obstacle right in front!');
+    sim.habit = 'none'; setEmotion('embarrassed', 1600); setLed('#ffb020', 'ALERT'); playVoice('gasp');
+    setThought('Oops! Almost bumped that obstacle!');
     addLog(`TIER-0 OBSTACLE (${sim.tofMm}mm) -> BRAKE`, 'ev-safe');
   }
 
@@ -1046,7 +819,7 @@ function stepSimulation(now) {
       cmdAng = sim.reflexDir * 0.68;
       if (now >= sim.reflexUntil) {
         sim.reflex = 'none'; setLed('#00e5ff', 'BREATH');
-        setEmotion('grumpy', 1100); playVoice('grumpy');
+        setEmotion('angry', 1200); playVoice('grumpy');
         setThought('Phew... that edge was scary!');
       }
     } else if (sim.reflex === 'obs_back') {
@@ -1056,23 +829,23 @@ function stepSimulation(now) {
   } else if (!sim.lowBattHalt) {
     if (sim.mode === 'sleep') {
       sim.energy = Math.min(1, sim.energy + dt * 0.04);
-      sim.emotion = 'sleeping'; setThought('Zzz... recharging energy');
+      sim.emotion = 'sleepy'; setThought('Zzz... recharging energy');
     } else {
       sim.energy = Math.max(0.05, sim.energy - dt * 0.004);
       sim.boredom = Math.min(1, sim.boredom + dt * 0.015);
       if (sim.driveToCliff) {
-        cmdLin = 0.66; sim.emotion = 'exploring'; setThought('Driving toward the cliff edge...');
+        cmdLin = 0.66; sim.emotion = 'confident'; setThought('Driving toward the cliff edge...');
       } else if (sim.mode === 'manual') {
         cmdLin = (sim.keys.w ? 0.75 : 0) + (sim.keys.s ? -0.65 : 0);
         cmdAng = (sim.keys.d ? 0.70 : 0) + (sim.keys.a ? -0.70 : 0);
         sim.gazeX = cmdAng;
-        if (now > sim.emoHoldUntil && (cmdLin || cmdAng)) sim.emotion = 'exploring';
+        if (now > sim.emoHoldUntil && (cmdLin || cmdAng)) sim.emotion = 'cool';
       } else if (sim.mode === 'dance') {
         const beat = Math.floor(now / 300);
         cmdAng = (beat & 1) ? 0.56 : -0.56;
-        sim.gazeX = cmdAng; sim.emotion = 'excited'; setThought('Grooving to the beat! ✦');
+        sim.gazeX = cmdAng; sim.emotion = (beat & 4) ? 'funny' : 'cool'; setThought('Grooving to the beat!');
       } else if (sim.handActive && sim.tofMm >= 85 && sim.tofMm <= 340) {
-        if (now > sim.emoHoldUntil) sim.emotion = 'curious';
+        if (now > sim.emoHoldUntil) sim.emotion = 'thinking';
         sim.gazeY = 0.25; setThought(`Inspecting your hand (${sim.tofMm} mm)...`);
         if (sim.tofMm > 140) cmdLin = 0.30;
         else if (sim.tofMm < 105) cmdLin = -0.22;
@@ -1216,9 +989,11 @@ function stepSimulation(now) {
 // 5. Wire Controls & Direct Expression Tests (with Matching Voice!)
 // =============================================================================
 const EMO_VOICE = {
-  neutral:'hum', happy:'happy', excited:'excited', curious:'curious',
-  startled:'gasp', grumpy:'grumpy', sleepy:'yawn', sleeping:'yawn',
-  shy:'love', dizzy:'dizzy', alert:'wake', exploring:'curious'
+  neutral:'hum', happy:'happy', laughing:'excited', loving:'love', kissy:'love',
+  funny:'excited', cool:'wake', winking:'happy', silly:'curious', confident:'wake',
+  relaxed:'hum', delicious:'happy', thinking:'curious', confused:'dizzy',
+  surprised:'curious', shocked:'gasp', angry:'grumpy', embarrassed:'beg',
+  sad:'beg', crying:'beg', sleepy:'yawn'
 };
 const emoWrap = document.getElementById('emoBtns');
 EMOTIONS.forEach(e => {
@@ -1251,28 +1026,28 @@ document.getElementById('mReset').onclick = () => {
 };
 
 document.getElementById('tTap').onclick = () => {
-  startHabit('scan_desk', 1800, performance.now(), 'Huh? Who tapped my head?', 'curious', 'curious', '#00e5ff');
+  startHabit('scan_desk', 1800, performance.now(), 'Oh! Who tapped my roof?', 'surprised', 'curious', '#00e5ff');
 };
 document.getElementById('tPet').onclick = () => {
   sim.affection = Math.min(1, sim.affection + 0.18); sim.boredom = 0;
-  startHabit('happy_wiggle', 1600, performance.now(), 'Purrrr~ That feels so nice!', 'happy', 'purr', '#00ffc8');
+  startHabit('happy_wiggle', 1800, performance.now(), 'Hehe~ Purrrr! That feels great!', sim.affection > 0.78 ? 'laughing' : 'happy', 'purr', '#00ffc8');
 };
 document.getElementById('tCuddle').onclick = () => {
   sim.affection = Math.min(1, sim.affection + 0.25); sim.boredom = 0;
-  startHabit('idle_hum', 2800, performance.now(), 'Aww I love cuddles! ♥♥', 'shy', 'love', '#ff5c93');
+  startHabit('idle_hum', 2800, performance.now(), 'Aww I love cuddles! ♥♥', 'loving', 'love', '#00e5ff');
 };
 document.getElementById('tPoke').onclick = () => {
   sim.affection = Math.max(0, sim.affection - 0.15);
-  startHabit('shake', 900, performance.now(), 'Hey! Stop poking me! 💢', 'grumpy', 'grumpy', '#ff4d5a');
+  startHabit('shake', 900, performance.now(), 'Hey! Stop poking me! 💢', 'angry', 'grumpy', '#ff4d5a');
 };
 document.getElementById('tClap').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');
-  startHabit('zoomie', 1800, performance.now(), 'Double clap! Playtime zoomie! ✦', 'excited', 'excited', '#00ffcc');
+  startHabit('zoomie', 1800, performance.now(), 'Double clap! Playtime zoomie!!', 'laughing', 'excited', '#00ffcc');
 };
 document.getElementById('tStartle').onclick = () => {
-  setEmotion('startled', 2200); setLed('#ffffff', 'SOLID'); playVoice('gasp');
+  setEmotion('shocked', 2200); setLed('#ffffff', 'SOLID'); playVoice('gasp');
   setThought('EEEEK! What was that loud noise?!');
-  addLog('INMP441 Loud Peak -> Startled!', 'ev-safe');
+  addLog('INMP441 Loud Peak -> Shocked!', 'ev-safe');
 };
 document.getElementById('tHand').onclick = (ev) => {
   sim.handActive = !sim.handActive;

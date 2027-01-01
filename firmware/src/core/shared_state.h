@@ -3,7 +3,7 @@
 #include "core/seqlock.h"
 #include <stdint.h>
 
-// All 21 XiaoZhi Otto Animated Expressions (rendered in Glowing EMO Cyan-Blue #00E5FF)
+// All 22 XiaoZhi Otto Animated Expressions (rendered in Glowing EMO Cyan-Blue #00E5FF)
 enum class EmotionId : uint8_t {
     Neutral = 0,
     Happy = 1,

@@ -20,6 +20,24 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
   <img src="renders/rear.png" width="48%" alt="NekoRover Rear View" />
 </p>
 
+## Features
+
+| Feature | Description |
+| :--- | :--- |
+| 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy rendered in cyan-blue on the 1.69" IPS via 280×240 Octal PSRAM canvas and ping-pong DMA |
+| Autonomous pet brain | 50 Hz 5-drive behavior engine (energy, curiosity, affection, arousal, boredom) with Pixar-style turn-gaze anticipation, idle blinks, dark-room auto-sleep, and Auto, Manual, Follow, Dance, and Sleep modes |
+| Persistent personality | NVS v2 stores evolving playful, cuddly, and bold traits plus pet and voice counters every 15 min when stationary, surviving power-offs and OTA updates |
+| Offline voice commands | On-device ESP-SR WakeNet ("Hi ESP") and MultiNet English recognition with 10 commands (17 phrases) over echo-gated and motor-noise-gated full-duplex 16 kHz I2S audio |
+| Offline person detection | On-device TensorFlow Lite Micro int8 MobileNetV1 person detector (192 KB PSRAM arena, 0 B internal SRAM) fused with YCbCr and ego-motion-gated tracking to follow real hands/people instead of static objects |
+| Cliff and obstacle safety | 100 Hz reflex using dual bottom TCRT5000 IR sensors and front VL53L0X laser ToF, active electromagnetic braking, ledge-trap lockout, picked-up in-air brake, and USB-C charging motor interlock |
+| Fall, flip, and shake IMU | Optional auto-detected GY-521 MPU6050 on shared Wire1 I2C adds mounting-agnostic upright calibration, free-fall motor cut, upside-down flip lock, impact bump, shake-to-dizzy, and gyro-based 90°/180° cliff escape turns |
+| Two-way audio bridge | Dedicated Port 82 HTTP endpoints stream live 16 kHz mono PCM TTS to the MAX98357A speaker (/api/tts) and capture live audio from the INMP441 mic (/api/mic) without stalling driving controls |
+| Expressive sound and lighting | Procedural offline sound cues (wake chirp, purr, gasp, yawn, whimper, low-battery chime) synced with emotions and dual top WS2812B LED bar patterns |
+| Roof touch gestures | Single tap, multi-tap pet, hold to cuddle, 5+ rapid pokes for grumpy reaction, 3–5 s release for pairing PIN, and 8 s hold for factory reset |
+| Dual Wi-Fi and BLE control | 3-slot Wi-Fi with automatic fallback to low-power BLE_OFFLINE so control works without a router, secured with NimBLE 6-digit passkey bonding and Bearer/Cookie auth |
+| Live FPV and safe OTA | On-demand Port 81 MJPEG stream with a red LIVE dot on the screen, high-res JPEG snapshots, USB Serial JSON bench console (115200 baud), and roof-tap-confirmed dual-slot OTA with 10 s rollback |
+| Interactive 3D simulator | Browser-based digital twin loading the real CAD GLB with live expressions, Web Audio sound cues, cliff/ToF physics, camera CV simulation, voice command buttons, and trait bars |
+
 ## Specifications
 
 | Parameter | Value |
@@ -105,6 +123,7 @@ The ESP32-S3 PlatformIO firmware (`v1.4`) lives in [`firmware/`](firmware/) (bui
   1. `cd firmware && pio run -e nekorover_s3_n16r8 -t upload`
   2. One-time offline voice model flash (`0xC90000`): `.\flash_voice_models.ps1 -Port COMx`
 - **Documentation & Live 3D Simulator:** See [`WIRING.md`](WIRING.md) for the exact 17-pin ESP32-S3-CAM wiring map, [`PROTOCOL.md`](PROTOCOL.md) for the Flutter mobile app API, and [`simulator.html`](https://samju25.github.io/NekoRover/simulator.html) for the interactive 3D digital twin.
+- **Planned next:** Flutter companion mobile app (BLE offline + Wi-Fi FPV + calibration + OTA) and cloud AI voice chat bridge built on the existing Port 82 `/api/mic` and `/api/tts` endpoints.
 
 ## Repository layout
 

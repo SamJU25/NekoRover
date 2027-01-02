@@ -919,47 +919,224 @@
       color: var(--ink);
     }
 
+    .bs-collapse-btn {
+      display: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline);
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+    .bs-collapse-btn svg { width: 13px; height: 13px; display: block; transition: transform 0.16s ease; }
+
+    /* Mobile-only compact 2-tab switch inside Build Sheet (Mount / Wiring) */
+    .bs-mob-tabs {
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--vellum-sub);
+      flex-shrink: 0;
+    }
+    .bs-mob-tab {
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .bs-mob-tab.active {
+      background: #ffffff;
+      color: var(--ink);
+      border-color: var(--hairline);
+      box-shadow: 0 1px 2px rgba(20, 22, 26, 0.05);
+    }
+
+    /* Mobile-only compact layer/view floating strip above bottom tab bar */
+    .mob-subbar {
+      display: none;
+    }
+
     @media (max-width: 860px) {
       .topbar {
-        padding: 10px 12px;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 8px;
         align-items: center;
         gap: 8px;
       }
       .identity { min-width: 0; }
-      .identity h1 { font-size: 15px; white-space: nowrap; }
+      .identity h1 { font-size: 16px; white-space: nowrap; }
       .identity .meta { display: none; }
       .top-actions { gap: 5px; }
-      .top-btn { height: 32px; padding: 0 8px; font-size: 11.5px; }
-      .top-btn.icon-only { width: 32px; padding: 0; }
-      .spec-panel { top: 52px; right: 12px; left: 12px; width: auto; max-width: 310px; margin-left: auto; }
+      .top-btn { height: 34px; padding: 0 10px; font-size: 12px; }
+      .top-btn.icon-only { width: 34px; padding: 0; }
+      /* Hide GitHub icon from cramped mobile topbar (link kept inside Specs popover) */
+      .top-btn.mob-hide { display: none; }
+      .spec-panel { top: 54px; right: 10px; left: 10px; width: auto; max-width: 320px; margin-left: auto; }
 
-      /* Split viewport in mobile Build Steps: top 48dvh = 3D Rover, bottom 43dvh = Build Sheet! */
+      /* Split viewport in mobile Build Steps: top 46dvh = unobstructed 3D Rover, bottom = Build Sheet */
       body.mobile-build model-viewer {
-        height: 48dvh;
+        height: 46dvh;
+        transition: height 0.2s ease;
+      }
+      body.mobile-build.mobile-sheet-collapsed model-viewer {
+        height: 82dvh;
       }
       .build-sheet {
         left: 8px;
         right: 8px;
         top: auto;
-        bottom: 58px;
+        bottom: calc(60px + env(safe-area-inset-bottom, 0px));
         width: auto;
-        max-height: 43dvh;
+        max-height: 45dvh;
       }
+      body.mobile-sheet-collapsed .build-sheet {
+        max-height: 92px;
+      }
+      body.mobile-sheet-collapsed .build-sheet .bs-mob-tabs,
+      body.mobile-sheet-collapsed .build-sheet .bs-scroll,
+      body.mobile-sheet-collapsed .build-sheet .bs-foot {
+        display: none;
+      }
+      body.mobile-sheet-collapsed .bs-collapse-btn svg {
+        transform: rotate(180deg);
+      }
+      .bs-collapse-btn { display: inline-flex; }
+      .bs-head { padding: 10px 12px 8px; }
+      .keycap-strip { margin-bottom: 8px; gap: 3px; }
+      .keycap { height: 22px; font-size: 10px; }
+      .bs-title { font-size: 14px; }
+      .bs-meta { font-size: 10.5px; }
+      .bs-mob-tabs { display: grid; }
+      .bs-sec { padding: 10px 12px; }
+      .chip-wrap {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .chip-wrap::-webkit-scrollbar { display: none; }
+      .part-chip { flex-shrink: 0; height: 30px; }
+      .pm-row {
+        grid-template-columns: 7px 86px 10px 1fr auto;
+        gap: 5px;
+        padding: 8px 4px;
+      }
+      .pm-from, .pm-to { font-size: 10.2px; }
+      .pm-tag { font-size: 9px; padding: 1px 4px; }
+      .bs-foot { padding: 8px 12px; }
+
       body.mobile-drawer-open .build-sheet {
         opacity: 0;
         pointer-events: none;
       }
       .side-drawer, .side-drawer.wiring-drawer {
-        top: 52px;
+        top: calc(54px + env(safe-area-inset-top, 0px));
         left: 8px;
         right: 8px;
         width: auto;
-        bottom: 58px;
+        bottom: calc(60px + env(safe-area-inset-bottom, 0px));
       }
-      .callout-card { left: 8px; right: 8px; bottom: 58px; width: auto; }
-      .dock-wrap { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 16px); }
-      .dock { padding: 3px; gap: 2px; }
-      .dock button { height: 32px; padding: 0 9px; font-size: 11.5px; }
+      .callout-card {
+        left: 8px;
+        right: 8px;
+        bottom: calc(106px + env(safe-area-inset-bottom, 0px));
+        width: auto;
+      }
+
+      /* Clean, non-clipping mobile bottom navigation: 4 full-width primary mode tabs + floating layer/cam strip */
+      .dock-wrap {
+        left: 8px;
+        right: 8px;
+        transform: none;
+        width: auto;
+        max-width: none;
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        align-items: stretch;
+        gap: 6px;
+      }
+      .explode-rail {
+        align-self: center;
+      }
+      .dock {
+        width: 100%;
+        max-width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 3px;
+        padding: 4px;
+        overflow: visible;
+      }
+      .dock button[data-mode] {
+        justify-content: center;
+        height: 38px;
+        padding: 0 4px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      /* Move secondary layer & camera buttons out of the 4-tab primary bar into a clean horizontal subbar */
+      .dock .divider,
+      .dock button.layer-btn,
+      .dock button[data-orbit],
+      .dock .spin-btn {
+        display: none !important;
+      }
+      .mob-subbar.visible {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 6px;
+        border: 1px solid var(--border-strong);
+        background: var(--vellum);
+        box-shadow: 0 2px 10px rgba(20, 22, 26, 0.06);
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .mob-subbar::-webkit-scrollbar { display: none; }
+      .mob-subbar button {
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 4px;
+        border: none;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .mob-subbar button.active {
+        background: var(--active-bg);
+        color: var(--active-ink);
+      }
+      .mob-subbar .m-div {
+        width: 1px;
+        height: 16px;
+        background: var(--hairline);
+        flex-shrink: 0;
+        margin: 0 2px;
+      }
+      .part-pin {
+        width: 26px;
+        height: 26px;
+        font-size: 11px;
+      }
       .hint { display: none; }
     }
   </style>
@@ -982,7 +1159,7 @@
         </svg>
       </button>
       <a class="top-btn" href="./simulator.html" title="Live 3D &amp; AI Simulator">3D Sim</a>
-      <a class="top-btn icon-only" href="https://github.com/SamJU25/NekoRover" target="_blank" rel="noopener" title="View on GitHub" aria-label="View on GitHub">
+      <a class="top-btn icon-only mob-hide" href="https://github.com/SamJU25/NekoRover" target="_blank" rel="noopener" title="View on GitHub" aria-label="View on GitHub">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z" />
         </svg>
@@ -1000,6 +1177,7 @@
     <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite · 3W Spk</span></div>
     <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">2× 600mAh 25C · 5A BMS</span></div>
     <div class="spec-row"><span class="spec-k">Harness</span><span class="spec-v">57 routed wires · 7 resistors</span></div>
+    <div class="spec-row"><span class="spec-k">Source</span><span class="spec-v"><a href="https://github.com/SamJU25/NekoRover" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">GitHub Repo &rarr;</a></span></div>
   </aside>
 
   <!-- Docked Left Architectural Build Manual (Build mode) -->
@@ -1018,8 +1196,15 @@
           <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step (Right Arrow)" aria-label="Next step">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
           </button>
+          <button id="bsCollapseBtn" class="bs-collapse-btn" type="button" title="Collapse or expand sheet" aria-label="Collapse or expand sheet">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6L8 10.5 12.5 6"/></svg>
+          </button>
         </div>
       </div>
+    </div>
+    <div id="bsMobTabs" class="bs-mob-tabs" role="tablist">
+      <button class="bs-mob-tab active" type="button" data-mtab="mount">Mount &amp; Parts</button>
+      <button class="bs-mob-tab" type="button" data-mtab="wiring">Pin-to-Pin Wiring</button>
     </div>
     <div id="bsScroll" class="bs-scroll"></div>
     <div class="bs-foot">
@@ -1109,6 +1294,17 @@
       <span>Closed</span>
       <input id="explodeSlider" type="range" min="0" max="1" step="0.005" value="1" aria-label="Explode amount" />
       <span>Open</span>
+    </div>
+    <div id="mobSubbar" class="mob-subbar" role="toolbar" aria-label="Layer and camera controls">
+      <button id="mShellBtn" type="button">Shell: On</button>
+      <button id="mWiresBtn" type="button">Wires: On</button>
+      <button id="mPinsBtn" type="button">Pins: On</button>
+      <span class="m-div" aria-hidden="true"></span>
+      <button type="button" data-morbit="34deg 70deg 0.36m">Hero</button>
+      <button type="button" data-morbit="0deg 78deg 0.34m">Front</button>
+      <button type="button" data-morbit="90deg 80deg 0.36m">Side</button>
+      <button type="button" data-morbit="180deg 74deg 0.36m">Rear</button>
+      <button type="button" data-morbit="0deg 8deg 0.40m">Top</button>
     </div>
     <div class="dock" role="toolbar" aria-label="View modes, layers, and camera presets">
       <button class="active" type="button" data-mode="shell">Shell</button>
@@ -1383,6 +1579,12 @@
     const bsWiringBtn = document.getElementById("bsWiringBtn");
     const prevStepBtn = document.getElementById("prevStepBtn");
     const nextStepBtn = document.getElementById("nextStepBtn");
+    const bsCollapseBtn = document.getElementById("bsCollapseBtn");
+    const bsMobTabs = document.getElementById("bsMobTabs");
+    const mobSubbar = document.getElementById("mobSubbar");
+    const mShellBtn = document.getElementById("mShellBtn");
+    const mWiresBtn = document.getElementById("mWiresBtn");
+    const mPinsBtn = document.getElementById("mPinsBtn");
     const layerDivider = document.getElementById("layerDivider");
     const shellLayerBtn = document.getElementById("shellLayerBtn");
     const wiresLayerBtn = document.getElementById("wiresLayerBtn");
@@ -1409,6 +1611,7 @@
       wTab: "gpio",
       wSearch: "",
       wFilter: "All",
+      mobStepTab: "mount",
       checked: savedState.checked || {},
     };
 
@@ -1559,6 +1762,18 @@
       const pinLabels = { on: "Pins: On", off: "Pins: Off", step: "Pins: Step", all: "Pins: All" };
       pinsLayerBtn.textContent = pinLabels[state.pinMode] || "Pins";
       pinsLayerBtn.classList.toggle("active", state.pinMode !== "off");
+
+      // Mirror layer states into mobile subbar (visible in X-Ray & Exploded; hidden in Build/Shell to keep screen clean)
+      if (mShellBtn) {
+        mShellBtn.textContent = shellLabels[state.shellLayer];
+        mShellBtn.classList.toggle("active", state.shellLayer !== "opaque");
+        mWiresBtn.textContent = state.showWires ? "Wires: On" : "Wires: Off";
+        mWiresBtn.classList.toggle("active", state.showWires);
+        mWiresBtn.style.display = wireMats.length > 0 ? "inline-flex" : "none";
+        mPinsBtn.textContent = pinLabels[state.pinMode] || "Pins";
+        mPinsBtn.classList.toggle("active", state.pinMode !== "off");
+        mobSubbar.classList.toggle("visible", state.mode === "xray" || state.mode === "exploded");
+      }
     }
 
     viewer.addEventListener("load", () => {
@@ -1691,10 +1906,13 @@
         if (focusCamera) {
           pauseAutoRotate();
           snapTurntableZero();
+          // On mobile, close full-screen Parts/Wiring drawer immediately so user sees the focused 3D part!
+          if (window.innerWidth <= 860 && (partsPanel.classList.contains("open") || wiringPanel.classList.contains("open"))) {
+            openDrawer(null);
+          }
           if (state.mode === "shell") {
             setMode("xray");
           } else if (state.mode === "build" && state.shellLayer === "opaque" && ![1, 2, 3, 4, 6, 12].includes(part.num)) {
-            // Auto-ghost shell if user inspects an internal part while shell is opaque (e.g. Step 07)
             state.shellLayer = "ghost";
             applyLayers();
           }
@@ -1729,6 +1947,7 @@
       modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
       buildSheet.classList.toggle("open", mode === "build");
       document.body.classList.toggle("mobile-build", mode === "build");
+      if (mode !== "build") document.body.classList.remove("mobile-sheet-collapsed");
 
       if (mode === "shell") {
         state.shellLayer = "opaque";
@@ -1759,7 +1978,7 @@
         hintText.textContent = "X-Ray · Toggle Shell / Wires / Pins · Click any # pin to inspect";
       } else if (mode === "exploded") {
         state.shellLayer = "opaque";
-        state.pinMode = "on";
+        state.pinMode = window.innerWidth <= 640 ? "off" : "on";
         pauseAutoRotate();
         snapTurntableZero();
         animateExplodeTo(1, 900);
@@ -1859,8 +2078,20 @@
       }).join("");
 
       const wireSecTitle = state.stepIndex === 6 ? "Pre-power verification" : "Pin-to-pin wiring";
+      const isMob = window.innerWidth <= 860;
+      const showMount = !isMob || state.mobStepTab === "mount";
+      const showWire  = !isMob || state.mobStepTab === "wiring";
+
+      if (bsMobTabs) {
+        bsMobTabs.querySelectorAll(".bs-mob-tab").forEach((t) => {
+          const isW = t.dataset.mtab === "wiring";
+          if (isW) t.textContent = `Wiring (${step.wires.length})`;
+          t.classList.toggle("active", t.dataset.mtab === state.mobStepTab);
+        });
+      }
 
       bsScroll.innerHTML = `
+        ${showMount ? `
         <div class="bs-sec">
           <div class="bs-label-row">
             <span class="bs-label"><span class="bs-sec-idx">01</span> Parts</span>
@@ -1873,13 +2104,14 @@
             <span class="bs-label"><span class="bs-sec-idx">02</span> Mechanical mount</span>
           </div>
           <ol class="mount-list">${mountHtml}</ol>
-        </div>
+        </div>` : ""}
+        ${showWire ? `
         <div class="bs-sec">
           <div class="bs-label-row">
             <span class="bs-label"><span class="bs-sec-idx">03</span> ${wireSecTitle}</span>
           </div>
           <div class="pin-matrix">${wiresHtml}</div>
-        </div>
+        </div>` : ""}
         ${step.caution ? `<div class="bs-sec"><div class="caution-strip">${SVG_WARN}<span>${step.caution}</span></div></div>` : ""}
       `;
 
@@ -2064,6 +2296,36 @@
     modeButtons.forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.mode)));
     prevStepBtn.addEventListener("click", () => applyBuildStep(state.stepIndex - 1, true));
     nextStepBtn.addEventListener("click", () => applyBuildStep(state.stepIndex + 1, true));
+    bsCollapseBtn.addEventListener("click", () => {
+      document.body.classList.toggle("mobile-sheet-collapsed");
+    });
+    bsMobTabs.querySelectorAll(".bs-mob-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mobStepTab = btn.dataset.mtab;
+        renderBuildSheet();
+      });
+    });
+    mShellBtn.addEventListener("click", () => shellLayerBtn.click());
+    mWiresBtn.addEventListener("click", () => wiresLayerBtn.click());
+    mPinsBtn.addEventListener("click", () => pinsLayerBtn.click());
+    mobSubbar.querySelectorAll("button[data-morbit]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        pauseAutoRotate();
+        snapTurntableZero();
+        const base = btn.dataset.morbit;
+        lastCameraPreset = base;
+        if (state.mode === "exploded") {
+          viewer.cameraTarget = "0m 0.130m 0m";
+          viewer.cameraOrbit = scaledOrbit(base.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 2.65).toFixed(2)}m`));
+        } else {
+          viewer.cameraTarget = "auto auto auto";
+          viewer.cameraOrbit = scaledOrbit(base);
+        }
+      });
+    });
+    window.addEventListener("resize", () => {
+      if (state.mode === "build") renderBuildSheet();
+    });
 
     bsResetBtn.addEventListener("click", () => {
       state.selectedPart = null;

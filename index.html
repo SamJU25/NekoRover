@@ -330,7 +330,206 @@
       box-shadow: 0 1px 4px rgba(20, 22, 26, 0.25);
     }
 
+    /* 3D-tracked numbered assembly pins (visible in X-Ray & Exploded modes) */
+    .part-pin {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      background: rgba(20, 22, 26, 0.86);
+      color: #f7f8fa;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      box-shadow: 0 2px 8px rgba(20, 22, 26, 0.28);
+      transition: transform 0.14s ease, background 0.14s ease, opacity 0.18s ease;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    model-viewer.show-pins .part-pin {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .part-pin:hover,
+    .part-pin.selected {
+      transform: scale(1.22);
+      background: #0077b6;
+      border-color: #ffffff;
+      z-index: 4;
+    }
+
+    /* Subtle floating part-detail card when a numbered pin is selected */
+    .callout-card {
+      position: fixed;
+      left: 28px;
+      bottom: 84px;
+      width: 296px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: rgba(250, 250, 252, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 10px 28px rgba(20, 22, 26, 0.10);
+      z-index: 11;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .callout-card.open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .callout-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .callout-num {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--active-ink);
+      background: var(--active-bg);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    .callout-sku {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .callout-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 3px;
+    }
+
+    .callout-note {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink-secondary);
+    }
+
+    /* Scrollable numbered assembly guide drawer */
+    .parts-panel {
+      position: fixed;
+      top: 72px;
+      right: 28px;
+      width: 316px;
+      max-height: calc(100vh - 168px);
+      overflow-y: auto;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: rgba(250, 250, 252, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(20, 22, 26, 0.10);
+      z-index: 12;
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .parts-panel.open {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .parts-panel-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      padding: 2px 4px 8px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .parts-panel-title span:last-child {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+
+    .part-row {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 7px;
+      padding: 6px 8px;
+      display: grid;
+      grid-template-columns: 24px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .part-row:hover {
+      background: rgba(20, 22, 26, 0.05);
+    }
+
+    .part-row.selected {
+      background: rgba(20, 22, 26, 0.08);
+      border-color: rgba(20, 22, 26, 0.16);
+    }
+
+    .part-row-n {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--active-bg);
+      color: var(--active-ink);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .part-row-t {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+
+    .part-row-s {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
     @media (max-width: 600px) {
+      .callout-card { left: 14px; right: 14px; bottom: 78px; width: auto; }
+      .parts-panel { left: 14px; right: 14px; width: auto; max-height: 55vh; }
       .topbar { padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px; }
       .identity h1 { font-size: 17px; }
       .identity .meta { font-size: 10px; }
@@ -353,13 +552,16 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.0 · 23 Parts</div>
+      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.2 · 24 Parts</div>
     </div>
 
     <div class="top-actions">
       <a class="icon-btn" href="./simulator.html" title="Live 3D &amp; AI Simulator" aria-label="Open Live 3D Simulator" style="width:auto;padding:0 12px;gap:6px;font-size:12px;font-weight:600;text-decoration:none;">
         <span>3D Sim</span>
       </a>
+      <button id="partsBtn" class="icon-btn" type="button" title="Numbered assembly guide (1–24)" aria-label="Assembly parts guide" aria-expanded="false" style="width:auto;padding:0 11px;gap:6px;font-size:12px;font-weight:500;">
+        <span>Parts (24)</span>
+      </button>
       <button id="specsBtn" class="icon-btn" type="button" title="Hardware specs" aria-label="Hardware specs" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="9" />
@@ -383,14 +585,31 @@
     <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR · MPU6050</span></div>
     <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite · 3W Spk</span></div>
     <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">2× 600mAh 25C · 5A BMS</span></div>
-    <div class="spec-row"><span class="spec-k">Assembly</span><span class="spec-v">23 parts · 13 screws · wired</span></div>
+    <div class="spec-row"><span class="spec-k">Assembly</span><span class="spec-v">24 parts · 13 screws · wired</span></div>
   </aside>
+
+  <aside id="partsPanel" class="parts-panel" aria-label="Numbered assembly guide">
+    <div class="parts-panel-title">
+      <span>Assembly guide</span>
+      <span>Click # to inspect</span>
+    </div>
+    <div id="partsList"></div>
+  </aside>
+
+  <div id="calloutCard" class="callout-card" role="status" aria-live="polite">
+    <div class="callout-head">
+      <span id="calloutNum" class="callout-num">#1</span>
+      <span id="calloutSku" class="callout-sku">RBD-2789</span>
+    </div>
+    <div id="calloutTitle" class="callout-title">Part title</div>
+    <div id="calloutNote" class="callout-note">Assembly instruction</div>
+  </div>
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=61"
+    src="cad/neko_rover_web.glb?v=62"
     poster="renders/hero.png"
-    alt="NekoRover 4WD v6.1 3D Model with all 23 internal components, screws, and routed wiring"
+    alt="NekoRover 4WD v6.2 3D Model with all 24 numbered parts, 13 screws, and connected wiring"
     camera-controls
     auto-rotate
     auto-rotate-delay="1400"
@@ -425,6 +644,7 @@
       <button class="active" type="button" data-mode="shell">Shell</button>
       <button type="button" data-mode="xray">X-Ray</button>
       <button type="button" data-mode="exploded">Exploded</button>
+      <button id="pinsBtn" type="button" title="Toggle part numbers" aria-pressed="true" style="display:none;">#</button>
       <span class="divider" aria-hidden="true"></span>
       <button id="spinBtn" class="spin-btn spinning" type="button" title="Pause rotation" aria-label="Pause rotation">
         <svg id="iconPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -449,7 +669,124 @@
     const spinBtn = document.getElementById("spinBtn");
     const specsBtn = document.getElementById("specsBtn");
     const specPanel = document.getElementById("specPanel");
+    const partsBtn = document.getElementById("partsBtn");
+    const partsPanel = document.getElementById("partsPanel");
+    const partsList = document.getElementById("partsList");
+    const pinsBtn = document.getElementById("pinsBtn");
+    const calloutCard = document.getElementById("calloutCard");
+    const calloutNum = document.getElementById("calloutNum");
+    const calloutSku = document.getElementById("calloutSku");
+    const calloutTitle = document.getElementById("calloutTitle");
+    const calloutNote = document.getElementById("calloutNote");
     const isPortraitMobile = () => window.innerWidth < 600;
+
+    let calloutData = [];
+    let pinsEnabled = true;
+    let selectedNum = null;
+
+    function selectPart(num, focusCamera = false) {
+      selectedNum = (selectedNum === num && !focusCamera) ? null : num;
+      const part = calloutData.find((p) => p.num === selectedNum);
+      viewer.querySelectorAll(".part-pin").forEach((el) => {
+        el.classList.toggle("selected", Number(el.dataset.num) === selectedNum);
+      });
+      partsList.querySelectorAll(".part-row").forEach((el) => {
+        el.classList.toggle("selected", Number(el.dataset.num) === selectedNum);
+      });
+      if (part) {
+        calloutNum.textContent = `#${part.num}`;
+        calloutSku.textContent = part.sku;
+        calloutTitle.textContent = part.title;
+        calloutNote.textContent = part.note;
+        calloutCard.classList.add("open");
+        if (focusCamera) {
+          if (activeMode === "shell") setMode("exploded");
+          const p = lerpPos(part.closed, part.exploded, currentExplode);
+          viewer.cameraTarget = `${p[0].toFixed(4)}m ${p[1].toFixed(4)}m ${p[2].toFixed(4)}m`;
+        }
+      } else {
+        calloutCard.classList.remove("open");
+      }
+    }
+
+    function lerpPos(a, b, f) {
+      const s = f * f * (3 - 2 * f);
+      return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
+    }
+
+    function updateHotspotPositions(f) {
+      for (const part of calloutData) {
+        const p = lerpPos(part.closed, part.exploded, f);
+        if (typeof viewer.updateHotspot === "function") {
+          viewer.updateHotspot({
+            name: `hotspot-${part.num}`,
+            position: `${p[0].toFixed(4)}m ${p[1].toFixed(4)}m ${p[2].toFixed(4)}m`,
+          });
+        }
+      }
+    }
+
+    function syncPinVisibility() {
+      const show = pinsEnabled && (activeMode === "xray" || activeMode === "exploded");
+      viewer.classList.toggle("show-pins", show);
+      pinsBtn.style.display = (activeMode === "xray" || activeMode === "exploded") ? "inline-flex" : "none";
+      pinsBtn.classList.toggle("active", pinsEnabled);
+      pinsBtn.setAttribute("aria-pressed", String(pinsEnabled));
+      if (!show && activeMode === "shell") {
+        selectedNum = null;
+        calloutCard.classList.remove("open");
+      }
+    }
+
+    fetch("cad/part_callouts.json?v=62")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data || !Array.isArray(data.parts)) return;
+        calloutData = data.parts;
+        for (const part of calloutData) {
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = "part-pin";
+          pin.slot = `hotspot-${part.num}`;
+          pin.dataset.num = String(part.num);
+          pin.dataset.position = `${part.closed[0]}m ${part.closed[1]}m ${part.closed[2]}m`;
+          pin.dataset.normal = "0m 1m 0m";
+          pin.textContent = String(part.num);
+          pin.title = `#${part.num} ${part.title} (${part.sku})`;
+          pin.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            selectPart(part.num, false);
+          });
+          viewer.appendChild(pin);
+
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "part-row";
+          row.dataset.num = String(part.num);
+          row.innerHTML = `<span class="part-row-n">${part.num}</span><span class="part-row-t">${part.title}</span><span class="part-row-s">${part.sku}</span>`;
+          row.addEventListener("click", () => selectPart(part.num, true));
+          partsList.appendChild(row);
+        }
+        updateHotspotPositions(currentExplode);
+        syncPinVisibility();
+      })
+      .catch(() => {});
+
+    pinsBtn.addEventListener("click", () => {
+      pinsEnabled = !pinsEnabled;
+      syncPinVisibility();
+    });
+
+    partsBtn.addEventListener("click", () => {
+      const open = partsPanel.classList.toggle("open");
+      partsBtn.classList.toggle("active", open);
+      partsBtn.setAttribute("aria-expanded", String(open));
+      if (open && specPanel.classList.contains("open")) {
+        specPanel.classList.remove("open");
+        specsBtn.classList.remove("active");
+        specsBtn.setAttribute("aria-expanded", "false");
+      }
+    });
 
     function scaledOrbit(orbitStr) {
       if (!isPortraitMobile()) return orbitStr;
@@ -528,6 +865,7 @@
       const d = (viewer.duration && Number.isFinite(viewer.duration) && viewer.duration > 0) ? viewer.duration : animDuration;
       viewer.currentTime = currentExplode * (d - 0.001);
       viewer.pause();
+      updateHotspotPositions(currentExplode);
     }
 
     function animateExplodeTo(target, ms = 900) {
@@ -578,7 +916,7 @@
         if (prevMode === "exploded") {
           viewer.cameraOrbit = scaledOrbit(lastCameraPreset);
         }
-        hintText.textContent = "X-Ray · 23 parts · 13 screws · FPC ribbon & routed wiring";
+        hintText.textContent = "X-Ray · 24 numbered parts · 13 screws · FPC ribbon & routed wiring";
       } else {
         applyXray(false);
         animateExplodeTo(1, 950);
@@ -587,8 +925,9 @@
         viewer.cameraTarget = "0m 0.082m 0m";
         viewer.cameraOrbit = scaledOrbit("38deg 66deg 0.76m");
         viewButtons.forEach((b) => b.classList.remove("active"));
-        hintText.textContent = "Exploded teardown · Drag slider to scrub assembly";
+        hintText.textContent = "Exploded teardown · Click any # pin for assembly info";
       }
+      syncPinVisibility();
     }
 
     modeButtons.forEach((btn) => {
@@ -646,13 +985,27 @@
       const open = specPanel.classList.toggle("open");
       specsBtn.classList.toggle("active", open);
       specsBtn.setAttribute("aria-expanded", String(open));
+      if (open && partsPanel.classList.contains("open")) {
+        partsPanel.classList.remove("open");
+        partsBtn.classList.remove("active");
+        partsBtn.setAttribute("aria-expanded", "false");
+      }
     });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && specPanel.classList.contains("open")) {
-        specPanel.classList.remove("open");
-        specsBtn.classList.remove("active");
-        specsBtn.setAttribute("aria-expanded", "false");
-        specsBtn.focus();
+      if (e.key === "Escape") {
+        if (specPanel.classList.contains("open")) {
+          specPanel.classList.remove("open");
+          specsBtn.classList.remove("active");
+          specsBtn.setAttribute("aria-expanded", "false");
+        }
+        if (partsPanel.classList.contains("open")) {
+          partsPanel.classList.remove("open");
+          partsBtn.classList.remove("active");
+          partsBtn.setAttribute("aria-expanded", "false");
+        }
+        if (calloutCard.classList.contains("open")) {
+          selectPart(null, false);
+        }
       }
     });
 
@@ -661,6 +1014,11 @@
         specPanel.classList.remove("open");
         specsBtn.classList.remove("active");
         specsBtn.setAttribute("aria-expanded", "false");
+      }
+      if (partsPanel.classList.contains("open") && !partsPanel.contains(e.target) && !partsBtn.contains(e.target)) {
+        partsPanel.classList.remove("open");
+        partsBtn.classList.remove("active");
+        partsBtn.setAttribute("aria-expanded", "false");
       }
     });
   </script>

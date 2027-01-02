@@ -179,6 +179,12 @@ void behaviorBrainTask(void* /*param*/) {
         slept_from_dark  = false;
         next_cam_peek_ms = now + 30000u;
     };
+    auto cancelVoiceListening = [&]() {
+        if (voice_listening || VoiceCommands::isListening()) {
+            voice_listening = false;
+            VoiceCommands::cancelListening();
+        }
+    };
 
     // Bond-aware wake-up greeting smile + chirp
     const uint8_t boot_bond = computeBondTier();
@@ -194,7 +200,7 @@ void behaviorBrainTask(void* /*param*/) {
         // 1. Apply external mode / emotion commands (from Web/BLE)
         if (g_ext.mode_dirty.exchange(false)) {
             last_interaction_ms = now_ms;
-            voice_listening     = false;
+            cancelVoiceListening();
             mood.mode           = static_cast<PetMode>(g_ext.mode_req.load());
             prim.type           = PrimitiveType::None;
             if (mood.mode == PetMode::Follow && !sens.charging &&
@@ -259,7 +265,7 @@ void behaviorBrainTask(void* /*param*/) {
 
         // Rising-edge USB-C Charging plug-in -> joyful Happy greeting, save memory, then cozy Relaxed!
         if (sens.charging && !was_charging) {
-            voice_listening = false;
+            cancelVoiceListening();
             prim.type       = PrimitiveType::None;
             is_sleeping     = false;
             clearDarkSleep(now_ms);
@@ -297,7 +303,7 @@ void behaviorBrainTask(void* /*param*/) {
         // 3. Process Tier-0 Safety Events (highest priority emotion & sound reaction)
         SafetyEvent sev{};
         while (EventQueues::recvSafety(sev)) {
-            voice_listening   = false;
+            cancelVoiceListening();
             prim.type         = PrimitiveType::None;
             is_sleeping       = false;
             clearDarkSleep(now_ms);
@@ -397,7 +403,7 @@ void behaviorBrainTask(void* /*param*/) {
         // 4. Process Tier-1 Touch Events (TTP223 roof gestures)
         TouchEvent tev{};
         while (EventQueues::recvTouch(tev)) {
-            voice_listening = false;
+            cancelVoiceListening();
             // Ignore roof pet-touch gestures while upside-down (roof rests directly on desk!)
             if (is_flipped && (tev.type == TouchEventType::Tap || tev.type == TouchEventType::Pet ||
                                tev.type == TouchEventType::CuddleStart || tev.type == TouchEventType::CuddleEnd ||
@@ -742,7 +748,7 @@ void behaviorBrainTask(void* /*param*/) {
             last_startle_seq = aud.startle_seq;
             // Real Night Mode: never wake from Sleep on ambient night noises (door slam / cough)!
             if (!is_sleeping) {
-                voice_listening = false;
+                cancelVoiceListening();
                 mood.arousal    = clamp01(mood.arousal + 0.65f);
                 evolveTrait(mood.trait_bold, -0.004f);
                 setEmoHold(EmotionId::Shocked, 2000u, now_ms);
@@ -754,7 +760,7 @@ void behaviorBrainTask(void* /*param*/) {
             last_clap_seq = aud.clap_seq;
             if (!is_flipped && !is_sleeping && mood.mode != PetMode::Dance) {
                 last_interaction_ms = now_ms;
-                voice_listening     = false;
+                cancelVoiceListening();
                 mood.arousal        = clamp01(mood.arousal + 0.35f);
                 mood.boredom        = clamp01(mood.boredom - 0.50f);
                 evolveTrait(mood.trait_playful, +0.005f);

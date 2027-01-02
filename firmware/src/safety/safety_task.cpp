@@ -461,7 +461,7 @@ bool start(bool brownout_boot) {
     SafetySensors::init(cfg);
 
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        safetyMotorTask, "SafetyMotor", 4096, nullptr, 6, nullptr, 1);
+        safetyMotorTask, "SafetyMotor", 5120, nullptr, 6, nullptr, 1);
     return ok == pdPASS;
 }
 

@@ -20,8 +20,8 @@ constexpr uint32_t kSampleRateHz       = 16000u;
 constexpr uint8_t  kFeatureSize        = 40u;
 constexpr uint8_t  kFeatureDurationMs  = 30u;
 constexpr uint8_t  kFeatureStepMs      = 10u;
-constexpr size_t   kTensorArenaSize    = 64u * 1024u;  // 64 KB in Octal PSRAM
-constexpr size_t   kVarArenaSize       = 8u * 1024u;   // 8 KB in Octal PSRAM for streaming state vars
+constexpr size_t   kTensorArenaSize    = 96u * 1024u;  // 96 KB in Octal PSRAM (headroom for MixedNet)
+constexpr size_t   kVarArenaSize       = 32u * 1024u;  // 32 KB in Octal PSRAM for streaming state vars
 constexpr size_t   kSlidingWindowSize  = 5u;
 constexpr uint8_t  kProbCutoff         = 217u;         // ~0.85 probability threshold (0..255)
 constexpr uint32_t kCooldownMs         = 1500u;
@@ -112,6 +112,9 @@ bool pushFeatureSlice(const int8_t feat[kFeatureSize]) {
         prob = g_output->data.uint8[0];
     } else if (g_output->type == kTfLiteInt8) {
         const int v = static_cast<int>(g_output->data.int8[0]) + 128;
+        prob = static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
+    } else if (g_output->type == kTfLiteFloat32) {
+        const int v = static_cast<int>(g_output->data.f[0] * 255.0f + 0.5f);
         prob = static_cast<uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
     }
 
@@ -208,15 +211,25 @@ bool init() {
 
     g_input  = g_interpreter->input(0);
     g_output = g_interpreter->output(0);
-    if (!g_input || !g_output || g_input->type != kTfLiteInt8 ||
+    const bool valid_out_type =
+        g_output && (g_output->type == kTfLiteUInt8 ||
+                     g_output->type == kTfLiteInt8 ||
+                     g_output->type == kTfLiteFloat32) &&
+        g_output->bytes >= 1u;
+    if (!g_input || !valid_out_type || g_input->type != kTfLiteInt8 ||
         g_input->dims->size != 3 || g_input->dims->data[2] != kFeatureSize) {
-        Serial.println("[WAKE] Unexpected hey_neko input/output tensor shape!");
+        Serial.println("[WAKE] Unexpected hey_neko input/output tensor shape or type!");
         cleanup();
         return false;
     }
 
     g_stride_frames = g_input->dims->data[1];
-    if (g_stride_frames < 1 || g_stride_frames > 8) g_stride_frames = 3;
+    if (g_stride_frames < 1 || g_stride_frames > 8 ||
+        g_input->bytes < static_cast<size_t>(g_stride_frames) * kFeatureSize) {
+        Serial.println("[WAKE] hey_neko input tensor byte size mismatch!");
+        cleanup();
+        return false;
+    }
 
     reset();
     g_ready = true;
@@ -251,6 +264,10 @@ bool processAudio(const int16_t* pcm, size_t num_samples) {
     while (offset < num_samples) {
         const size_t space = (sizeof(g_pcm_buf) / sizeof(g_pcm_buf[0])) - g_pcm_fill;
         const size_t copy  = (num_samples - offset < space) ? (num_samples - offset) : space;
+        if (copy == 0u) {
+            g_pcm_fill = 0u;
+            break;
+        }
         memcpy(g_pcm_buf + g_pcm_fill, pcm + offset, copy * sizeof(int16_t));
         g_pcm_fill += copy;
         offset     += copy;

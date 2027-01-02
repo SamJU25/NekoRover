@@ -22,6 +22,10 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 
 ## Features
 
+<p align="center">
+  <img src="renders/expressions.png" width="100%" alt="All 22 NekoRover cyan-blue animated expressions" />
+</p>
+
 | Feature | Description |
 | :--- | :--- |
 | 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy in cyan-blue on the 1.69" IPS display, drawn from a 280×240 Octal PSRAM canvas with ping-pong DMA at 40 MHz SPI, clean loop wraps, occasional double-blinks, and subtle voice bounce |

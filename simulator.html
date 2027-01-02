@@ -432,12 +432,51 @@ function playVoice(cue, fromUserGesture = false) {
   playVoiceNow(cue);
 }
 
+const VOICE_PACK_MAP = {
+  wake: 'wake', happy: 'wake', purr: 'happy_purr', excited: 'excited',
+  curious: 'curious', gasp: 'gasp', grumpy: 'grumpy', yawn: 'yawn',
+  love: 'affection', dizzy: 'dizzy', hum: 'pairing', beg: 'low_batt',
+  listening: 'listening'
+};
+const voiceBuffers = {};
+let voicePackLoaded = false;
+
+function preloadVoicePack() {
+  if (!audioCtx || voicePackLoaded) return;
+  voicePackLoaded = true;
+  const uniqueFiles = [...new Set(Object.values(VOICE_PACK_MAP))];
+  uniqueFiles.forEach(name => {
+    fetch(`./assets/voice_pack/${name}.wav`)
+      .then(r => r.ok ? r.arrayBuffer() : null)
+      .then(ab => ab ? audioCtx.decodeAudioData(ab) : null)
+      .then(buf => { if (buf) voiceBuffers[name] = buf; })
+      .catch(() => {});
+  });
+}
+
 function playVoiceNow(cue) {
   if (!audioCtx || audioCtx.state !== 'running') return;
+  preloadVoicePack();
   const now = audioCtx.currentTime + 0.01;
   const j = 0.96 + Math.random() * 0.08; // subtle musical pitch variation
-  voiceActiveUntil = performance.now() + 420;
+  voiceActiveUntil = performance.now() + 450;
   document.getElementById('elVoice').textContent = cue.toUpperCase();
+
+  // Play 100% offline Klatt vocal-tract WAV clip (exact 1:1 match with ESP32-S3 IMA-ADPCM voice pack!)
+  const clipName = VOICE_PACK_MAP[cue] || 'listening';
+  const clipBuf = voiceBuffers[clipName];
+  if (clipBuf) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = clipBuf;
+    src.playbackRate.value = j;
+    const g = audioCtx.createGain();
+    g.gain.value = 0.58;
+    src.connect(g);
+    g.connect(audioCtx.destination);
+    src.start(now);
+    voiceActiveUntil = performance.now() + Math.round((clipBuf.duration / j) * 1000);
+    return;
+  }
 
   switch (cue) {
     case 'wake':

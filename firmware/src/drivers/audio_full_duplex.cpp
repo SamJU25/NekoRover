@@ -1,4 +1,5 @@
 #include "drivers/audio_full_duplex.h"
+#include "assets/voice_pack.h"
 #include "config/pins.h"
 #include "core/shared_state.h"
 #include "drivers/motor_drv8833.h"
@@ -125,6 +126,114 @@ inline float nextNoise(uint32_t& s) {
     return (static_cast<float>(s & 0xFFFFu) / 32767.5f) - 1.0f;
 }
 
+// =============================================================================
+// 1b. Zero-Alloc 4-bit IMA-ADPCM Voice Pack Player (100% Offline Studio Clips!)
+// =============================================================================
+static constexpr int8_t kImaIdxTab[16] = {
+    -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8
+};
+static constexpr int16_t kImaStepTab[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
+    34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
+    157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
+    724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024,
+    3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899,
+    15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
+};
+
+struct AdpcmPlayer {
+    const VoiceAdpcmClip* clip     = nullptr;
+    bool                  active   = false;
+    int32_t               pred     = 0;
+    int32_t               step_idx = 0;
+    uint32_t              dec_idx  = 0;
+    int16_t               prev_s   = 0;
+    int16_t               cur_s    = 0;
+    float                 frac_pos = 0.0f;
+    float                 rate     = 1.0f;
+
+    int16_t decodeNext() {
+        if (!clip || dec_idx >= clip->num_samples) return 0;
+        const uint8_t byte   = clip->data[dec_idx >> 1];
+        const uint8_t nibble = (dec_idx & 1u) ? (byte >> 4) : (byte & 0x0Fu);
+        ++dec_idx;
+        const int32_t step = kImaStepTab[step_idx];
+        int32_t       diff = step >> 3;
+        if (nibble & 4u) diff += step;
+        if (nibble & 2u) diff += (step >> 1);
+        if (nibble & 1u) diff += (step >> 2);
+        pred = (nibble & 8u) ? (pred - diff) : (pred + diff);
+        if (pred > 32767) pred = 32767;
+        if (pred < -32768) pred = -32768;
+        step_idx += kImaIdxTab[nibble];
+        if (step_idx < 0) step_idx = 0;
+        if (step_idx > 88) step_idx = 88;
+        return static_cast<int16_t>(pred);
+    }
+
+    void start(VoiceClipId id, float pitch_rate) {
+        clip     = &getVoiceClip(id);
+        pred     = 0;
+        step_idx = 0;
+        dec_idx  = 0;
+        rate     = (pitch_rate < 0.80f) ? 0.80f : ((pitch_rate > 1.25f) ? 1.25f : pitch_rate);
+        prev_s   = 0;
+        cur_s    = decodeNext();
+        frac_pos = 0.0f;
+        active   = (clip && clip->data && clip->num_samples > 0);
+    }
+
+    void render(int32_t* out_32bit, size_t count, float gain) {
+        if (!active || gain <= 0.001f) {
+            memset(out_32bit, 0, count * sizeof(int32_t));
+            if (gain <= 0.001f) active = false;
+            return;
+        }
+        for (size_t i = 0; i < count; ++i) {
+            if (!active) {
+                out_32bit[i] = 0;
+                continue;
+            }
+            const float s = (static_cast<float>(prev_s) + (static_cast<float>(cur_s) - static_cast<float>(prev_s)) * frac_pos) * gain;
+            int32_t     v = static_cast<int32_t>(s);
+            if (v > 30400) v = 30400;
+            if (v < -30400) v = -30400;
+            out_32bit[i] = static_cast<int32_t>(static_cast<uint32_t>(v) << 16);
+            frac_pos += rate;
+            while (frac_pos >= 1.0f) {
+                frac_pos -= 1.0f;
+                prev_s = cur_s;
+                if (dec_idx >= clip->num_samples) {
+                    active = false;
+                    cur_s  = 0;
+                    break;
+                }
+                cur_s = decodeNext();
+            }
+        }
+    }
+};
+
+AdpcmPlayer g_adpcm;
+
+bool mapCueToVoiceClip(AudioCueId id, VoiceClipId& out) {
+    switch (id) {
+        case AudioCueId::WakeChirp:       out = VoiceClipId::Wake; return true;
+        case AudioCueId::HappyPurr:       out = VoiceClipId::HappyPurr; return true;
+        case AudioCueId::ExcitedChirp:    out = VoiceClipId::Excited; return true;
+        case AudioCueId::CuriousWarble:   out = VoiceClipId::Curious; return true;
+        case AudioCueId::StartledGasp:    out = VoiceClipId::Gasp; return true;
+        case AudioCueId::GrumpyGrumble:   out = VoiceClipId::Grumpy; return true;
+        case AudioCueId::SleepyYawn:      out = VoiceClipId::Yawn; return true;
+        case AudioCueId::AffectionSigh:   out = VoiceClipId::Affection; return true;
+        case AudioCueId::DizzyWhimper:    out = VoiceClipId::Dizzy; return true;
+        case AudioCueId::ListeningHmm:    out = VoiceClipId::Listening; return true;
+        case AudioCueId::LowBatteryChime: out = VoiceClipId::LowBatt; return true;
+        case AudioCueId::PairingChime:    out = VoiceClipId::Pairing; return true;
+        default: return false;
+    }
+}
+
 void loadCue(AudioCueId id, float jitter) {
     g_synth.seg_count   = 0;
     g_synth.seg_idx     = 0;
@@ -140,6 +249,14 @@ void loadCue(AudioCueId id, float jitter) {
             g_synth.segs[g_synth.seg_count++] = {f0, f1, ms, fm_hz, fm_d, am_hz, am_d, n_mix, w, fmt_hz};
         }
     };
+
+    g_adpcm.active = false;
+    VoiceClipId clip_id = VoiceClipId::Wake;
+    if (mapCueToVoiceClip(id, clip_id)) {
+        g_synth.active = false;
+        g_adpcm.start(clip_id, jitter);
+        return;
+    }
 
     switch (id) {
         case AudioCueId::WakeChirp:
@@ -233,6 +350,10 @@ void loadCue(AudioCueId id, float jitter) {
 }
 
 void renderSynthBlock(int32_t* out_32bit, size_t count, float gain) {
+    if (g_adpcm.active) {
+        g_adpcm.render(out_32bit, count, gain);
+        return;
+    }
     if (!g_synth.active || gain <= 0.001f) {
         memset(out_32bit, 0, count * sizeof(int32_t));
         if (gain <= 0.001f) g_synth.active = false;
@@ -383,7 +504,7 @@ void audioFullDuplexTask(void* /*param*/) {
             const bool high_prio = (ev.id == AudioCueId::StartledGasp ||
                                     ev.id == AudioCueId::ResetBeep ||
                                     ev.id == AudioCueId::ListeningHmm);
-            if (!g_synth.active || high_prio) {
+            if ((!g_synth.active && !g_adpcm.active) || high_prio) {
                 EventQueues::recvAudioCue(ev);
                 if (ev.id != AudioCueId::None) {
                     loadCue(ev.id, ev.pitch_jitter);
@@ -415,8 +536,9 @@ void audioFullDuplexTask(void* /*param*/) {
                 memset(tx_buf, 0, kBlockSamples * sizeof(int32_t));
             }
             g_synth.active = false;
+            g_adpcm.active = false;
         } else {
-            playing_now = g_synth.active && (gain > 0.001f);
+            playing_now = (g_synth.active || g_adpcm.active) && (gain > 0.001f);
             renderSynthBlock(tx_buf, kBlockSamples, gain);
         }
         if (playing_now) {

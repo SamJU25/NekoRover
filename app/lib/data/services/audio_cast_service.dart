@@ -7,14 +7,12 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Streams live 16 kHz, 16-bit signed mono PCM audio over NekoRover's
 /// dedicated Port 82 WebSocket (`ws://<host>:82/audio?token=<token>`).
-/// Supports:
-///   1. Live Phone Audio Cast (Android 10+ AudioPlaybackCapture — zero upload!)
-///   2. Local WAV/PCM file live streaming (zero flash storage on rover)
 class AudioCastService extends ChangeNotifier {
   static const _method = MethodChannel('com.samju25.nekorover/audio_cast');
   static const _events = EventChannel('com.samju25.nekorover/audio_cast_pcm');
 
   WebSocketChannel? _ws;
+  StreamSubscription<dynamic>? _wsSub;
   StreamSubscription<dynamic>? _pcmSub;
   bool _casting = false;
   bool _streamingFile = false;
@@ -33,20 +31,34 @@ class AudioCastService extends ChangeNotifier {
   Future<bool> startPhoneAudioCast(String audioWsUrl) async {
     await stop();
     try {
-      _ws = WebSocketChannel.connect(Uri.parse(audioWsUrl));
-      await _ws!.ready.timeout(const Duration(seconds: 4));
-
+      // Request Android permission FIRST so WebSocket doesn't sit idle & timeout
       final granted = await _method.invokeMethod<bool>('startCast') ?? false;
       if (!granted) {
-        await stop();
         _status = 'Audio capture permission declined';
         _safeNotify();
         return false;
       }
 
+      _ws = WebSocketChannel.connect(Uri.parse(audioWsUrl));
+      await _ws!.ready.timeout(const Duration(seconds: 4));
+
       _casting = true;
       _status = 'Live phone audio casting to NekoRover';
       _safeNotify();
+
+      _wsSub = _ws!.stream.listen(
+        (_) {},
+        onError: (_) {
+          _status = 'Audio stream disconnected';
+          stop();
+        },
+        onDone: () {
+          if (_casting) {
+            _status = 'Audio stream closed by rover';
+            stop();
+          }
+        },
+      );
 
       _pcmSub = _events.receiveBroadcastStream().listen(
         (dynamic chunk) {
@@ -59,7 +71,12 @@ class AudioCastService extends ChangeNotifier {
           }
         },
         onError: (_) => stop(),
-        onDone: () => stop(),
+        onDone: () {
+          if (_casting) {
+            _status = 'Phone audio capture stopped';
+            stop();
+          }
+        },
       );
       return true;
     } on MissingPluginException {
@@ -75,7 +92,8 @@ class AudioCastService extends ChangeNotifier {
     }
   }
 
-  /// Streams a 16 kHz mono 16-bit WAV/PCM file in real-time chunks (32 KB/s).
+  /// Parses standard RIFF/WAVE header, validates 16 kHz / 16-bit / mono PCM,
+  /// and streams chunks from disk without loading the entire file into RAM.
   Future<bool> streamLocalWavFile(String audioWsUrl, String filePath) async {
     await stop();
     try {
@@ -85,31 +103,75 @@ class AudioCastService extends ChangeNotifier {
         _safeNotify();
         return false;
       }
-      final bytes = await file.readAsBytes();
-      // Skip standard 44-byte RIFF/WAVE header if present
-      var offset = (bytes.length > 44 &&
-              bytes[0] == 0x52 &&
-              bytes[1] == 0x49 &&
-              bytes[2] == 0x46 &&
-              bytes[3] == 0x46)
-          ? 44
-          : 0;
+
+      final raf = await file.open();
+      int dataOffset = 0;
+      try {
+        final head = await raf.read(4096);
+        final isRiff = head.length >= 44 &&
+            head[0] == 0x52 &&
+            head[1] == 0x49 &&
+            head[2] == 0x46 &&
+            head[3] == 0x46;
+        if (isRiff) {
+          final bd = ByteData.sublistView(head);
+          var pos = 12;
+          int? sampleRate;
+          int? channels;
+          int? bits;
+          while (pos + 8 <= head.length) {
+            final id = String.fromCharCodes(head.sublist(pos, pos + 4));
+            final size = bd.getUint32(pos + 4, Endian.little);
+            if (id == 'fmt ' && pos + 24 <= head.length) {
+              channels = bd.getUint16(pos + 10, Endian.little);
+              sampleRate = bd.getUint32(pos + 12, Endian.little);
+              bits = bd.getUint16(pos + 22, Endian.little);
+            } else if (id == 'data') {
+              dataOffset = pos + 8;
+              break;
+            }
+            pos += 8 + size + (size.isOdd ? 1 : 0);
+          }
+          if (sampleRate != 16000 || channels != 1 || bits != 16) {
+            _status =
+                'WAV must be 16 kHz, 16-bit mono (got ${sampleRate ?? '?'} Hz, ${channels ?? '?'} ch)';
+            _safeNotify();
+            return false;
+          }
+        }
+      } finally {
+        await raf.close();
+      }
 
       _ws = WebSocketChannel.connect(Uri.parse(audioWsUrl));
       await _ws!.ready.timeout(const Duration(seconds: 4));
 
       _streamingFile = true;
-      _status = 'Streaming ${file.uri.pathSegments.last}...';
+      _status = 'Streaming ${file.uri.pathSegments.last}';
       _safeNotify();
 
+      _wsSub = _ws!.stream.listen(
+        (_) {},
+        onError: (_) => stop(),
+        onDone: () => stop(),
+      );
+
+      final stream = file.openRead(dataOffset);
+      final buf = <int>[];
       const chunkSize = 1600; // 50 ms of 16 kHz 16-bit mono PCM
-      while (_streamingFile && offset < bytes.length) {
-        final end = (offset + chunkSize < bytes.length)
-            ? offset + chunkSize
-            : bytes.length;
-        _ws?.sink.add(Uint8List.sublistView(bytes, offset, end));
-        offset = end;
-        await Future<void>.delayed(const Duration(milliseconds: 48));
+
+      await for (final part in stream) {
+        if (!_streamingFile) break;
+        buf.addAll(part);
+        while (_streamingFile && buf.length >= chunkSize) {
+          _ws?.sink.add(Uint8List.fromList(buf.sublist(0, chunkSize)));
+          buf.removeRange(0, chunkSize);
+          await Future<void>.delayed(const Duration(milliseconds: 48));
+        }
+      }
+      if (_streamingFile && buf.length >= 2) {
+        final evenLen = buf.length & ~1;
+        _ws?.sink.add(Uint8List.fromList(buf.sublist(0, evenLen)));
       }
 
       await stop();
@@ -129,7 +191,9 @@ class AudioCastService extends ChangeNotifier {
     _casting = false;
     _streamingFile = false;
     await _pcmSub?.cancel();
+    await _wsSub?.cancel();
     _pcmSub = null;
+    _wsSub = null;
     if (wasCasting) {
       try {
         await _method.invokeMethod<void>('stopCast');

@@ -53,14 +53,22 @@ jobs:
             app/build/app/outputs/flutter-apk/NekoRover-Android-arm64.apk
             app/build/app/outputs/flutter-apk/NekoRover-Android-universal.apk
 
+      - name: Extract App Semver
+        id: ver
+        working-directory: .
+        run: |
+          VER=$(grep '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          echo "tag=app-v${VER}" >> "$GITHUB_OUTPUT"
+          echo "ver=${VER}" >> "$GITHUB_OUTPUT"
+
       - name: Publish Direct Download Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-latest
-          name: NekoRover Android App (Latest)
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: NekoRover Android App v${{ steps.ver.outputs.ver }}
           make_latest: true
           body: |
-            Direct Android APK downloads for NekoRover 4WD Companion App:
+            Direct Android APK downloads for NekoRover 4WD Companion App (v${{ steps.ver.outputs.ver }}):
             - **NekoRover-Android-arm64.apk** — Recommended (~10 MB, all modern Android phones)
             - **NekoRover-Android-universal.apk** — Universal fallback (all Android CPUs)
           files: |

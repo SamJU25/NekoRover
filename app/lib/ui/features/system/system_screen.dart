@@ -25,100 +25,110 @@ class _SystemScreenState extends State<SystemScreen> {
   bool _checkingUpdate = false;
   bool _uploadingOta = false;
   ReleaseInfo? _release;
+  UpdateCheckStatus? _updateCheckStatus;
   String? _updateStatus;
 
-  Future<void> _openPairingSheet() async {
-    final hostCtrl = TextEditingController(text: widget.repo.savedHost);
+  Future<void> _openPairingSheet({bool defaultDirectAp = false}) async {
+    final hostCtrl = TextEditingController(
+      text: defaultDirectAp ? '192.168.4.1' : widget.repo.savedHost,
+    );
     final pinCtrl = TextEditingController();
-    var directAp = false;
+    var directAp = defaultDirectAp;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Pair with NekoRover',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '1. Tap, then hold NekoRover roof for 3s to display the 6-digit PIN.\n'
-                '2. Enter the PIN below to unlock Wi-Fi control, FPV, and OTA.',
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Direct Wi-Fi (NekoRover-Setup)',
-                  style: TextStyle(fontSize: 13),
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSheet) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Pair with NekoRover',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text(
-                  'Connect via 192.168.4.1 with zero router',
-                  style: TextStyle(fontSize: 11),
+                const SizedBox(height: 6),
+                const Text(
+                  '1. Tap, then hold NekoRover roof for 3s to display the 6-digit PIN.\n'
+                  '2. Enter the PIN below to unlock Wi-Fi control, FPV, and OTA.',
+                  style: TextStyle(fontSize: 12),
                 ),
-                value: directAp,
-                onChanged: (v) {
-                  setSheet(() {
-                    directAp = v;
-                    hostCtrl.text = v ? '192.168.4.1' : 'nekorover.local';
-                  });
-                },
-              ),
-              TextField(
-                controller: hostCtrl,
-                decoration: const InputDecoration(labelText: 'Rover host / IP'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: pinCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: const InputDecoration(labelText: '6-digit PIN'),
-              ),
-              const SizedBox(height: 8),
-              NekoButton(
-                label: 'Unlock & connect',
-                variant: NekoButtonVariant.primary,
-                height: 40,
-                expand: true,
-                onTap: () async {
-                  final res = await widget.repo.pairWifiWithPin(
-                    host: hostCtrl.text.trim(),
-                    pin: pinCtrl.text.trim(),
-                    isDirectAp: directAp,
-                  );
-                  if (!ctx.mounted) return;
-                  Navigator.of(ctx).pop();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        res.ok
-                            ? 'Paired and connected'
-                            : (res.error ?? 'Pairing failed'),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Direct Wi-Fi (NekoRover-Setup)',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  subtitle: const Text(
+                    'Connect via 192.168.4.1 with zero router',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  value: directAp,
+                  onChanged: (v) {
+                    setSheet(() {
+                      directAp = v;
+                      hostCtrl.text = v ? '192.168.4.1' : widget.repo.savedHost;
+                    });
+                  },
+                ),
+                TextField(
+                  controller: hostCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Rover host / IP',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: pinCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(labelText: '6-digit PIN'),
+                ),
+                const SizedBox(height: 8),
+                NekoButton(
+                  label: 'Unlock & connect',
+                  variant: NekoButtonVariant.primary,
+                  height: 40,
+                  expand: true,
+                  onTap: () async {
+                    final res = await widget.repo.pairWifiWithPin(
+                      host: hostCtrl.text.trim(),
+                      pin: pinCtrl.text.trim(),
+                      isDirectAp: directAp,
+                    );
+                    if (!ctx.mounted) return;
+                    Navigator.of(ctx).pop();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          res.ok
+                              ? 'Paired and connected'
+                              : (res.error ?? 'Pairing failed'),
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      hostCtrl.dispose();
+      pinCtrl.dispose();
+    }
   }
 
   Future<void> _openWifiSetupSheet() async {
@@ -126,83 +136,93 @@ class _SystemScreenState extends State<SystemScreen> {
     final passCtrl = TextEditingController();
     var slot = 0;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            4,
-            16,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Save home Wi-Fi to rover',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Works over Bluetooth or Direct Wi-Fi. Stored in NVS slot 0–2.',
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ssidCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Wi-Fi SSID (2.4 GHz)',
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSheet) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Save home Wi-Fi to rover',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: passCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Wi-Fi password'),
-              ),
-              const SizedBox(height: 10),
-              NekoSegmented<int>(
-                items: const [(0, 'Slot 0'), (1, 'Slot 1'), (2, 'Slot 2')],
-                selected: slot,
-                onChanged: (s) => setSheet(() => slot = s),
-              ),
-              const SizedBox(height: 12),
-              NekoButton(
-                label: 'Save & connect',
-                variant: NekoButtonVariant.primary,
-                height: 40,
-                expand: true,
-                onTap: () async {
-                  final ok = await widget.repo.saveWifiSlot(
-                    ssid: ssidCtrl.text.trim(),
-                    pass: passCtrl.text,
-                    slot: slot,
-                  );
-                  if (!ctx.mounted) return;
-                  Navigator.of(ctx).pop();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok ? 'Wi-Fi saved — rover reconnecting' : 'Save failed',
+                const SizedBox(height: 6),
+                const Text(
+                  'Works over Bluetooth or Direct Wi-Fi. Stored in NVS slot 0–2.',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ssidCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Wi-Fi SSID (2.4 GHz)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Wi-Fi password',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                NekoSegmented<int>(
+                  items: const [(0, 'Slot 0'), (1, 'Slot 1'), (2, 'Slot 2')],
+                  selected: slot,
+                  onChanged: (s) => setSheet(() => slot = s),
+                ),
+                const SizedBox(height: 12),
+                NekoButton(
+                  label: 'Save & connect',
+                  variant: NekoButtonVariant.primary,
+                  height: 40,
+                  expand: true,
+                  onTap: () async {
+                    final ok = await widget.repo.saveWifiSlot(
+                      ssid: ssidCtrl.text.trim(),
+                      pass: passCtrl.text,
+                      slot: slot,
+                    );
+                    if (!ctx.mounted) return;
+                    Navigator.of(ctx).pop();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          ok
+                              ? 'Wi-Fi saved — rover reconnecting'
+                              : 'Save failed',
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      ssidCtrl.dispose();
+      passCtrl.dispose();
+    }
   }
 
   Future<void> _openCalibrationSheet() async {
     var cfg = widget.repo.calibration;
+    final dirty = <String, dynamic>{};
 
     await showModalBottomSheet<void>(
       context: context,
@@ -223,7 +243,7 @@ class _SystemScreenState extends State<SystemScreen> {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Saved to NVS immediately while rover is stationary.',
+                'Only modified fields are sent to NVS while rover is stationary.',
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 12),
@@ -233,8 +253,10 @@ class _SystemScreenState extends State<SystemScreen> {
                 value: cfg.trimL.toDouble(),
                 min: -20,
                 max: 20,
-                onChanged: (v) =>
-                    setSheet(() => cfg = cfg.copyWith(trimL: v.round())),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(trimL: v.round());
+                  dirty['trim_l'] = cfg.trimL;
+                }),
               ),
               _CalSlider(
                 label: 'Right motor trim',
@@ -242,8 +264,10 @@ class _SystemScreenState extends State<SystemScreen> {
                 value: cfg.trimR.toDouble(),
                 min: -20,
                 max: 20,
-                onChanged: (v) =>
-                    setSheet(() => cfg = cfg.copyWith(trimR: v.round())),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(trimR: v.round());
+                  dirty['trim_r'] = cfg.trimR;
+                }),
               ),
               _CalSlider(
                 label: 'Min breakaway PWM',
@@ -251,8 +275,10 @@ class _SystemScreenState extends State<SystemScreen> {
                 value: cfg.minPwm.toDouble(),
                 min: 150,
                 max: 500,
-                onChanged: (v) =>
-                    setSheet(() => cfg = cfg.copyWith(minPwm: v.round())),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(minPwm: v.round());
+                  dirty['min_pwm'] = cfg.minPwm;
+                }),
               ),
               _CalSlider(
                 label: '90° pivot duration',
@@ -260,8 +286,10 @@ class _SystemScreenState extends State<SystemScreen> {
                 value: cfg.turn90Ms.toDouble(),
                 min: 120,
                 max: 1200,
-                onChanged: (v) =>
-                    setSheet(() => cfg = cfg.copyWith(turn90Ms: v.round())),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(turn90Ms: v.round());
+                  dirty['turn90_ms'] = cfg.turn90Ms;
+                }),
               ),
               _CalSlider(
                 label: 'ToF obstacle stop',
@@ -269,8 +297,21 @@ class _SystemScreenState extends State<SystemScreen> {
                 value: cfg.tofStop.toDouble(),
                 min: 50,
                 max: 250,
-                onChanged: (v) =>
-                    setSheet(() => cfg = cfg.copyWith(tofStop: v.round())),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(tofStop: v.round());
+                  dirty['tof_stop'] = cfg.tofStop;
+                }),
+              ),
+              _CalSlider(
+                label: 'ToF range offset',
+                valueLabel: '${cfg.tofOff} mm',
+                value: cfg.tofOff.toDouble(),
+                min: -80,
+                max: 80,
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(tofOff: v.round());
+                  dirty['tof_off'] = cfg.tofOff;
+                }),
               ),
               _CalSlider(
                 label: 'VBAT multiplier',
@@ -278,48 +319,66 @@ class _SystemScreenState extends State<SystemScreen> {
                 value: cfg.vbatCal,
                 min: 0.85,
                 max: 1.15,
-                onChanged: (v) => setSheet(() => cfg = cfg.copyWith(vbatCal: v)),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(vbatCal: v);
+                  dirty['vbat_cal'] = double.parse(v.toStringAsFixed(3));
+                }),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Invert left motor'),
                 value: cfg.invL,
-                onChanged: (v) => setSheet(() => cfg = cfg.copyWith(invL: v)),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(invL: v);
+                  dirty['inv_l'] = v ? 1 : 0;
+                }),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Invert right motor'),
                 value: cfg.invR,
-                onChanged: (v) => setSheet(() => cfg = cfg.copyWith(invR: v)),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(invR: v);
+                  dirty['inv_r'] = v ? 1 : 0;
+                }),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Cliff guard enabled'),
                 value: cfg.cliffEn,
-                onChanged: (v) =>
-                    setSheet(() => cfg = cfg.copyWith(cliffEn: v)),
+                onChanged: (v) => setSheet(() {
+                  cfg = cfg.copyWith(cliffEn: v);
+                  dirty['cliff_en'] = v;
+                }),
               ),
               const SizedBox(height: 12),
               NekoButton(
-                label: 'Apply & save',
+                label: dirty.isEmpty
+                    ? 'No changes'
+                    : 'Apply ${dirty.length} change${dirty.length == 1 ? '' : 's'}',
                 variant: NekoButtonVariant.primary,
                 height: 40,
                 expand: true,
-                onTap: () async {
-                  final ok = await widget.repo.applyCalibration(cfg);
-                  if (!ctx.mounted) return;
-                  Navigator.of(ctx).pop();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? 'Calibration saved to NVS'
-                            : 'Stop rover before applying calibration',
-                      ),
-                    ),
-                  );
-                },
+                onTap: dirty.isEmpty
+                    ? null
+                    : () async {
+                        final ok = await widget.repo.applyCalibration(
+                          cfg,
+                          partialPatch: dirty,
+                        );
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? 'Calibration saved to NVS'
+                                  : 'Stop rover before applying calibration',
+                            ),
+                          ),
+                        );
+                      },
               ),
             ],
           ),
@@ -336,6 +395,11 @@ class _SystemScreenState extends State<SystemScreen> {
       _selfTest = res;
       _testing = false;
     });
+    if (res == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Self-test timed out — check connection')),
+      );
+    }
   }
 
   Future<void> _checkUpdates() async {
@@ -343,14 +407,13 @@ class _SystemScreenState extends State<SystemScreen> {
       _checkingUpdate = true;
       _updateStatus = 'Checking GitHub Releases...';
     });
-    final rel = await OtaUpdateService.fetchLatestRelease();
+    final res = await OtaUpdateService.checkForUpdates();
     if (!mounted) return;
     setState(() {
       _checkingUpdate = false;
-      _release = rel;
-      _updateStatus = rel == null
-          ? 'Up to date'
-          : 'Latest release: ${rel.tagName}';
+      _updateCheckStatus = res.status;
+      _release = res.release;
+      _updateStatus = res.message;
     });
   }
 
@@ -374,17 +437,27 @@ class _SystemScreenState extends State<SystemScreen> {
       _uploadingOta = true;
       _updateStatus = 'Tap NekoRover roof within 15s to confirm OTA...';
     });
-    final bytes = await File(files.first.path!).readAsBytes();
-    final res = await OtaUpdateService.uploadFirmwareOta(
-      otaUrl: wifi.otaUrl,
-      authToken: wifi.authToken!,
-      binBytes: bytes,
-    );
-    if (!mounted) return;
-    setState(() {
-      _uploadingOta = false;
-      _updateStatus = res.message;
-    });
+    try {
+      final bytes = await File(files.first.path!).readAsBytes();
+      final res = await OtaUpdateService.uploadFirmwareOta(
+        otaUrl: wifi.otaUrl,
+        authToken: wifi.authToken!,
+        binBytes: bytes,
+      );
+      if (mounted) setState(() => _updateStatus = res.message);
+    } catch (_) {
+      if (mounted) setState(() => _updateStatus = 'Could not read .bin file');
+    } finally {
+      if (mounted) setState(() => _uploadingOta = false);
+    }
+  }
+
+  Future<void> _connectDirectApFlow() async {
+    if (widget.repo.savedToken.isEmpty) {
+      await _openPairingSheet(defaultDirectAp: true);
+      return;
+    }
+    await widget.repo.connectDirectAp();
   }
 
   @override
@@ -538,14 +611,30 @@ class _SystemScreenState extends State<SystemScreen> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      NekoButton(
-                        label: 'Configure home Wi-Fi slot',
-                        icon: Icons.router_outlined,
-                        height: 34,
-                        expand: true,
-                        onTap: widget.repo.isConnected
-                            ? _openWifiSetupSheet
-                            : null,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: NekoButton(
+                              label: 'Join Direct Wi-Fi',
+                              height: 34,
+                              expand: true,
+                              onTap: widget.repo.isConnecting
+                                  ? null
+                                  : _connectDirectApFlow,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: NekoButton(
+                              label: 'Home Wi-Fi slot',
+                              height: 34,
+                              expand: true,
+                              onTap: widget.repo.isConnected
+                                  ? _openWifiSetupSheet
+                                  : null,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -616,12 +705,15 @@ class _SystemScreenState extends State<SystemScreen> {
                           ),
                         ],
                       ),
-                      if (_release?.apkDownloadUrl != null) ...[
+                      if (_updateCheckStatus ==
+                              UpdateCheckStatus.updateAvailable &&
+                          _release?.apkDownloadUrl != null) ...[
                         const SizedBox(height: 8),
                         NekoButton(
                           label: 'Download App APK (${_release!.tagName})',
+                          variant: NekoButtonVariant.primary,
                           icon: Icons.download_rounded,
-                          height: 34,
+                          height: 36,
                           expand: true,
                           onTap: () => launchUrl(
                             Uri.parse(_release!.apkDownloadUrl!),

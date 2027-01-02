@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import '../models/robot_models.dart';
 import 'robot_transport.dart';
 
 class BleTransport extends RobotTransport {
+  static const _permCh = MethodChannel('com.samju25.nekorover/audio_cast');
   static final Guid svcUuid = Guid('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
   static final Guid cmdRxUuid = Guid('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
   static final Guid sysRxUuid = Guid('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
@@ -26,6 +29,7 @@ class BleTransport extends RobotTransport {
   int _nextId = 1;
   bool _connected = false;
   bool _writingMove = false;
+  String? lastError;
 
   @override
   TransportKind get kind => TransportKind.ble;
@@ -46,11 +50,34 @@ class BleTransport extends RobotTransport {
   @override
   Future<bool> connect() async {
     await disconnect();
+    lastError = null;
+    StreamSubscription<List<ScanResult>>? scanSub;
     try {
-      BluetoothDevice? target;
-      final scanCompleter = Completer<BluetoothDevice?>();
+      if (Platform.isAndroid) {
+        try {
+          final ok =
+              await _permCh.invokeMethod<bool>('requestBlePermissions') ??
+              false;
+          if (!ok) {
+            lastError = 'Bluetooth permission denied';
+            return false;
+          }
+        } on MissingPluginException {
+          // Non-Android / unit test environment
+        }
+      }
 
-      final scanSub = FlutterBluePlus.scanResults.listen((results) {
+      final adapterState = await FlutterBluePlus.adapterState.first.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => BluetoothAdapterState.unknown,
+      );
+      if (adapterState != BluetoothAdapterState.on) {
+        lastError = 'Turn on Bluetooth first';
+        return false;
+      }
+
+      final scanCompleter = Completer<BluetoothDevice?>();
+      scanSub = FlutterBluePlus.scanResults.listen((results) {
         for (final r in results) {
           final hasSvc = r.advertisementData.serviceUuids.contains(svcUuid);
           final nameMatch = r.device.platformName == 'NekoRover';
@@ -67,20 +94,35 @@ class BleTransport extends RobotTransport {
         withServices: [svcUuid],
         timeout: const Duration(seconds: 6),
       );
-      target = await scanCompleter.future.timeout(
+      final target = await scanCompleter.future.timeout(
         const Duration(seconds: 6),
         onTimeout: () => null,
       );
       await FlutterBluePlus.stopScan();
       await scanSub.cancel();
+      scanSub = null;
 
-      if (target == null) return false;
+      if (target == null) {
+        lastError = 'NekoRover BLE not found';
+        return false;
+      }
       _device = target;
 
       await target.connect(
         license: License.free,
         timeout: const Duration(seconds: 8),
       );
+
+      // Trigger LE Secure Connections 6-digit passkey bonding on Android if unbonded
+      if (Platform.isAndroid) {
+        try {
+          final bond = await target.bondState.first;
+          if (bond != BluetoothBondState.bonded) {
+            await target.createBond();
+          }
+        } catch (_) {}
+      }
+
       try {
         await target.requestMtu(247);
       } catch (_) {}
@@ -97,6 +139,7 @@ class BleTransport extends RobotTransport {
       }
 
       if (_cmdRx == null || _sysRx == null || _telTx == null) {
+        lastError = 'NekoRover GATT service incomplete';
         await disconnect();
         return false;
       }
@@ -110,11 +153,17 @@ class BleTransport extends RobotTransport {
       });
 
       _connected = true;
-      _connCtrl.add(true);
+      if (!_connCtrl.isClosed) _connCtrl.add(true);
       return true;
     } catch (_) {
+      lastError ??= 'Bluetooth connection failed';
       await disconnect();
       return false;
+    } finally {
+      await scanSub?.cancel();
+      try {
+        await FlutterBluePlus.stopScan();
+      } catch (_) {}
     }
   }
 
@@ -125,7 +174,7 @@ class BleTransport extends RobotTransport {
       final topic = json['t'] as String?;
       if (topic == 'tel') {
         final p = json['p'] as Map<String, dynamic>?;
-        if (p != null) {
+        if (p != null && !_telCtrl.isClosed) {
           _telCtrl.add(Telemetry.fromJson(p));
         }
       } else if (topic == 'ack') {
@@ -140,11 +189,19 @@ class BleTransport extends RobotTransport {
   void _handleDrop() {
     if (!_connected) return;
     _connected = false;
+    _notifySub?.cancel();
+    _stateSub?.cancel();
+    _notifySub = null;
+    _stateSub = null;
+    _device = null;
+    _cmdRx = null;
+    _sysRx = null;
+    _telTx = null;
     for (final c in _pending.values) {
       if (!c.isCompleted) c.complete(null);
     }
     _pending.clear();
-    _connCtrl.add(false);
+    if (!_connCtrl.isClosed) _connCtrl.add(false);
   }
 
   @override
@@ -165,7 +222,7 @@ class BleTransport extends RobotTransport {
       if (!c.isCompleted) c.complete(null);
     }
     _pending.clear();
-    _connCtrl.add(false);
+    if (!_connCtrl.isClosed) _connCtrl.add(false);
   }
 
   @override

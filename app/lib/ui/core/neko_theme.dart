@@ -71,8 +71,8 @@ class NekoPalette extends ThemeExtension<NekoPalette> {
     hairline: Color(0x1AFFFFFF),
     hairlineStrong: Color(0x2BFFFFFF),
     text: Color(0xFFECEFF4),
-    text2: Color(0xFFA0A8B6),
-    text3: Color(0xFF6E7787),
+    text2: Color(0xFFA7AFBD),
+    text3: Color(0xFF8E97A7), // >= 5.0:1 contrast on #20252D (WCAG AA)
     accent: Color(0xFF56B4E9),
     ok: Color(0xFF34A853),
     warn: Color(0xFFD97706),
@@ -147,8 +147,13 @@ class NekoTheme {
   static NekoPalette of(BuildContext context) =>
       Theme.of(context).extension<NekoPalette>() ?? NekoPalette.light;
 
-  static String? get _sansFamily => GoogleFonts.ibmPlexSans().fontFamily;
-  static String? get _monoFamily => GoogleFonts.ibmPlexMono().fontFamily;
+  static String? _cachedSans;
+  static String? _cachedMono;
+
+  static String? get _sansFamily =>
+      _cachedSans ??= GoogleFonts.ibmPlexSans().fontFamily;
+  static String? get _monoFamily =>
+      _cachedMono ??= GoogleFonts.ibmPlexMono().fontFamily;
 
   static TextStyle mono(
     BuildContext context, {

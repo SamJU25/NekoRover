@@ -27,18 +27,25 @@ class DriveScreen extends StatefulWidget {
 
 class _DriveScreenState extends State<DriveScreen> {
   double _speedCap = 0.75;
-  double _joyX = 0.0;
-  double _joyY = 0.0;
+  final _gaze = ValueNotifier<Offset>(Offset.zero);
   bool _capturing = false;
 
-  Future<void> _capturePhoto() async {
+  @override
+  void dispose() {
+    _gaze.dispose();
+    super.dispose();
+  }
+
+  Future<void> _capturePhoto(BuildContext targetCtx) async {
     final wifi = widget.repo.activeWifi;
     if (wifi == null || wifi.authToken == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Connect Wi-Fi or Direct Wi-Fi to capture photos'),
-        ),
-      );
+      if (targetCtx.mounted) {
+        ScaffoldMessenger.of(targetCtx).showSnackBar(
+          const SnackBar(
+            content: Text('Connect Wi-Fi or Direct Wi-Fi to capture photos'),
+          ),
+        );
+      }
       return;
     }
     setState(() => _capturing = true);
@@ -49,10 +56,10 @@ class _DriveScreenState extends State<DriveScreen> {
             headers: {'Authorization': 'Bearer ${wifi.authToken}'},
           )
           .timeout(const Duration(seconds: 6));
-      if (!mounted) return;
+      if (!targetCtx.mounted) return;
       if (resp.statusCode == 200 && resp.bodyBytes.isNotEmpty) {
         await showDialog<void>(
-          context: context,
+          context: targetCtx,
           builder: (ctx) => AlertDialog(
             title: const Text('Snapshot'),
             content: ClipRRect(
@@ -68,13 +75,13 @@ class _DriveScreenState extends State<DriveScreen> {
           ),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(targetCtx).showSnackBar(
           SnackBar(content: Text('Snapshot failed (HTTP ${resp.statusCode})')),
         );
       }
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+      if (targetCtx.mounted) {
+        ScaffoldMessenger.of(targetCtx).showSnackBar(
           const SnackBar(content: Text('Snapshot request timed out')),
         );
       }
@@ -175,10 +182,13 @@ class _DriveScreenState extends State<DriveScreen> {
                         if (showMjpeg)
                           MjpegViewport(streamUrl: wifi.fpvStreamUrl)
                         else
-                          NekoEyeDisplay(
-                            emotion: tel.emotion,
-                            gazeX: _joyX,
-                            gazeY: -_joyY,
+                          ValueListenableBuilder<Offset>(
+                            valueListenable: _gaze,
+                            builder: (_, g, _) => NekoEyeDisplay(
+                              emotion: tel.emotion,
+                              gazeX: g.dx,
+                              gazeY: g.dy,
+                            ),
                           ),
                         Positioned(
                           top: 8,
@@ -251,7 +261,9 @@ class _DriveScreenState extends State<DriveScreen> {
                                     ? Icons.hourglass_top_rounded
                                     : Icons.camera_alt_outlined,
                                 label: 'Snap',
-                                onTap: _capturing ? null : _capturePhoto,
+                                onTap: _capturing
+                                    ? null
+                                    : () => _capturePhoto(context),
                               ),
                               const SizedBox(width: 6),
                               _ViewportBtn(
@@ -270,96 +282,100 @@ class _DriveScreenState extends State<DriveScreen> {
                 const SizedBox(height: 10),
 
                 // Persistent Live Facial Expression Mirror Bar
-                ExpressionMirrorBar(
-                  telemetry: tel,
-                  transportKind: kind,
-                  gazeX: _joyX,
-                  gazeY: -_joyY,
-                  onTapEmotion: widget.onOpenPetTab,
+                ValueListenableBuilder<Offset>(
+                  valueListenable: _gaze,
+                  builder: (_, g, _) => ExpressionMirrorBar(
+                    telemetry: tel,
+                    transportKind: kind,
+                    gazeX: g.dx,
+                    gazeY: g.dy,
+                    onTapEmotion: widget.onOpenPetTab,
+                  ),
                 ),
 
                 const SizedBox(height: 10),
 
-                // Lower Control Deck Panel
+                // Lower Control Deck Panel (full-width mode switch -> zero cramping on 360dp phones!)
                 NekoPanel(
                   padding: const EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            NekoSegmented<PetMode>(
-                              items: const [
-                                (PetMode.auto, 'Auto'),
-                                (PetMode.follow, 'Follow'),
-                                (PetMode.manual, 'Drive'),
-                              ],
-                              selected: tel.mode == PetMode.follow
-                                  ? PetMode.follow
-                                  : tel.mode == PetMode.manual
-                                  ? PetMode.manual
-                                  : PetMode.auto,
-                              onChanged: widget.repo.setMode,
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Speed cap',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: p.text2,
-                                  ),
-                                ),
-                                Text(
-                                  '${(_speedCap * 100).round()}%',
-                                  style: NekoTheme.mono(
-                                    context,
-                                    size: 11.5,
-                                    weight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Slider(
-                              value: _speedCap,
-                              min: 0.30,
-                              max: 1.0,
-                              onChanged: (v) => setState(() => _speedCap = v),
-                            ),
-                            const SizedBox(height: 4),
-                            NekoButton(
-                              label: 'STOP',
-                              icon: Icons.stop_rounded,
-                              variant: NekoButtonVariant.danger,
-                              height: 40,
-                              expand: true,
-                              onTap: () {
-                                HapticFeedback.heavyImpact();
-                                widget.repo.sendStop();
-                              },
-                            ),
-                          ],
-                        ),
+                      NekoSegmented<PetMode>(
+                        items: const [
+                          (PetMode.auto, 'Auto'),
+                          (PetMode.follow, 'Follow'),
+                          (PetMode.manual, 'Drive'),
+                        ],
+                        selected: (tel.mode == PetMode.auto ||
+                                tel.mode == PetMode.follow ||
+                                tel.mode == PetMode.manual)
+                            ? tel.mode
+                            : null,
+                        onChanged: widget.repo.setMode,
                       ),
-                      const SizedBox(width: 12),
-                      VirtualJoystick(
-                        size: 152,
-                        onMove: (x, y) {
-                          _joyX = x;
-                          _joyY = y;
-                          widget.repo.sendMove(x, y, _speedCap);
-                        },
-                        onRelease: () {
-                          setState(() {
-                            _joyX = 0.0;
-                            _joyY = 0.0;
-                          });
-                        },
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Speed cap',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: p.text2,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${(_speedCap * 100).round()}%',
+                                      style: NekoTheme.mono(
+                                        context,
+                                        size: 11.5,
+                                        weight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Slider(
+                                  value: _speedCap,
+                                  min: 0.30,
+                                  max: 1.0,
+                                  onChanged: (v) =>
+                                      setState(() => _speedCap = v),
+                                ),
+                                const SizedBox(height: 6),
+                                NekoButton(
+                                  label: 'STOP',
+                                  icon: Icons.stop_rounded,
+                                  variant: NekoButtonVariant.danger,
+                                  height: 42,
+                                  expand: true,
+                                  onTap: () {
+                                    HapticFeedback.heavyImpact();
+                                    widget.repo.sendStop();
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          VirtualJoystick(
+                            size: 144,
+                            onMove: (x, y) {
+                              _gaze.value = Offset(x, -y);
+                              widget.repo.sendMove(x, y, _speedCap);
+                            },
+                            onRelease: () => _gaze.value = Offset.zero,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -442,13 +458,15 @@ class _LandscapeFpvScreen extends StatefulWidget {
 
   final RobotRepository repo;
   final double speedCap;
-  final VoidCallback onCapture;
+  final Future<void> Function(BuildContext) onCapture;
 
   @override
   State<_LandscapeFpvScreen> createState() => _LandscapeFpvScreenState();
 }
 
 class _LandscapeFpvScreenState extends State<_LandscapeFpvScreen> {
+  bool _autoEnabledFpv = false;
+
   @override
   void initState() {
     super.initState();
@@ -458,13 +476,17 @@ class _LandscapeFpvScreenState extends State<_LandscapeFpvScreen> {
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.repo.transportKind.supportsMedia && !widget.repo.fpvEnabled) {
+      _autoEnabledFpv = true;
       widget.repo.setFpvEnabled(true);
     }
   }
 
   @override
   void dispose() {
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    if (_autoEnabledFpv && widget.repo.fpvEnabled) {
+      widget.repo.setFpvEnabled(false);
+    }
+    SystemChrome.setPreferredOrientations([]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -542,7 +564,7 @@ class _LandscapeFpvScreenState extends State<_LandscapeFpvScreen> {
                     _ViewportBtn(
                       icon: Icons.camera_alt_outlined,
                       label: 'Snap',
-                      onTap: widget.onCapture,
+                      onTap: () => widget.onCapture(context),
                     ),
                     const SizedBox(height: 8),
                     NekoButton(

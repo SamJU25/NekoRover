@@ -158,6 +158,7 @@ class NekoButton extends StatelessWidget {
 }
 
 /// Exact website segmented switch (`.mode-switch` from `simulator.html`).
+/// Accepts nullable [selected] so unrepresented states allow tapping any item.
 class NekoSegmented<T> extends StatelessWidget {
   const NekoSegmented({
     super.key,
@@ -167,7 +168,7 @@ class NekoSegmented<T> extends StatelessWidget {
   });
 
   final List<(T, String)> items;
-  final T selected;
+  final T? selected;
   final ValueChanged<T> onChanged;
 
   @override
@@ -289,61 +290,63 @@ class NekoBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = NekoTheme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: p.panel,
-        border: Border(top: BorderSide(color: p.hairlineStrong, width: 1)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 54,
-          child: Row(
-            children: [
-              for (var i = 0; i < _tabs.length; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onSelected(i);
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 24,
-                          height: 2,
-                          margin: const EdgeInsets.only(bottom: 6),
-                          color: selectedIndex == i
-                              ? p.activeBg
-                              : Colors.transparent,
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _tabs[i].$1,
-                              size: 16,
-                              color: selectedIndex == i ? p.text : p.text3,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _tabs[i].$2,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: selectedIndex == i
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
+    return Material(
+      color: p.panel,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: p.hairlineStrong, width: 1)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 54,
+            child: Row(
+              children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  Expanded(
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onSelected(i);
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 24,
+                            height: 2,
+                            margin: const EdgeInsets.only(bottom: 6),
+                            color: selectedIndex == i
+                                ? p.activeBg
+                                : Colors.transparent,
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _tabs[i].$1,
+                                size: 16,
                                 color: selectedIndex == i ? p.text : p.text3,
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                              const SizedBox(width: 6),
+                              Text(
+                                _tabs[i].$2,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: selectedIndex == i
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: selectedIndex == i ? p.text : p.text3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

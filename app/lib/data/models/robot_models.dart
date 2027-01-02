@@ -60,9 +60,7 @@ enum TransportKind {
   final String label;
 
   bool get supportsMedia =>
-      this == TransportKind.wifi ||
-      this == TransportKind.directAp ||
-      this == TransportKind.demo;
+      this == TransportKind.wifi || this == TransportKind.directAp;
 }
 
 class Telemetry {

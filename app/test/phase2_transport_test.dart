@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nekorover_app/data/models/robot_models.dart';
 import 'package:nekorover_app/data/repositories/robot_repository.dart';
 import 'package:nekorover_app/data/services/demo_transport.dart';
+import 'package:nekorover_app/data/services/ota_update_service.dart';
+import 'package:nekorover_app/data/services/wifi_transport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -87,5 +89,21 @@ void main() {
 
     await repo.disconnect();
     expect(repo.isConnected, isFalse);
+  });
+
+  test('OtaUpdateService.compareSemver prevents false-positive update claims', () {
+    expect(OtaUpdateService.compareSemver('app-v1.0.0', '1.0.0'), 0);
+    expect(OtaUpdateService.compareSemver('app-latest', '1.0.0'), 0);
+    expect(OtaUpdateService.compareSemver('app-v0.9.9', '1.0.0'), lessThan(0));
+    expect(OtaUpdateService.compareSemver('app-v1.0.1', '1.0.0'), greaterThan(0));
+    expect(OtaUpdateService.compareSemver('app-v1.2.0', '1.0.0'), greaterThan(0));
+  });
+
+  test('WifiTransport.sanitizeHost strips scheme and trailing paths', () {
+    expect(WifiTransport.sanitizeHost('http://192.168.1.42/'), '192.168.1.42');
+    expect(WifiTransport.sanitizeHost('  https://nekorover.local/ws '), 'nekorover.local');
+    expect(TransportKind.demo.supportsMedia, isFalse);
+    expect(TransportKind.wifi.supportsMedia, isTrue);
+    expect(TransportKind.directAp.supportsMedia, isTrue);
   });
 }

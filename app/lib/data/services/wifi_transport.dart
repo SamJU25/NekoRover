@@ -57,23 +57,40 @@ class WifiTransport extends RobotTransport {
   @override
   Stream<bool> get connectionStream => _connCtrl.stream;
 
+  /// Strips accidental `http://`, `https://`, or trailing `/` from user input.
+  static String sanitizeHost(String raw) {
+    var h = raw.trim();
+    h = h.replaceFirst(RegExp(r'^https?://', caseSensitive: false), '');
+    h = h.replaceFirst(RegExp(r'/.*$'), '');
+    return h;
+  }
+
   /// Authenticate with NekoRover's 6-digit PIN via `POST /api/login`.
   static Future<({bool ok, String? token, int retrySec, String? error})>
   loginWithPin(String host, String pin) async {
+    final cleanHost = sanitizeHost(host);
+    if (cleanHost.isEmpty) {
+      return (ok: false, token: null, retrySec: 0, error: 'Enter a valid host');
+    }
     try {
       final resp = await http
           .post(
-            Uri.parse('http://$host/api/login'),
+            Uri.parse('http://$cleanHost/api/login'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'pin': pin.trim()}),
           )
           .timeout(const Duration(seconds: 4));
 
-      final data = jsonDecode(resp.body) as Map<String, dynamic>;
-      if (resp.statusCode == 200 && data['ok'] == true) {
+      Map<String, dynamic>? data;
+      try {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map<String, dynamic>) data = decoded;
+      } catch (_) {}
+
+      if (resp.statusCode == 200 && data?['ok'] == true) {
         return (
           ok: true,
-          token: data['token'] as String?,
+          token: data?['token'] as String?,
           retrySec: 0,
           error: null,
         );
@@ -81,10 +98,14 @@ class WifiTransport extends RobotTransport {
       return (
         ok: false,
         token: null,
-        retrySec: (data['retry_sec'] as num?)?.toInt() ?? 0,
-        error: resp.statusCode == 429 ? 'Rate limited' : 'Invalid PIN',
+        retrySec: (data?['retry_sec'] as num?)?.toInt() ?? 0,
+        error: resp.statusCode == 429
+            ? 'Too many PIN tries — wait a moment'
+            : (resp.statusCode == 401
+                  ? 'Invalid 6-digit PIN'
+                  : 'Unexpected response (HTTP ${resp.statusCode})'),
       );
-    } catch (e) {
+    } catch (_) {
       return (ok: false, token: null, retrySec: 0, error: 'Host unreachable');
     }
   }

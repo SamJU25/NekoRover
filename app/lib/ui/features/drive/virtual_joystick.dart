@@ -39,7 +39,7 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
     });
   }
 
-  void _updateFromLocal(Offset localPos) {
+  void _updateFromLocal(Offset localPos, {bool sendNow = false}) {
     final radius = widget.size * 0.5;
     final maxTravel = radius * 0.62;
     final delta = localPos - Offset(radius, radius);
@@ -58,7 +58,10 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
       _knob = norm;
       _active = true;
     });
-    widget.onMove(norm.dx, -norm.dy);
+    // Send immediately on initial touch; steady-state 20 Hz transmission is owned by _txTimer
+    if (sendNow) {
+      widget.onMove(norm.dx, -norm.dy);
+    }
   }
 
   void _endDrag() {
@@ -77,6 +80,9 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
   @override
   void dispose() {
     _txTimer?.cancel();
+    if (_active || _knob != Offset.zero) {
+      widget.onMove(0.0, 0.0);
+    }
     super.dispose();
   }
 
@@ -104,7 +110,7 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
       behavior: HitTestBehavior.opaque,
       onPanStart: (d) {
         HapticFeedback.selectionClick();
-        _updateFromLocal(d.localPosition);
+        _updateFromLocal(d.localPosition, sendNow: true);
         _startStreaming();
       },
       onPanUpdate: (d) => _updateFromLocal(d.localPosition),

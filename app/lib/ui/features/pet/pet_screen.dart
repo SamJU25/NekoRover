@@ -140,9 +140,7 @@ class _PetScreenState extends State<PetScreen> {
                           (PetMode.dance, 'Dance'),
                           (PetMode.sleep, 'Sleep'),
                         ],
-                        selected: tel.mode == PetMode.manual
-                            ? PetMode.auto
-                            : tel.mode,
+                        selected: tel.mode == PetMode.manual ? null : tel.mode,
                         onChanged: widget.repo.setMode,
                       ),
                       const SizedBox(height: 8),
@@ -292,8 +290,14 @@ class _PetScreenState extends State<PetScreen> {
                               value: widget.repo.volume.toDouble(),
                               min: 0,
                               max: 100,
-                              onChanged: (v) =>
-                                  widget.repo.setVolume(vol: v.round()),
+                              onChanged: (v) => widget.repo.setVolume(
+                                vol: v.round(),
+                                commit: false,
+                              ),
+                              onChangeEnd: (v) => widget.repo.setVolume(
+                                vol: v.round(),
+                                commit: true,
+                              ),
                             ),
                           ),
                           SizedBox(

@@ -36,7 +36,7 @@ void main() {
       final center = tester.getCenter(find.byType(VirtualJoystick));
       final gesture = await tester.startGesture(center);
       await gesture.moveBy(const Offset(0, -60)); // drag up -> +y throttle
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60)); // 20 Hz timer tick
       await gesture.up();
       await tester.pump();
 

@@ -49,7 +49,10 @@ class RobotRepository extends ChangeNotifier {
   bool get muted => _muted;
   String get savedHost => _savedHost;
   String get savedToken => _savedToken;
-  String get connectionLabel => _transport?.connectionLabel ?? 'Not connected';
+  String get connectionLabel =>
+      (_transport != null && _transport!.isConnected)
+      ? _transport!.connectionLabel
+      : 'Not connected';
   String? get statusMessage => _statusMessage;
 
   WifiTransport? get activeWifi =>
@@ -75,11 +78,15 @@ class RobotRepository extends ChangeNotifier {
     required String pin,
     bool isDirectAp = false,
   }) async {
+    if (_connecting) {
+      return (ok: false, error: 'Connection already in progress');
+    }
+    final cleanHost = WifiTransport.sanitizeHost(host);
     _connecting = true;
-    _statusMessage = 'Authenticating with $host...';
+    _statusMessage = 'Authenticating with $cleanHost...';
     notifyListeners();
 
-    final res = await WifiTransport.loginWithPin(host, pin);
+    final res = await WifiTransport.loginWithPin(cleanHost, pin);
     if (!res.ok || res.token == null) {
       _connecting = false;
       _statusMessage = res.error ?? 'Authentication failed';
@@ -87,21 +94,24 @@ class RobotRepository extends ChangeNotifier {
       return (ok: false, error: _statusMessage);
     }
 
-    _savedHost = host;
     _savedToken = res.token!;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kHostKey, _savedHost);
+    // Never clobber saved Home Wi-Fi host when pairing to Direct AP 192.168.4.1
+    if (!isDirectAp) {
+      _savedHost = cleanHost;
+      await prefs.setString(_kHostKey, _savedHost);
+    }
     await prefs.setString(_kTokenKey, _savedToken);
 
     final ok = await _attachTransport(
       WifiTransport(
-        targetHost: _savedHost,
+        targetHost: cleanHost,
         authToken: _savedToken,
         isDirectAp: isDirectAp,
       ),
     );
     _connecting = false;
-    _statusMessage = ok ? 'Connected to $_savedHost' : 'WebSocket failed';
+    _statusMessage = ok ? 'Connected to $cleanHost' : 'WebSocket failed';
     notifyListeners();
     return (ok: ok, error: ok ? null : _statusMessage);
   }
@@ -153,12 +163,16 @@ class RobotRepository extends ChangeNotifier {
   }
 
   Future<bool> connectBle() async {
+    if (_connecting) return false;
     _connecting = true;
     _statusMessage = 'Scanning for NekoRover BLE...';
     notifyListeners();
-    final ok = await _attachTransport(BleTransport());
+    final ble = BleTransport();
+    final ok = await _attachTransport(ble);
     _connecting = false;
-    _statusMessage = ok ? 'Connected via Bluetooth' : 'NekoRover BLE not found';
+    _statusMessage = ok
+        ? 'Connected via Bluetooth'
+        : (ble.lastError ?? 'NekoRover BLE not found');
     notifyListeners();
     return ok;
   }
@@ -238,11 +252,16 @@ class RobotRepository extends ChangeNotifier {
     await _transport?.sendCommand('pet.sfx', {'id': id});
   }
 
-  Future<void> setVolume({int? vol, bool? mute}) async {
+  Future<void> setVolume({int? vol, bool? mute, bool commit = true}) async {
     if (vol != null) _volume = vol.clamp(0, 100);
     if (mute != null) _muted = mute;
     notifyListeners();
-    await _transport?.sendCommand('pet.vol', {'vol': _volume, 'mute': _muted});
+    if (commit) {
+      await _transport?.sendCommand('pet.vol', {
+        'vol': _volume,
+        'mute': _muted,
+      });
+    }
   }
 
   Future<void> setLed({
@@ -325,8 +344,13 @@ class RobotRepository extends ChangeNotifier {
     return SelfTestResult.fromJson(p);
   }
 
-  Future<bool> applyCalibration(CalibrationConfig cfg) async {
-    final res = await _transport?.sendCommand('sys.cal', cfg.toJson());
+  Future<bool> applyCalibration(
+    CalibrationConfig cfg, {
+    Map<String, dynamic>? partialPatch,
+  }) async {
+    final payload = partialPatch ?? cfg.toJson();
+    if (payload.isEmpty) return true;
+    final res = await _transport?.sendCommand('sys.cal', payload);
     if (res?['ok'] == true) {
       _calibration = cfg;
       notifyListeners();

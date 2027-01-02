@@ -899,6 +899,7 @@
           <div class="kv"><span>Cliff IR</span><span id="elCliff">300 mV · Desk</span></div>
           <div class="kv"><span>ToF range</span><span id="elTof">640 mm</span></div>
           <div class="kv"><span>Vision</span><span id="elVision">Idle</span></div>
+          <div class="kv"><span>Personality</span><span id="elTrait">Balanced</span></div>
         </div>
         <div>
           <div class="bar-lbl"><span>Battery voltage</span><span id="elVSliderLbl">8.10 V</span></div>
@@ -2351,6 +2352,8 @@ function stepSimulation(now) {
     document.getElementById('elCliff').textContent = `${sim.cliffMv} mV · ${(sim.cliffL || sim.cliffR) ? 'Drop' : 'Desk'}`;
     document.getElementById('elTof').textContent = `${sim.tofMm} mm`;
     document.getElementById('elVision').textContent = sim.visLabel;
+    const mx = Math.max(sim.traitPlayful, sim.traitCuddly, sim.traitBold);
+    document.getElementById('elTrait').textContent = mx < 0.56 ? 'Balanced' : (mx === sim.traitCuddly ? 'Cuddly' : (mx === sim.traitPlayful ? 'Playful' : 'Bold'));
     document.getElementById('roEmo').textContent = titleCase(sim.emotion);
     document.getElementById('roMetaV').textContent = titleCase(sim.mode);
   }

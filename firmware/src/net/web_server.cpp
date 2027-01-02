@@ -213,14 +213,22 @@ esp_err_t handleOta(httpd_req_t* req) {
 
 // Block Cross-Site WebSocket Hijacking: allow native clients (no Origin) or same-host browser Origins only
 bool isWsOriginAllowed(httpd_req_t* req) {
+    // Missing Origin = native Flutter / CLI client. Present-but-truncated or malformed = fail closed!
+    const size_t origin_len = httpd_req_get_hdr_value_len(req, "Origin");
+    if (origin_len == 0) {
+        return true;
+    }
     char origin[128]{};
-    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_OK || origin[0] == '\0') {
-        return true;  // Native Flutter / CLI clients omit Origin
+    if (origin_len >= sizeof(origin) ||
+        httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_OK) {
+        return false;
     }
     const char* oh = strstr(origin, "://");
     oh = oh ? (oh + 3) : origin;
+    const size_t host_len = httpd_req_get_hdr_value_len(req, "Host");
     char host[64]{};
-    if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK || host[0] == '\0') {
+    if (host_len == 0 || host_len >= sizeof(host) ||
+        httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK) {
         return false;
     }
     // Compare host (ignoring port) case-insensitively

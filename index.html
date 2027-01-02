@@ -126,7 +126,7 @@
       position: fixed;
       top: 72px;
       right: 28px;
-      width: 248px;
+      width: 284px;
       padding: 16px;
       border-radius: 10px;
       border: 1px solid var(--hairline);
@@ -160,7 +160,7 @@
     .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
     .spec-row:first-child { padding-top: 0; }
 
-    .spec-k { color: var(--ink-muted); }
+    .spec-k { color: var(--ink-muted); white-space: nowrap; }
     .spec-v {
       font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
       font-size: 11px;
@@ -258,6 +258,76 @@
       color: var(--ink-muted);
       letter-spacing: 0.01em;
       pointer-events: none;
+      text-align: center;
+      transition: opacity 0.18s ease;
+    }
+
+    /* Hairline explode scrubber — appears cleanly above dock only in Exploded mode */
+    .explode-rail {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 4px 16px rgba(20, 22, 26, 0.05);
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .explode-rail.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .explode-rail span {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      font-size: 10px;
+      color: var(--ink-muted);
+      letter-spacing: 0.02em;
+      user-select: none;
+    }
+
+    .explode-rail input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 150px;
+      height: 2px;
+      border-radius: 999px;
+      background: rgba(20, 22, 26, 0.18);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .explode-rail input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #f7f8fa;
+      box-shadow: 0 1px 4px rgba(20, 22, 26, 0.25);
+      transition: transform 0.12s ease;
+    }
+
+    .explode-rail input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    .explode-rail input[type="range"]::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #f7f8fa;
+      box-shadow: 0 1px 4px rgba(20, 22, 26, 0.25);
     }
 
     @media (max-width: 600px) {
@@ -283,7 +353,7 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · PLA+</div>
+      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.0 · 23 Parts</div>
     </div>
 
     <div class="top-actions">
@@ -310,23 +380,24 @@
     <div class="spec-row"><span class="spec-k">Display</span><span class="spec-v">1.69" ST7789V2</span></div>
     <div class="spec-row"><span class="spec-k">Drive</span><span class="spec-v">4× N20 200RPM</span></div>
     <div class="spec-row"><span class="spec-k">Tires</span><span class="spec-v">44 × 18 mm</span></div>
-    <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR · Touch</span></div>
-    <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite Micro</span></div>
-    <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">7.4V 2S (8.4V) · USB-C 2A</span></div>
+    <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR · MPU6050</span></div>
+    <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite · 3W Spk</span></div>
+    <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">2× 600mAh 25C · 5A BMS</span></div>
+    <div class="spec-row"><span class="spec-k">Assembly</span><span class="spec-v">23 parts · 6 PLA+ STLs</span></div>
   </aside>
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=54"
+    src="cad/neko_rover_web.glb?v=60"
     poster="renders/hero.png"
-    alt="NekoRover 4WD 3D Model"
+    alt="NekoRover 4WD v6.0 3D Model with internal components"
     camera-controls
     auto-rotate
     auto-rotate-delay="1400"
     rotation-per-second="16deg"
-    camera-orbit="34deg 70deg 0.34m"
+    camera-orbit="34deg 70deg 0.36m"
     min-camera-orbit="auto auto 0.16m"
-    max-camera-orbit="auto auto 0.72m"
+    max-camera-orbit="auto auto 0.95m"
     field-of-view="27deg"
     shadow-intensity="1.15"
     shadow-softness="0.80"
@@ -339,12 +410,21 @@
   ></model-viewer>
 
   <div class="dock-wrap">
-    <div class="dock" role="toolbar" aria-label="Camera views">
-      <button class="active" type="button" data-orbit="34deg 70deg 0.34m">Hero</button>
-      <button type="button" data-orbit="0deg 78deg 0.31m">Front</button>
-      <button type="button" data-orbit="90deg 82deg 0.34m">Side</button>
-      <button type="button" data-orbit="150deg 72deg 0.34m">Rear</button>
-      <button type="button" data-orbit="0deg 10deg 0.36m">Top</button>
+    <div id="explodeRail" class="explode-rail" aria-hidden="true">
+      <span>Closed</span>
+      <input id="explodeSlider" type="range" min="0" max="1" step="0.005" value="1" aria-label="Explode amount" />
+      <span>Open</span>
+    </div>
+    <div class="dock" role="toolbar" aria-label="Camera views and assembly modes">
+      <button class="active" type="button" data-orbit="34deg 70deg 0.36m">Hero</button>
+      <button type="button" data-orbit="0deg 78deg 0.33m">Front</button>
+      <button type="button" data-orbit="90deg 82deg 0.36m">Side</button>
+      <button type="button" data-orbit="150deg 72deg 0.36m">Rear</button>
+      <button type="button" data-orbit="0deg 10deg 0.38m">Top</button>
+      <span class="divider" aria-hidden="true"></span>
+      <button class="active" type="button" data-mode="shell">Shell</button>
+      <button type="button" data-mode="xray">X-Ray</button>
+      <button type="button" data-mode="exploded">Exploded</button>
       <span class="divider" aria-hidden="true"></span>
       <button id="spinBtn" class="spin-btn spinning" type="button" title="Pause rotation" aria-label="Pause rotation">
         <svg id="iconPause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -356,12 +436,16 @@
         </svg>
       </button>
     </div>
-    <div class="hint">Drag to orbit · Scroll to zoom</div>
+    <div id="hintText" class="hint">Drag to orbit · Scroll to zoom</div>
   </div>
 
   <script>
     const viewer = document.getElementById("rover");
     const viewButtons = document.querySelectorAll(".dock button[data-orbit]");
+    const modeButtons = document.querySelectorAll(".dock button[data-mode]");
+    const explodeRail = document.getElementById("explodeRail");
+    const explodeSlider = document.getElementById("explodeSlider");
+    const hintText = document.getElementById("hintText");
     const spinBtn = document.getElementById("spinBtn");
     const specsBtn = document.getElementById("specsBtn");
     const specPanel = document.getElementById("specPanel");
@@ -373,11 +457,131 @@
     }
 
     if (isPortraitMobile()) {
-      viewer.cameraOrbit = scaledOrbit("34deg 70deg 0.34m");
+      viewer.cameraOrbit = scaledOrbit("34deg 70deg 0.36m");
     }
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       viewer.removeAttribute("auto-rotate");
     }
+
+    // Track original shell material states for lossless Shell <-> X-Ray switching
+    const xrayTargets = {
+      Matte_Pure_White: 0.14,
+      Matte_Black_PLA: 0.30,
+      Obsidian_Visor: 0.22,
+    };
+    const savedMats = new Map();
+    let animDuration = 2.4;
+    let animRaf = 0;
+    let currentExplode = 0;
+    let activeMode = "shell";
+
+    viewer.addEventListener("load", () => {
+      if (viewer.model && viewer.model.materials) {
+        for (const mat of viewer.model.materials) {
+          if (mat.name in xrayTargets && !savedMats.has(mat.name)) {
+            savedMats.set(mat.name, {
+              mat,
+              color: mat.pbrMetallicRoughness.baseColorFactor.slice(),
+              alphaMode: mat.getAlphaMode(),
+            });
+          }
+        }
+      }
+      if (viewer.availableAnimations && viewer.availableAnimations.length > 0) {
+        viewer.animationName = viewer.availableAnimations[0];
+        viewer.pause();
+        viewer.currentTime = 0;
+        if (viewer.duration && Number.isFinite(viewer.duration) && viewer.duration > 0) {
+          animDuration = viewer.duration;
+        }
+      }
+      applyXray(activeMode === "xray");
+      setExplodeFactor(activeMode === "exploded" ? parseFloat(explodeSlider.value) : 0);
+    });
+
+    function applyXray(enabled) {
+      for (const [name, rec] of savedMats.entries()) {
+        const [r, g, b, a] = rec.color;
+        if (enabled) {
+          rec.mat.setAlphaMode("BLEND");
+          rec.mat.pbrMetallicRoughness.setBaseColorFactor([r, g, b, xrayTargets[name]]);
+        } else {
+          rec.mat.pbrMetallicRoughness.setBaseColorFactor([r, g, b, a]);
+          rec.mat.setAlphaMode(rec.alphaMode || "OPAQUE");
+        }
+      }
+    }
+
+    function setExplodeFactor(f) {
+      currentExplode = Math.max(0, Math.min(1, f));
+      const d = (viewer.duration && Number.isFinite(viewer.duration) && viewer.duration > 0) ? viewer.duration : animDuration;
+      viewer.currentTime = currentExplode * (d - 0.001);
+      viewer.pause();
+    }
+
+    function animateExplodeTo(target, ms = 900) {
+      if (animRaf) cancelAnimationFrame(animRaf);
+      const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (prefersReduced || Math.abs(target - currentExplode) < 0.005) {
+        setExplodeFactor(target);
+        explodeSlider.value = String(target);
+        return;
+      }
+      const start = currentExplode;
+      const t0 = performance.now();
+      const step = (now) => {
+        const u = Math.min(1, (now - t0) / ms);
+        const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        const val = start + (target - start) * ease;
+        setExplodeFactor(val);
+        explodeSlider.value = val.toFixed(3);
+        if (u < 1) {
+          animRaf = requestAnimationFrame(step);
+        } else {
+          animRaf = 0;
+        }
+      };
+      animRaf = requestAnimationFrame(step);
+    }
+
+    function setMode(mode) {
+      activeMode = mode;
+      modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      if (mode === "shell") {
+        applyXray(false);
+        animateExplodeTo(0, 750);
+        explodeRail.classList.remove("visible");
+        explodeRail.setAttribute("aria-hidden", "true");
+        viewer.cameraTarget = "auto auto auto";
+        hintText.textContent = "Drag to orbit · Scroll to zoom";
+      } else if (mode === "xray") {
+        applyXray(true);
+        animateExplodeTo(0, 650);
+        explodeRail.classList.remove("visible");
+        explodeRail.setAttribute("aria-hidden", "true");
+        viewer.cameraTarget = "auto auto auto";
+        hintText.textContent = "23 internal parts · ESP32-S3-CAM · 2S LiPo + BMS · MPU6050 · 3W Speaker";
+      } else {
+        applyXray(false);
+        animateExplodeTo(1, 950);
+        explodeRail.classList.add("visible");
+        explodeRail.setAttribute("aria-hidden", "false");
+        viewer.cameraTarget = "0m 0.072m 0m";
+        viewer.cameraOrbit = scaledOrbit("38deg 66deg 0.72m");
+        viewButtons.forEach((b) => b.classList.remove("active"));
+        hintText.textContent = "Exploded teardown · Drag slider to scrub assembly";
+      }
+    }
+
+    modeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    explodeSlider.addEventListener("input", () => {
+      if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+      setExplodeFactor(parseFloat(explodeSlider.value));
+    });
+
     viewer.addEventListener("camera-change", (e) => {
       if (e.detail && e.detail.source === "user-interaction") {
         viewButtons.forEach((b) => b.classList.remove("active"));
@@ -388,7 +592,12 @@
       btn.addEventListener("click", () => {
         viewButtons.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        viewer.cameraOrbit = scaledOrbit(btn.dataset.orbit);
+        const base = btn.dataset.orbit;
+        if (activeMode === "exploded") {
+          viewer.cameraOrbit = scaledOrbit(base.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 1.90).toFixed(2)}m`));
+        } else {
+          viewer.cameraOrbit = scaledOrbit(base);
+        }
       });
     });
 

@@ -89,6 +89,10 @@ Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition r
 
 ## Enclosure design
 
+<p align="center">
+  <img src="renders/exploded.png" width="90%" alt="NekoRover v6.0 exploded teardown showing all 23 internal components" />
+</p>
+
 The enclosure splits horizontally into a matte black lower chassis base and a matte white upper shell joined by four bottom M2.5 × 8 mm screws. A single flush front faceplate (`04_visor_bezel_BLACK.stl`) houses both the 1.69" IPS display (33.0 × 28.4 mm visible window) and the upper optical bay for the OV2640 camera and VL53L0X ToF sensor.
 
 The ESP32-S3-CAM mounts lengthwise on the internal deck so the bundled 20 mm camera ribbon reaches the front visor in roughly 11 mm without an extension cable. Both cliff IR boards slide into 10.8 mm guide channels along the bottom center corridor, and the rear panel provides external access to the USB-C charging port, charge status LED, SPDT power switch, and a single-screw battery door.

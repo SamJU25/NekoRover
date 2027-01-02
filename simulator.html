@@ -889,19 +889,19 @@ const matLed = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e
 
 const eyeTex = new THREE.CanvasTexture(eyeCanvas);
 eyeTex.colorSpace = THREE.SRGBColorSpace;
-// Exact CAD IPS_169_Glass front face: center (0, 0.04112, 0.04153), FACE_TILT_DEG = 14.0° (-0.24435 rad)
-// Sits +0.08 mm in front of glass & -0.07 mm behind Front_Visor_Bezel so the real bezel frames it cleanly!
+// Exact v6.0 CAD IPS_169_Glass front face: center (0, 0.04196, 0.04162), FACE_TILT = 13.30° (-0.23210 rad)
+// Sits +0.08 mm in front of glass & cleanly behind Front_Visor_Bezel!
 const screenMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(0.0338, 0.0290),
   new THREE.MeshBasicMaterial({ map: eyeTex })
 );
-screenMesh.position.set(0, 0.04112, 0.04153);
-screenMesh.rotation.x = -0.24435;
+screenMesh.position.set(0, 0.04196, 0.04162);
+screenMesh.rotation.x = -0.23210;
 rover.add(screenMesh);
 
 const wheelsL = [], wheelsR = [];
 const gltfLoader = new GLTFLoader();
-gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
+gltfLoader.load('cad/neko_rover_web.glb?v=60', (gltf) => {
   const model = gltf.scene;
   // Forward=+Z, Up=+Y -> +X (side=+1) is robot's LEFT (wheelsL), -X (side=-1) is robot's RIGHT (wheelsR)!
   const wheelBuckets = {
@@ -912,6 +912,10 @@ gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
   };
   model.traverse((obj) => {
     if (!obj.isMesh) return;
+    if (obj.name.startsWith('INT_')) {
+      obj.visible = false;  // Skip hidden internal teardown meshes in real-time simulator
+      return;
+    }
     obj.castShadow = true;
     obj.receiveShadow = true;
     if (obj.name === 'Eye_Arc_1' || obj.name === 'Eye_Arc_-1') {
@@ -948,7 +952,7 @@ gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
 const tofRayMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 });
 const tofRayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0.3)]);
 const tofRayLine = new THREE.Line(tofRayGeo, tofRayMat);
-tofRayLine.position.set(0.0102, 0.0614, 0.0362); rover.add(tofRayLine);
+tofRayLine.position.set(0.0102, 0.06267, 0.03618); rover.add(tofRayLine);
 
 const cliffConeGeo = new THREE.ConeGeometry(0.008, 0.016, 12);
 const cliffLMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d, transparent: true, opacity: 0.55 });

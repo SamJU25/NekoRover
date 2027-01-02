@@ -1207,12 +1207,6 @@
           <div id="bsMeta" class="bs-meta">Step 01 of 07 · 3 parts</div>
         </div>
         <div class="step-nav-btns">
-          <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step (Left Arrow)" aria-label="Previous step">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
-          </button>
-          <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step (Right Arrow)" aria-label="Next step">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
-          </button>
           <button id="bsCollapseBtn" class="bs-collapse-btn" type="button" title="Collapse or expand sheet" aria-label="Collapse or expand sheet">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6L8 10.5 12.5 6"/></svg>
           </button>
@@ -1597,8 +1591,6 @@
     const bsScroll = document.getElementById("bsScroll");
     const bsResetBtn = document.getElementById("bsResetBtn");
     const bsWiringBtn = document.getElementById("bsWiringBtn");
-    const prevStepBtn = document.getElementById("prevStepBtn");
-    const nextStepBtn = document.getElementById("nextStepBtn");
     const bsCollapseBtn = document.getElementById("bsCollapseBtn");
     const bsMobTabs = document.getElementById("bsMobTabs");
     const mobSubbar = document.getElementById("mobSubbar");
@@ -2063,8 +2055,6 @@
         btn.addEventListener("click", () => applyBuildStep(i, true));
         keycapStrip.appendChild(btn);
       });
-      prevStepBtn.disabled = state.stepIndex === 0;
-      nextStepBtn.disabled = state.stepIndex === BUILD_STEPS.length - 1;
 
       const chipsHtml = step.parts.map((num) => {
         const label = PART_SHORT[num] || `Part ${num}`;
@@ -2317,8 +2307,6 @@
 
     partsSearch.addEventListener("input", (e) => renderPartsList(e.target.value));
     modeButtons.forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.mode)));
-    prevStepBtn.addEventListener("click", () => applyBuildStep(state.stepIndex - 1, true));
-    nextStepBtn.addEventListener("click", () => applyBuildStep(state.stepIndex + 1, true));
     bsCollapseBtn.addEventListener("click", () => {
       document.body.classList.toggle("mobile-sheet-collapsed");
     });

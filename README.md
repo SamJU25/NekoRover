@@ -51,7 +51,7 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 
 ### Offline voice commands
 
-Say `"Hey Neko"` (or fallback `"Hi ESP"`), wait for the quick chime, and speak one of these phrases. Recognition runs 100% offline directly on the ESP32-S3.
+Say `"Hey Neko"`, wait for the quick chime, and speak one of these phrases. Recognition runs 100% offline directly on the ESP32-S3.
 
 | Command | Accepted phrases |
 | :--- | :--- |

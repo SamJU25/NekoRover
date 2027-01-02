@@ -16,8 +16,7 @@ std::atomic<bool> g_listening{false};
 std::atomic<bool> g_sr_active{false};
 
 // Offline MultiNet English Commands (CMUdict ARPAbet -> Espressif MultiNet phoneme alphabet)
-// Primary wake word: custom trained "Hey Neko" (microWakeWord int8 TFLite in PSRAM)
-// Fallback wake word: "Hi ESP" (bundled in srmodels.bin)
+// Exclusive wake word: custom-trained "Hey Neko" (microWakeWord int8 TFLite in PSRAM; WakeNet "Hi ESP" disabled)
 static const sr_cmd_t kVoiceCmds[] = {
     {static_cast<int>(VoiceCmdId::ComeHere), "Come here",    "KcM hmR"},
     {static_cast<int>(VoiceCmdId::Dance),    "Dance now",    "DaNS Nt"},
@@ -83,16 +82,14 @@ void voiceEventCb(void* /*arg*/, sr_event_t event, int command_id, int /*phrase_
             break;
 
         case SR_EVENT_WAKEWORD_CHANNEL:
-            if (!g_listening.exchange(true)) {
-                sr_set_mode(SR_MODE_COMMAND);
-                EventQueues::sendVoice({VoiceCmdId::WakeWord});
-            }
+            // Disabled: only custom "Hey Neko" triggers SR_MODE_COMMAND!
+            sr_set_mode(SR_MODE_OFF);
             break;
 
         case SR_EVENT_COMMAND:
             g_listening.store(false);
             HeyNekoWakeword::reset();
-            sr_set_mode(SR_MODE_WAKEWORD);
+            sr_set_mode(SR_MODE_OFF);
             if (command_id >= 0 && command_id <= static_cast<int>(VoiceCmdId::Explore)) {
                 EventQueues::sendVoice({static_cast<VoiceCmdId>(command_id)});
             }
@@ -101,7 +98,7 @@ void voiceEventCb(void* /*arg*/, sr_event_t event, int command_id, int /*phrase_
         case SR_EVENT_TIMEOUT:
             g_listening.store(false);
             HeyNekoWakeword::reset();
-            sr_set_mode(SR_MODE_WAKEWORD);
+            sr_set_mode(SR_MODE_OFF);
             EventQueues::sendVoice({VoiceCmdId::Timeout});
             break;
 
@@ -163,14 +160,15 @@ bool start() {
 
     const bool hey_neko_ok = HeyNekoWakeword::init();
 
-    if (hasFlashedSrModelPartition() &&
+    if (hey_neko_ok && hasFlashedSrModelPartition() &&
         heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= (96u * 1024u)) {
         AudioFullDuplex::setVoiceTapEnabled(true);
+        // Start ESP-SR in SR_MODE_OFF so WakeNet ("Hi ESP") stays off; "Hey Neko" switches to SR_MODE_COMMAND!
         const esp_err_t err = sr_start(
             voiceFillCb,
             nullptr,
             SR_CHANNELS_MONO,
-            SR_MODE_WAKEWORD,
+            SR_MODE_OFF,
             kVoiceCmds,
             kVoiceCmdCount,
             voiceEventCb,
@@ -179,13 +177,12 @@ bool start() {
         if (err == ESP_OK) {
             g_sr_active.store(true);
             g_running.store(true);
-            Serial.printf("[VOICE] Offline voice ready! Wake word: %s | %u phrases loaded.\n",
-                          hey_neko_ok ? "'Hey Neko' (+ 'Hi ESP')" : "'Hi ESP'",
+            Serial.printf("[VOICE] Offline voice ready! Wake word: 'Hey Neko' (exclusive) | %u phrases loaded.\n",
                           static_cast<unsigned>(kVoiceCmdCount));
             return true;
         }
         AudioFullDuplex::setVoiceTapEnabled(false);
-        Serial.printf("[VOICE] ESP-SR start failed (err=%d); falling back if 'Hey Neko' is ready.\n",
+        Serial.printf("[VOICE] ESP-SR start failed (err=%d); falling back to standalone 'Hey Neko'.\n",
                       static_cast<int>(err));
     }
 

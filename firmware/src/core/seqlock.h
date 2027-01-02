@@ -24,18 +24,18 @@ public:
 
     T read() const {
         T copy{};
-        uint32_t s1 = 0;
-        uint32_t s2 = 0;
-        do {
-            s1 = seq_.load(std::memory_order_acquire);
+        for (;;) {
+            const uint32_t s1 = seq_.load(std::memory_order_acquire);
             if (s1 & 1u) {
-                continue;  // Writer currently in progress
+                continue;  // Writer currently in progress: never compare against a stale s2
             }
             copy = data_;
             std::atomic_thread_fence(std::memory_order_acquire);
-            s2 = seq_.load(std::memory_order_relaxed);
-        } while (s1 != s2);
-        return copy;
+            const uint32_t s2 = seq_.load(std::memory_order_relaxed);
+            if (s1 == s2) {
+                return copy;
+            }
+        }
     }
 
 private:

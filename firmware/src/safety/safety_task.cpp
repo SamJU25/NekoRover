@@ -1,5 +1,6 @@
 #include "safety/safety_task.h"
 #include "safety/imu_reflex.h"
+#include "config/pins.h"
 #include "core/event_queues.h"
 #include "core/shared_state.h"
 #include "drivers/motor_drv8833.h"
@@ -21,6 +22,10 @@ enum class ReflexPhase : uint8_t {
     LedgeTrapLockout
 };
 
+// Low-battery deep-sleep halt retries on charger plug-in via timer wake (no VBUS sense pin exists)
+// and can also be woken immediately by tapping the TTP223 roof sensor (GPIO14, RTC ext1 ANY_HIGH).
+constexpr uint64_t kLowBattRetryWakeUs = 15ull * 60ull * 1000000ull;  // 15 minutes
+
 std::atomic<bool> g_ota_confirm_pending{false};
 std::atomic<bool> g_ota_active{false};
 std::atomic<bool> g_reflex_active{false};
@@ -38,7 +43,19 @@ void triggerDeepSleepHalt() {
 
     // Latch all 4 motor pins LOW across deep sleep and halt ESP32-S3
     MotorDrive::latchOffForDeepSleep();
-    Serial.println("[SAFETY] Battery < 5% sustained -> Entering Deep Sleep Halt.");
+
+    // Arm wake sources BEFORE esp_deep_sleep_start(): roof touch (active HIGH) + periodic retry
+    const uint64_t touch_mask = 1ULL << Pins::TOUCH_IN;
+    const esp_err_t ext_ok = esp_sleep_enable_ext1_wakeup_io(touch_mask, ESP_EXT1_WAKEUP_ANY_HIGH);
+    if (ext_ok != ESP_OK) {
+        Serial.printf("[SAFETY] Touch wake arming failed: %d\n", static_cast<int>(ext_ok));
+    }
+    const esp_err_t timer_ok = esp_sleep_enable_timer_wakeup(kLowBattRetryWakeUs);
+    if (timer_ok != ESP_OK) {
+        Serial.printf("[SAFETY] Timer wake arming failed: %d\n", static_cast<int>(timer_ok));
+    }
+
+    Serial.println("[SAFETY] Low battery halt -> Deep Sleep (wake: roof tap or 15 min timer re-check).");
     Serial.flush();
     esp_deep_sleep_start();
 }
@@ -103,19 +120,18 @@ void safetyMotorTask(void* /*param*/) {
         SafetySensors::poll(now_ms, MotorDrive::isMoving(), g_ota_confirm_pending.load(), cfg, snap);
         g_state.sensors.write(snap);
 
-        // 2. Hard OTA / Charging Motor Interlock (never yank USB-C cable via cliff/obstacle reflex!)
-        if (g_ota_active.load() || snap.charging) {
+        // 2. OTA / Charging Motor Interlock: keep sensors, IMU/impact/pickup detection, low-battery
+        //    tiers and watchdog alive, but force coast and suppress all escape motion (never yank cable).
+        const bool drive_inhibited = g_ota_active.load() || snap.charging;
+        if (drive_inhibited) {
             phase = ReflexPhase::Idle;
             g_reflex_active.store(false);
             MotorDrive::coast();
-            esp_task_wdt_reset();
-            vTaskDelayUntil(&last_wake, period);
-            continue;
         }
 
-        // 3. 3-Tier Low-Battery Protection (sustained 5s debounce, ignored if plugged into USB-C bench without battery < 3.0V)
+        // 3. 3-Tier Low-Battery Protection (sustained 5s debounce; only a truly absent pack bypasses)
         float batt_cap_scale = g_brownout_cap ? 0.71f : 1.0f;  // 0.71 * 70% = 50% cap after brownout
-        if (snap.vbat_v > 3.50f && !snap.charging) {
+        if (snap.vbat_v >= SafetySensors::kNoBatteryPresentVolts && !snap.charging) {
             if (snap.battery_pct <= 20) {
                 if (low20_since_ms == 0) low20_since_ms = now_ms;
                 if (!warn20_sent && (now_ms - low20_since_ms >= 5000u)) {
@@ -157,7 +173,8 @@ void safetyMotorTask(void* /*param*/) {
         }
 
         // 4. Motor Stall Voltage-Sag Protection (protects 6F22 BMS if wheels tangle in a cable!)
-        if (MotorDrive::getCurrentEffort() > 0.35f && snap.vbat_v > 3.50f) {
+        if (!drive_inhibited && MotorDrive::getCurrentEffort() > 0.35f &&
+            snap.vbat_v >= SafetySensors::kNoBatteryPresentVolts) {
             const float sag = SafetySensors::getIdleVbatV() - snap.vbat_v;
             if (sag > 0.65f || snap.vbat_v < 6.60f) {
                 if (stall_since_ms == 0) stall_since_ms = now_ms;
@@ -182,14 +199,16 @@ void safetyMotorTask(void* /*param*/) {
         const ImuReflexEvents iev = imu_reflex.update(now_ms, snap.imu_ok, snap.imu_accel_g);
         if (iev.freefall) {
             // Instant motor cut + 2.5 s lockout (wheels must never spin while airborne / after landing)
-            MotorDrive::activeBrake();
-            phase          = ReflexPhase::LedgeTrapLockout;
-            phase_until_ms = now_ms + 2500u;
-            g_reflex_active.store(true);
+            if (!drive_inhibited) {
+                MotorDrive::activeBrake();
+                phase          = ReflexPhase::LedgeTrapLockout;
+                phase_until_ms = now_ms + 2500u;
+                g_reflex_active.store(true);
+            }
             EventQueues::sendSafety({SafetyEventType::FreeFall, static_cast<int16_t>(iev.value_g * 100.0f)});
         }
         if (iev.impact) {
-            if (phase == ReflexPhase::Idle && MotorDrive::isMoving()) {
+            if (!drive_inhibited && phase == ReflexPhase::Idle && MotorDrive::isMoving()) {
                 MotorDrive::activeBrake();
                 phase          = ReflexPhase::LedgeTrapLockout;
                 phase_until_ms = now_ms + 350u;
@@ -229,7 +248,8 @@ void safetyMotorTask(void* /*param*/) {
             }
             if (!picked_up_air && !picked_up_was_mov) {
                 // Stationary pickup: brake immediately, NEVER spin wheels in reverse in user's hand!
-                MotorDrive::activeBrake();
+                if (drive_inhibited) MotorDrive::coast();
+                else MotorDrive::activeBrake();
                 esp_task_wdt_reset();
                 vTaskDelayUntil(&last_wake, period);
                 continue;
@@ -255,7 +275,7 @@ void safetyMotorTask(void* /*param*/) {
         const bool tof_hit   = (!snap.tof_fault && snap.tof_mm > 0 && snap.tof_mm < cfg.tof_stop_mm &&
                                 intent.linear > 0.05f);
 
-        if (phase == ReflexPhase::Idle && (cliff_hit || tof_hit)) {
+        if (!drive_inhibited && phase == ReflexPhase::Idle && (cliff_hit || tof_hit)) {
             MotorDrive::activeBrake();
             g_reflex_active.store(true);
 
@@ -287,7 +307,9 @@ void safetyMotorTask(void* /*param*/) {
         }
 
         // 6. Execute Tier-0 Reflex State Machine OR Normal MotionIntent (with 300 ms Deadman)
-        if (phase != ReflexPhase::Idle) {
+        if (drive_inhibited) {
+            // Motors stay coasted while charging / OTA; sensors already polled above.
+        } else if (phase != ReflexPhase::Idle) {
             switch (phase) {
                 case ReflexPhase::Brake:
                     MotorDrive::activeBrake();

@@ -88,6 +88,9 @@ float      g_stub_lin         = 0.0f;
 float      g_stub_ang         = 0.0f;
 AudioCueId g_stub_cue         = AudioCueId::None;
 uint8_t    g_stub_led_bri     = 0;
+uint8_t    g_stub_led_r       = 0;
+uint8_t    g_stub_led_g       = 0;
+uint8_t    g_stub_led_b       = 0;
 CameraMode g_stub_cam_mode    = CameraMode::Off;
 bool       g_stub_wifi_reconn = false;
 char       g_stub_pin[7]      = "482913";
@@ -111,7 +114,9 @@ size_t readVoicePcm(void*, size_t, uint32_t) { return 0; }
 
 namespace LedBar {
 void init() {}
-void setPattern(LedPattern, uint8_t, uint8_t, uint8_t, uint8_t bri) { g_stub_led_bri = bri; }
+void setPattern(LedPattern, uint8_t r, uint8_t g, uint8_t b, uint8_t bri) {
+    g_stub_led_r = r; g_stub_led_g = g; g_stub_led_b = b; g_stub_led_bri = bri;
+}
 void update(uint32_t) {}
 void off() {}
 }  // namespace LedBar
@@ -233,7 +238,7 @@ void writeWav16(const char* path, const std::vector<int16_t>& samples, uint32_t 
 }
 
 int main() {
-    printf("=== NekoRover v1.0 REAL C++ Hardware-in-the-Loop Simulation ===\n\n");
+    printf("=== NekoRover v1.0 Native C++ Host Simulation ===\n\n");
     EventQueues::init();
     NvsStore::init();
     AuthSession::init();
@@ -365,6 +370,36 @@ int main() {
         TouchEvent tev{};
         const bool got_ota = EventQueues::recvTouch(tev) && tev.type == TouchEventType::OtaConfirmTap;
         CHECK(got_ota, "120 ms roof tap during OTA wait emits OtaConfirmTap");
+
+        // SoC must keep updating while driving (no idle-only stale percentage)
+        SimHal::g_adc_mv[Pins::VBAT_ADC] = 2800;
+        SafetySensors::init(cfg);
+        SimHal::g_now_ms += 100;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        const uint8_t soc_start = snap.battery_pct;
+        SimHal::g_adc_mv[Pins::VBAT_ADC] = 2450;  // 2.450 V * 3 = 7.35 V
+        for (int i = 0; i < 60; ++i) {
+            SimHal::g_now_ms += 100;
+            SafetySensors::poll(SimHal::g_now_ms, true, false, cfg, snap);
+        }
+        CHECK(soc_start == 100 && snap.battery_pct < 60 && snap.battery_pct > 20,
+              "Battery SoC updates continuously while driving (not stale idle-only value)");
+
+        // Full pack unplugged from CV charger (>8.20 V resting) must clear the charging latch
+        SimHal::g_adc_mv[Pins::VBAT_ADC] = 2810;  // 8.43 V charger CV
+        SafetySensors::init(cfg);
+        for (int i = 0; i < 260; ++i) {
+            SimHal::g_now_ms += 100;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        const bool charging_latched = snap.charging;
+        SimHal::g_adc_mv[Pins::VBAT_ADC] = 2780;  // 8.34 V resting full pack
+        for (int i = 0; i < 320; ++i) {
+            SimHal::g_now_ms += 100;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        CHECK(charging_latched && !snap.charging && snap.vbat_v > 8.20f,
+              "Charging latch clears after unplugging full pack (resting voltage still > 8.20 V)");
     }
 
     // -------------------------------------------------------------------------
@@ -423,6 +458,23 @@ int main() {
         CHECK(cfg.motor_trim_l == -4 && cfg.tof_offset_mm == 12,
               "'sys.cal' atomically updates NVS motor_trim_l and tof_offset_mm");
 
+        const char* cmd_vol = "{\"v\":1,\"id\":10,\"t\":\"pet.vol\",\"p\":{\"vol\":300}}";
+        Protocol::handleCommand(cmd_vol, strlen(cmd_vol), reply, sizeof(reply));
+        const char* cmd_cal_bad = "{\"v\":1,\"id\":11,\"t\":\"sys.cal\",\"p\":{\"trim_l\":300,"
+                                  "\"tof_off\":-500,\"min_pwm\":9999,\"turn90_ms\":-3,"
+                                  "\"tof_stop\":9999,\"vbat_cal\":9}}";
+        Protocol::handleCommand(cmd_cal_bad, strlen(cmd_cal_bad), reply, sizeof(reply));
+        const char* cmd_led_bad = "{\"v\":1,\"id\":12,\"t\":\"pet.led\",\"p\":{\"m\":\"solid\","
+                                  "\"rgb\":[300,-5,999],\"bri\":-9}}";
+        Protocol::handleCommand(cmd_led_bad, strlen(cmd_led_bad), reply, sizeof(reply));
+        const NekoConfig cfg_bad = g_state.config.read();
+        CHECK(cfg_bad.audio_volume == 100 && cfg_bad.motor_trim_l == 20 &&
+              cfg_bad.tof_offset_mm == -80 && cfg_bad.min_breakaway_pwm == 500 &&
+              cfg_bad.turn90_ms == 120 && cfg_bad.tof_stop_mm == 250 &&
+              cfg_bad.vbat_cal_mult > 1.14f && cfg_bad.vbat_cal_mult < 1.16f &&
+              g_stub_led_bri == 0 && g_stub_led_r == 255 && g_stub_led_g == 0 && g_stub_led_b == 255,
+              "JSON inputs clamp before narrow casts (vol/cal/LED) with no wraparound");
+
         char tel[256]{};
         const size_t tlen = Protocol::buildTelemetryJson(tel, sizeof(tel));
         JsonDocument tdoc;
@@ -476,12 +528,12 @@ int main() {
     }
 
     // -------------------------------------------------------------------------
-    // SUITE 7: Procedural EMO/Vector Voice Synth (.wav export)
+    // SUITE 7: Reference WakeChirp waveform export (inline model, not firmware synth)
     // -------------------------------------------------------------------------
-    printf("\n[Suite 7] Procedural Pet Voice Synth (.wav Export)\n");
+    printf("\n[Suite 7] Reference WakeChirp Waveform Export (simulated, not firmware synth)\n");
     {
         constexpr uint32_t sr = 16000;
-        std::vector<int16_t> chirp(sr / 4);  // 250 ms WakeChirp (420 -> 1350 Hz + harmonic)
+        std::vector<int16_t> chirp(sr / 4);  // 250 ms reference chirp (420 -> 1350 Hz + harmonic)
         float phase = 0.0f;
         for (size_t i = 0; i < chirp.size(); ++i) {
             const float t    = static_cast<float>(i) / static_cast<float>(chirp.size());
@@ -492,7 +544,7 @@ int main() {
             chirp[i]        = static_cast<int16_t>(s * 24000.0f);
         }
         writeWav16("D:/Projects/NekoRover/firmware/sim/out/wake_chirp.wav", chirp, sr);
-        CHECK(chirp.size() == 4000, "Synthesized 16 kHz WakeChirp cue to firmware/sim/out/wake_chirp.wav");
+        CHECK(chirp.size() == 4000, "Generated reference 16 kHz WakeChirp waveform at firmware/sim/out/wake_chirp.wav");
     }
 
     // -------------------------------------------------------------------------

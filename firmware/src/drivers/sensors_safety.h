@@ -5,6 +5,9 @@
 
 namespace SafetySensors {
 
+// A 2S pack that can power the robot never reads below ~5 V; < 0.30 V means no battery is attached (USB bench).
+constexpr float kNoBatteryPresentVolts = 0.30f;
+
 // Initializes ADC1 (GPIO 1 battery + GPIO 2 cliff ladder), 9-clock I2C clear + Wire1 VL53L0X, and TTP223.
 bool init(const NekoConfig& cfg);
 

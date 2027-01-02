@@ -100,6 +100,12 @@ void clampConfig(NekoConfig& cfg) {
     cfg.min_breakaway_pwm = clampVal<uint16_t>(cfg.min_breakaway_pwm, 150, 500);
     cfg.accel_ms          = clampVal<uint16_t>(cfg.accel_ms, 60, 600);
     cfg.turn90_ms         = clampVal<uint16_t>(cfg.turn90_ms, 120, 1200);
+    // Cliff ladder thresholds must be strictly increasing so every 4-state band stays reachable.
+    cfg.cliff_band_safe_mv = clampVal<uint16_t>(cfg.cliff_band_safe_mv, 50, 2500);
+    cfg.cliff_band_r_mv    = clampVal<uint16_t>(cfg.cliff_band_r_mv,
+                                                static_cast<uint16_t>(cfg.cliff_band_safe_mv + 50), 3000);
+    cfg.cliff_band_l_mv    = clampVal<uint16_t>(cfg.cliff_band_l_mv,
+                                                static_cast<uint16_t>(cfg.cliff_band_r_mv + 50), 3100);
     cfg.cliff_enabled     = cfg.cliff_enabled ? 1 : 0;
     cfg.tof_stop_mm       = clampVal<uint16_t>(cfg.tof_stop_mm, 50, 250);
     cfg.tof_slow_mm       = clampVal<uint16_t>(cfg.tof_slow_mm, cfg.tof_stop_mm + 40, 800);

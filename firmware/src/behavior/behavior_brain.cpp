@@ -199,8 +199,8 @@ void behaviorBrainTask(void* /*param*/) {
 
         // Precompute safety/power state ONCE before Tier-0/Tier-1 handlers!
         const bool reflex_now  = SafetyTask::isReflexActive();
-        const bool low_batt_10 = (sens.vbat_v > 3.50f && !sens.charging && sens.battery_pct <= 10);
-        const bool low_batt_20 = (sens.vbat_v > 3.50f && !sens.charging && sens.battery_pct <= 20);
+        const bool low_batt_10 = (sens.vbat_v >= SafetySensors::kNoBatteryPresentVolts && !sens.charging && sens.battery_pct <= 10);
+        const bool low_batt_20 = (sens.vbat_v >= SafetySensors::kNoBatteryPresentVolts && !sens.charging && sens.battery_pct <= 20);
 
         // Auto audio ducking when battery <= 20% or FPV active
         AudioFullDuplex::setDucking((sens.battery_pct <= 20) || vis.cam_active);

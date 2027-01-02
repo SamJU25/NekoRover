@@ -186,13 +186,14 @@ void drawSystemOverlay(const OverlayState& ov) {
         case OverlayMode::LowBatteryHalt:
             tft.setTextColor(tft.color565(255, 65, 65), 0x0000);
             tft.setTextSize(2);
-            tft.drawString("BATTERY < 5%", 140, 86);
+            tft.drawString("BATTERY < 5%", 140, 78);
             tft.setTextColor(0xFFFF, 0x0000);
             tft.setTextSize(2);
-            tft.drawString("PLUG USB-C", 140, 128);
+            tft.drawString("PLUG USB-C", 140, 116);
             tft.setTextColor(tft.color565(150, 165, 175), 0x0000);
             tft.setTextSize(1);
-            tft.drawString("Entering Deep Sleep...", 140, 168);
+            tft.drawString("or tap roof / auto-retry", 140, 154);
+            tft.drawString("Entering deep sleep...", 140, 172);
             break;
         default:
             break;

@@ -357,6 +357,8 @@ bool init(const NekoConfig& cfg) {
     g_idle_since_ms    = millis();
     g_chg_base_v       = v_init;
     g_chg_base_ms      = millis();
+    g_chg_peak_v       = v_init;
+    g_charging         = false;
     return g_tof_ok;
 }
 
@@ -434,7 +436,6 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
             // Track resting idle reference once rebound settles (> 3s idle)
             if (now_ms - g_idle_since_ms >= 3000u) {
                 g_vbat_idle_ref = g_vbat_idle_ref * 0.95f + g_vbat_ema * 0.05f;
-                g_soc_display   = voltsToSocPct(g_vbat_ema);
             }
 
             // False-positive-proof charging detection (requires >= 15s idle; fresh 8.40V resting pack will NOT false-trigger!)
@@ -446,7 +447,9 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
                 if (now_ms - g_chg_base_ms >= 30000u) {
                     if ((g_vbat_ema - g_chg_base_v) >= 0.06f) {
                         g_charging = true;
-                    } else if ((g_chg_peak_v - g_vbat_ema) >= 0.04f && g_vbat_ema < 8.20f) {
+                    } else if ((g_chg_peak_v - g_vbat_ema) >= 0.03f) {
+                        // A full pack unplugged from CV charging rests near 8.35-8.40 V, so clearing must
+                        // not require dropping below 8.20 V or the charging latch stays stuck forever.
                         g_charging   = false;
                         g_chg_peak_v = g_vbat_ema;
                     }
@@ -455,6 +458,8 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
                 }
             }
         }
+        // Always keep SoC fresh (including while driving) so 20%/10%/5% tiers never act on idle-only stale data.
+        g_soc_display = voltsToSocPct(g_vbat_ema);
     }
 
     out.vbat_v      = g_vbat_ema;

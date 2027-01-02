@@ -17,6 +17,26 @@
 
 namespace {
 
+template <typename V>
+int clampJsonInt(const V& v, int lo, int hi, int fallback) {
+    if (v.isNull()) return fallback;
+    const double d = v.template as<double>();
+    if (d != d) return fallback;
+    if (d <= static_cast<double>(lo)) return lo;
+    if (d >= static_cast<double>(hi)) return hi;
+    return static_cast<int>(d);
+}
+
+template <typename V>
+float clampJsonFloat(const V& v, float lo, float hi, float fallback) {
+    if (v.isNull()) return fallback;
+    const double d = v.template as<double>();
+    if (d != d) return fallback;
+    if (d <= static_cast<double>(lo)) return lo;
+    if (d >= static_cast<double>(hi)) return hi;
+    return static_cast<float>(d);
+}
+
 const char* emotionName(EmotionId e) {
     switch (e) {
         case EmotionId::Neutral:     return "neutral";
@@ -175,17 +195,17 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
         NvsStore::update(
             [](NekoConfig& cfg, void* ctx) {
                 JsonObject& obj = *static_cast<JsonObject*>(ctx);
-                if (!obj["vol"].isNull())  cfg.audio_volume = static_cast<uint8_t>(obj["vol"].as<int>());
+                if (!obj["vol"].isNull())  cfg.audio_volume = static_cast<uint8_t>(
+                    clampJsonInt(obj["vol"], 0, 100, cfg.audio_volume));
                 if (!obj["mute"].isNull()) cfg.audio_mute   = obj["mute"].as<bool>() ? 1 : 0;
             },
             &p);
     } else if (strcmp(topic, "pet.led") == 0) {
         const char*   m       = p["m"] | "breath";
-        const int     raw_bri = p["bri"] | 72;
-        const uint8_t bri     = static_cast<uint8_t>((raw_bri < 0) ? 0 : ((raw_bri > 96) ? 96 : raw_bri));
-        const uint8_t r       = static_cast<uint8_t>(p["rgb"][0] | 0);
-        const uint8_t g       = static_cast<uint8_t>(p["rgb"][1] | 229);
-        const uint8_t b       = static_cast<uint8_t>(p["rgb"][2] | 255);
+        const uint8_t bri     = static_cast<uint8_t>(clampJsonInt(p["bri"], 0, 96, 72));
+        const uint8_t r       = static_cast<uint8_t>(clampJsonInt(p["rgb"][0], 0, 255, 0));
+        const uint8_t g       = static_cast<uint8_t>(clampJsonInt(p["rgb"][1], 0, 255, 229));
+        const uint8_t b       = static_cast<uint8_t>(clampJsonInt(p["rgb"][2], 0, 255, 255));
         LedPattern    pat     = LedPattern::Breath;
         if (strcmp(m, "off") == 0)        pat = LedPattern::Off;
         else if (strcmp(m, "solid") == 0) pat = LedPattern::Solid;
@@ -199,10 +219,12 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
                     const char* r = obj["res"] | "QVGA";
                     cfg.cam_res   = (strcmp(r, "QQVGA") == 0) ? 0 : ((strcmp(r, "VGA") == 0) ? 2 : 1);
                 }
-                if (!obj["q"].isNull())       cfg.cam_quality    = static_cast<uint8_t>(obj["q"].as<int>());
+                if (!obj["q"].isNull())       cfg.cam_quality    = static_cast<uint8_t>(
+                    clampJsonInt(obj["q"], 10, 63, cfg.cam_quality));
                 if (!obj["vflip"].isNull())   cfg.cam_vflip      = obj["vflip"].as<int>() ? 1 : 0;
                 if (!obj["hmirror"].isNull()) cfg.cam_hmirror    = obj["hmirror"].as<int>() ? 1 : 0;
-                if (!obj["bri"].isNull())     cfg.cam_brightness = static_cast<int8_t>(obj["bri"].as<int>());
+                if (!obj["bri"].isNull())     cfg.cam_brightness = static_cast<int8_t>(
+                    clampJsonInt(obj["bri"], -2, 2, cfg.cam_brightness));
             },
             &p);
         CameraOv2640::applySettings(g_state.config.read());
@@ -218,16 +240,22 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
         NvsStore::update(
             [](NekoConfig& cfg, void* ctx) {
                 JsonObject& obj = *static_cast<JsonObject*>(ctx);
-                if (!obj["trim_l"].isNull())    cfg.motor_trim_l      = static_cast<int8_t>(obj["trim_l"].as<int>());
-                if (!obj["trim_r"].isNull())    cfg.motor_trim_r      = static_cast<int8_t>(obj["trim_r"].as<int>());
+                if (!obj["trim_l"].isNull())    cfg.motor_trim_l      = static_cast<int8_t>(
+                    clampJsonInt(obj["trim_l"], -20, 20, cfg.motor_trim_l));
+                if (!obj["trim_r"].isNull())    cfg.motor_trim_r      = static_cast<int8_t>(
+                    clampJsonInt(obj["trim_r"], -20, 20, cfg.motor_trim_r));
                 if (!obj["inv_l"].isNull())     cfg.motor_invert_l    = obj["inv_l"].as<int>() ? 1 : 0;
                 if (!obj["inv_r"].isNull())     cfg.motor_invert_r    = obj["inv_r"].as<int>() ? 1 : 0;
-                if (!obj["min_pwm"].isNull())   cfg.min_breakaway_pwm = static_cast<uint16_t>(obj["min_pwm"].as<int>());
-                if (!obj["turn90_ms"].isNull()) cfg.turn90_ms         = static_cast<uint16_t>(obj["turn90_ms"].as<int>());
-                if (!obj["tof_stop"].isNull())  cfg.tof_stop_mm       = static_cast<uint16_t>(obj["tof_stop"].as<int>());
-                if (!obj["tof_off"].isNull())   cfg.tof_offset_mm     = static_cast<int16_t>(obj["tof_off"].as<int>());
+                if (!obj["min_pwm"].isNull())   cfg.min_breakaway_pwm = static_cast<uint16_t>(
+                    clampJsonInt(obj["min_pwm"], 150, 500, cfg.min_breakaway_pwm));
+                if (!obj["turn90_ms"].isNull()) cfg.turn90_ms         = static_cast<uint16_t>(
+                    clampJsonInt(obj["turn90_ms"], 120, 1200, cfg.turn90_ms));
+                if (!obj["tof_stop"].isNull())  cfg.tof_stop_mm       = static_cast<uint16_t>(
+                    clampJsonInt(obj["tof_stop"], 50, 250, cfg.tof_stop_mm));
+                if (!obj["tof_off"].isNull())   cfg.tof_offset_mm     = static_cast<int16_t>(
+                    clampJsonInt(obj["tof_off"], -80, 80, cfg.tof_offset_mm));
                 if (!obj["cliff_en"].isNull())  cfg.cliff_enabled     = obj["cliff_en"].as<bool>() ? 1 : 0;
-                if (!obj["vbat_cal"].isNull())  cfg.vbat_cal_mult     = obj["vbat_cal"].as<float>();
+                if (!obj["vbat_cal"].isNull())  cfg.vbat_cal_mult     = clampJsonFloat(obj["vbat_cal"], 0.85f, 1.15f, cfg.vbat_cal_mult);
             },
             &p);
     } else if (strcmp(topic, "wifi.set") == 0) {

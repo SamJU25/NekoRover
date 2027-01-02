@@ -43,9 +43,9 @@ esp_err_t handleHttpOtaUpload(httpd_req_t* req) {
         return ESP_FAIL;
     }
 
-    // 1. Pre-OTA Battery Gate (>= 25%, or confirmed charging >= 7.20 V, or USB bench < 3.5V)
+    // 1. Pre-OTA Battery Gate (fail-closed: >= 25%, or confirmed charging >= 7.20 V; no low-voltage bypass)
     const SensorSnapshot sens = g_state.sensors.read();
-    const bool batt_ok = (sens.vbat_v < 3.50f) || (sens.battery_pct >= 25) ||
+    const bool batt_ok = (sens.battery_pct >= 25) ||
                          (sens.charging && sens.vbat_v >= 7.20f);
     if (!batt_ok) {
         g_ota_busy.store(false);

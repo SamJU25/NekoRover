@@ -34,15 +34,8 @@
     "fh": 140,
     "mode": "cycle"
   },
-  "funny": {
-    "frames": 20,
-    "fps": 6.2,
-    "fw": 164,
-    "fh": 140,
-    "mode": "loop"
-  },
   "cool": {
-    "frames": 15,
+    "frames": 16,
     "fps": 6.2,
     "fw": 164,
     "fh": 140,
@@ -55,20 +48,6 @@
     "fh": 140,
     "mode": "cycle"
   },
-  "silly": {
-    "frames": 20,
-    "fps": 6.2,
-    "fw": 164,
-    "fh": 140,
-    "mode": "cycle"
-  },
-  "confident": {
-    "frames": 22,
-    "fps": 6.2,
-    "fw": 164,
-    "fh": 140,
-    "mode": "cycle"
-  },
   "relaxed": {
     "frames": 22,
     "fps": 6.2,
@@ -76,28 +55,7 @@
     "fh": 140,
     "mode": "cycle"
   },
-  "delicious": {
-    "frames": 20,
-    "fps": 6.2,
-    "fw": 164,
-    "fh": 140,
-    "mode": "cycle"
-  },
-  "thinking": {
-    "frames": 22,
-    "fps": 6.2,
-    "fw": 164,
-    "fh": 140,
-    "mode": "cycle"
-  },
   "confused": {
-    "frames": 20,
-    "fps": 6.2,
-    "fw": 164,
-    "fh": 140,
-    "mode": "cycle"
-  },
-  "surprised": {
     "frames": 20,
     "fps": 6.2,
     "fw": 164,
@@ -119,14 +77,14 @@
     "mode": "cycle"
   },
   "embarrassed": {
-    "frames": 22,
+    "frames": 20,
     "fps": 6.2,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "sad": {
-    "frames": 22,
+    "frames": 20,
     "fps": 6.2,
     "fw": 164,
     "fh": 140,
@@ -140,15 +98,15 @@
     "mode": "loop"
   },
   "sleepy": {
-    "frames": 25,
+    "frames": 24,
     "fps": 6.2,
     "fw": 164,
     "fh": 140,
     "mode": "loop"
   },
   "dizzy": {
-    "frames": 24,
-    "fps": 15.4,
+    "frames": 20,
+    "fps": 16.7,
     "fw": 164,
     "fh": 140,
     "mode": "loop"

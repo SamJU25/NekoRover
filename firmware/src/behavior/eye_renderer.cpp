@@ -51,7 +51,6 @@ bool isSeamlessLoop(EmotionId emo) {
         case EmotionId::Crying:
         case EmotionId::Loving:
         case EmotionId::Laughing:
-        case EmotionId::Funny:
         case EmotionId::Shocked:
             return true;
         default:
@@ -483,13 +482,12 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
 
     // 4. Live Gaze Rules (EMO-accurate):
     //    - Idle Left/Center/Right glances ONLY during Neutral!
-    //    - Turn gaze (gaze_x) during driving/turning (Neutral, Confident, Cool, Thinking)
+    //    - Turn gaze (gaze_x) during driving/turning (Neutral, Cool, Happy, Confused, Angry)
     //    - Look-down gaze (gaze_y > 0.5) when picked up in air or peeking at a cliff
     //    - All other expressive animations stay cleanly centered at (0, 0) so they never look awkward!
     const bool is_neutral   = (eye.emotion == EmotionId::Neutral);
-    const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Confident) ||
-                              (eye.emotion == EmotionId::Cool) || (eye.emotion == EmotionId::Thinking) ||
-                              (eye.emotion == EmotionId::Happy) || (eye.emotion == EmotionId::Surprised) ||
+    const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Cool) ||
+                              (eye.emotion == EmotionId::Happy) || (eye.emotion == EmotionId::Confused) ||
                               (eye.emotion == EmotionId::Angry);
     const bool allow_gaze_y = (fabsf(eye.gaze_y) > 0.15f);
 

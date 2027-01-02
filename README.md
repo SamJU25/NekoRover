@@ -23,12 +23,12 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 ## Features
 
 <p align="center">
-  <img src="renders/expressions.png" width="100%" alt="All 22 NekoRover cyan-blue animated expressions" />
+  <img src="renders/expressions.png" width="100%" alt="All 16 NekoRover cyan-blue animated expressions" />
 </p>
 
 | Feature | Description |
 | :--- | :--- |
-| 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy in cyan-blue on the 1.69" IPS display, drawn from a 280×240 Octal PSRAM canvas with ping-pong DMA at 40 MHz SPI, clean loop wraps, occasional double-blinks, and subtle voice bounce |
+| 16 animated expressions | Neutral, happy, laughing, loving, kissy, cool, winking, relaxed, confused, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy in cyan-blue on the 1.69" IPS display, 4× supersampled on a unified squircle rig and drawn from a 280×240 Octal PSRAM canvas with ping-pong DMA at 40 MHz SPI, clean loop wraps, occasional double-blinks, and subtle voice bounce |
 | Autonomous pet brain | 50 Hz behavior loop with five drives (energy, curiosity, affection, arousal, boredom), varied idle habits (scanning the desk, zoomies, wiggles, curious arcs, asking for attention), looking in the turn direction before moving, and looking down when picked up |
 | Operating modes | Auto, Manual, Follow, Dance (moves and flashes LEDs to music beats), and Sleep (slows ToF polling from 20 ms to 200 ms, sleeps after 20 s in a dark room or on low energy, and wakes when lights return or when tapped) |
 | Persistent personality | Saves playful, cuddly, and bold traits alongside pet count, voice command count, and uptime to NVS v2 every 15 minutes while parked; survives reboots and OTA updates with automatic migration from v1 |
@@ -66,7 +66,7 @@ Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition r
 
 | Gesture | Action |
 | :--- | :--- |
-| Single tap | Surprised glance and curious warble (also confirms a pending OTA update) |
+| Single tap | Happy glance and curious warble (also confirms a pending OTA update) |
 | 2 to 4 taps | Petting reaction, raises affection and cuddly traits, and clears grumpy pokes |
 | Hold 1.2 to 3.0 s | Cuddle mode with loving eyes, sigh sound, and soft blue breathing LED |
 | 5+ rapid taps in 2 s | Grumpy reaction |
@@ -147,7 +147,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 
 ## Firmware and flashing
 
-The ESP32-S3 firmware (`v1.4`) lives in [`firmware/`](firmware/) and builds with PlatformIO (`pioarduino` / ESP-IDF 5.3). It splits work across both cores so networking and AI never stall driving or expressions: Core 1 runs the 100 Hz safety and motor loop, 60 Hz display renderer, and 50 Hz behavior brain, while Core 0 handles Wi-Fi, BLE, HTTP/WebSocket servers, ESP-SR voice recognition, and TFLite Micro person detection. It builds cleanly at 29.2% RAM and 66.0% flash, and passes 38/38 native C++ host-simulation checks in `firmware/sim/` (motor, safety sensors, IMU, auth, protocol, renderer, and concurrency modules linked; audio, camera, and BLE stubbed).
+The ESP32-S3 firmware (`v1.4`) lives in [`firmware/`](firmware/) and builds with PlatformIO (`pioarduino` / ESP-IDF 5.3). It splits work across both cores so networking and AI never stall driving or expressions: Core 1 runs the 100 Hz safety and motor loop, 60 Hz display renderer, and 50 Hz behavior brain, while Core 0 handles Wi-Fi, BLE, HTTP/WebSocket servers, ESP-SR voice recognition, and TFLite Micro person detection. It builds cleanly at 29.3% RAM and 63.2% flash, and passes 38/38 native C++ host-simulation checks in `firmware/sim/` (motor, safety sensors, IMU, auth, protocol, renderer, and concurrency modules linked; audio, camera, and BLE stubbed).
 
 Flash over the `UART` USB-C port with the SPDT power switch turned OFF (no `uploadfs` step is needed):
 

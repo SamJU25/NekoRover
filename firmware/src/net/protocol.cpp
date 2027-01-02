@@ -45,16 +45,10 @@ const char* emotionName(EmotionId e) {
         case EmotionId::Laughing:    return "laughing";
         case EmotionId::Loving:      return "loving";
         case EmotionId::Kissy:       return "kissy";
-        case EmotionId::Funny:       return "funny";
         case EmotionId::Cool:        return "cool";
         case EmotionId::Winking:     return "winking";
-        case EmotionId::Silly:       return "silly";
-        case EmotionId::Confident:   return "confident";
         case EmotionId::Relaxed:     return "relaxed";
-        case EmotionId::Delicious:   return "delicious";
-        case EmotionId::Thinking:    return "thinking";
         case EmotionId::Confused:    return "confused";
-        case EmotionId::Surprised:   return "surprised";
         case EmotionId::Shocked:     return "shocked";
         case EmotionId::Angry:       return "angry";
         case EmotionId::Embarrassed: return "embarrassed";
@@ -68,22 +62,16 @@ const char* emotionName(EmotionId e) {
 
 EmotionId parseEmotion(const char* name) {
     if (!name) return EmotionId::Neutral;
-    if (strcmp(name, "happy") == 0)       return EmotionId::Happy;
-    if (strcmp(name, "laughing") == 0 || strcmp(name, "excited") == 0) return EmotionId::Laughing;
+    if (strcmp(name, "happy") == 0 || strcmp(name, "delicious") == 0) return EmotionId::Happy;
+    if (strcmp(name, "laughing") == 0 || strcmp(name, "excited") == 0 || strcmp(name, "funny") == 0) return EmotionId::Laughing;
     if (strcmp(name, "loving") == 0 || strcmp(name, "shy") == 0 || strcmp(name, "love") == 0) return EmotionId::Loving;
     if (strcmp(name, "kissy") == 0)       return EmotionId::Kissy;
-    if (strcmp(name, "funny") == 0)       return EmotionId::Funny;
-    if (strcmp(name, "cool") == 0)        return EmotionId::Cool;
-    if (strcmp(name, "winking") == 0 || strcmp(name, "exploring") == 0) return EmotionId::Winking;
-    if (strcmp(name, "silly") == 0)       return EmotionId::Silly;
-    if (strcmp(name, "confident") == 0)   return EmotionId::Confident;
+    if (strcmp(name, "cool") == 0 || strcmp(name, "confident") == 0) return EmotionId::Cool;
+    if (strcmp(name, "winking") == 0 || strcmp(name, "exploring") == 0 || strcmp(name, "silly") == 0) return EmotionId::Winking;
     if (strcmp(name, "relaxed") == 0)     return EmotionId::Relaxed;
-    if (strcmp(name, "delicious") == 0)   return EmotionId::Delicious;
-    if (strcmp(name, "thinking") == 0 || strcmp(name, "curious") == 0) return EmotionId::Thinking;
-    if (strcmp(name, "confused") == 0)    return EmotionId::Confused;
+    if (strcmp(name, "confused") == 0 || strcmp(name, "thinking") == 0 || strcmp(name, "curious") == 0) return EmotionId::Confused;
     if (strcmp(name, "dizzy") == 0)       return EmotionId::Dizzy;
-    if (strcmp(name, "surprised") == 0 || strcmp(name, "alert") == 0)  return EmotionId::Surprised;
-    if (strcmp(name, "shocked") == 0 || strcmp(name, "startled") == 0) return EmotionId::Shocked;
+    if (strcmp(name, "shocked") == 0 || strcmp(name, "startled") == 0 || strcmp(name, "surprised") == 0 || strcmp(name, "alert") == 0) return EmotionId::Shocked;
     if (strcmp(name, "angry") == 0 || strcmp(name, "grumpy") == 0)     return EmotionId::Angry;
     if (strcmp(name, "embarrassed") == 0) return EmotionId::Embarrassed;
     if (strcmp(name, "sad") == 0)         return EmotionId::Sad;
@@ -161,18 +149,12 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
         if (sfx_on) {
             switch (emo) {
                 case EmotionId::Happy:
-                case EmotionId::Winking:
-                case EmotionId::Delicious:   AudioFullDuplex::playCue(AudioCueId::HappyPurr); break;
+                case EmotionId::Winking:     AudioFullDuplex::playCue(AudioCueId::HappyPurr); break;
                 case EmotionId::Laughing:
-                case EmotionId::Cool:
-                case EmotionId::Funny:
-                case EmotionId::Silly:
-                case EmotionId::Confident:   AudioFullDuplex::playCue(AudioCueId::ExcitedChirp); break;
+                case EmotionId::Cool:        AudioFullDuplex::playCue(AudioCueId::ExcitedChirp); break;
                 case EmotionId::Loving:
                 case EmotionId::Kissy:       AudioFullDuplex::playCue(AudioCueId::AffectionSigh); break;
-                case EmotionId::Thinking:
                 case EmotionId::Confused:    AudioFullDuplex::playCue(AudioCueId::CuriousWarble); break;
-                case EmotionId::Surprised:   AudioFullDuplex::playCue(AudioCueId::ListeningHmm); break;
                 case EmotionId::Shocked:
                 case EmotionId::Embarrassed: AudioFullDuplex::playCue(AudioCueId::StartledGasp); break;
                 case EmotionId::Angry:       AudioFullDuplex::playCue(AudioCueId::GrumpyGrumble); break;

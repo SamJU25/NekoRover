@@ -3,43 +3,37 @@
 #include "core/seqlock.h"
 #include <stdint.h>
 
-// All 22 XiaoZhi Otto Animated Expressions (rendered in Glowing EMO Cyan-Blue #00E5FF)
+// 16 Unified Core Animated Expressions (rendered in Glowing EMO Cyan-Blue #00E5FF)
 enum class EmotionId : uint8_t {
     Neutral = 0,
     Happy = 1,
     Laughing = 2,
     Loving = 3,
     Kissy = 4,
-    Funny = 5,
-    Cool = 6,
-    Winking = 7,
-    Silly = 8,
-    Confident = 9,
-    Relaxed = 10,
-    Delicious = 11,
-    Thinking = 12,
-    Confused = 13,
-    Surprised = 14,
-    Shocked = 15,
-    Angry = 16,
-    Embarrassed = 17,
-    Sad = 18,
-    Crying = 19,
-    Sleepy = 20,
-    Dizzy = 21,
-    Count = 22,
+    Cool = 5,
+    Winking = 6,
+    Relaxed = 7,
+    Confused = 8,
+    Shocked = 9,
+    Angry = 10,
+    Embarrassed = 11,
+    Sad = 12,
+    Crying = 13,
+    Sleepy = 14,
+    Dizzy = 15,
+    Count = 16,
 
     // Semantic aliases for clean behavior-engine readability
     HappyPurring      = Happy,
     ExcitedPlayful    = Laughing,
-    CuriousInspecting = Thinking,
+    CuriousInspecting = Confused,
     StartledScared    = Shocked,
     GrumpyAnnoyed     = Angry,
     SleepyDrowsy      = Relaxed,
     SleepingSnoring   = Sleepy,
     ShyAffectionate   = Loving,
     DizzyConfused     = Dizzy,
-    AlertListening    = Surprised,
+    AlertListening    = Happy,
     Exploring         = Winking
 };
 

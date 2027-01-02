@@ -38,9 +38,9 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 // Mode Switch ("auto" | "manual" | "follow" | "dance" | "sleep")
 {"v":1,"id":2,"t":"mode","p":{"m":"dance"}}
 
-// Trigger Any of 22 Canonical XiaoZhi Otto Emotions:
-// "neutral","happy","laughing","loving","kissy","funny","cool","winking","silly","confident","relaxed",
-// "delicious","thinking","confused","surprised","shocked","angry","embarrassed","sad","crying","sleepy","dizzy"
+// Trigger Any of 16 Canonical Emotions (legacy aliases like "funny"/"surprised"/"thinking" still accepted):
+// "neutral","happy","laughing","loving","kissy","cool","winking","relaxed",
+// "confused","shocked","angry","embarrassed","sad","crying","sleepy","dizzy"
 // (Legacy v1.0 aliases like "excited","curious","startled","grumpy","sleeping","shy","alert","exploring" also accepted)
 {"v":1,"id":3,"t":"pet.emo","p":{"e":"happy","dur":4000}}
 

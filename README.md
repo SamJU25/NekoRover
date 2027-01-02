@@ -4,7 +4,10 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 
 <p align="left">
   <a href="https://samju25.github.io/NekoRover/">
-    <img src="https://img.shields.io/badge/3D%20Viewer-Open%20Interactive%20Model-14161a?style=flat-square" alt="Open Interactive 3D Model" />
+    <img src="https://img.shields.io/badge/3D%20Manual-Interactive%20Assembly-14161a?style=flat-square" alt="Open Interactive 3D Assembly Manual" />
+  </a>
+  <a href="https://samju25.github.io/NekoRover/simulator.html">
+    <img src="https://img.shields.io/badge/3D%20Simulator-Expressions%20%26%20Roam-14161a?style=flat-square" alt="Open 3D Simulator" />
   </a>
   <img src="https://img.shields.io/badge/MCU-ESP32--S3--CAM%20N16R8-49505e?style=flat-square" alt="ESP32-S3-CAM N16R8" />
   <img src="https://img.shields.io/badge/Drive-4WD%20N20%20200RPM-49505e?style=flat-square" alt="4WD N20 200RPM" />
@@ -43,7 +46,8 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 | Live FPV and audio bridge | On-demand Port 81 MJPEG video stream (shows a red LIVE dot on the face), JPEG photo capture, and dedicated Port 82 endpoints for raw 16 kHz mono PCM speaker playback (/api/tts) and mic capture (/api/mic) so audio never stalls driving |
 | Security and safe OTA | Displays a 6-digit pairing PIN on the screen, uses NimBLE LESC bonding and 32-character random session tokens, checks Bearer and Cookie boundaries strictly, restricts query tokens to WS and MJPEG, verifies WebSocket Origin, locks out PIN guesses for 30 s after 5 failures, stops motors if control drops for 300 ms, and serves dual-slot OTA on Port 82 (requires roof tap plus >= 25% battery) with 10 s rollback |
 | Calibration and bench console | Adjusts motor trim, direction inversion, minimum PWM, turn90 timing, ToF offset and stop distance, cliff toggle, and battery calibration live in NVS over Wi-Fi, BLE, or the 115200 baud USB Serial JSON console, plus a remote self-test command |
-| Interactive 3D simulator | Browser simulator loading the actual CAD model with 16 animated expressions, exact matching offline WAV voice pack, cliff and ToF physics, human hand vs static object camera testing, offline voice buttons, live trait bars, and matching auto-sleep timing |
+| Interactive 3D assembly manual | Browser manual ([`index.html`](https://samju25.github.io/NekoRover/)) with Shell, X-Ray, Exploded, and 7-step Build Steps views, 24 numbered hardware parts, 13 fasteners, 7-resistor carrier, 57 zero-collision pin-accurate wires, and a searchable 17-GPIO wiring & pre-power checklist |
+| Interactive 3D simulator | Browser simulator ([`simulator.html`](https://samju25.github.io/NekoRover/simulator.html)) with two modes: **Normal** (1.69" IPS expression bench, 16 sprites, 12 offline WAV voice clips, gaze, blink/charging, top LED) and **Roam** (elevated 1.50 × 1.05 m desk with solid props, hard circle + AABB collision physics, draggable anatomical hand & test mug, cliff/ToF reflexes, 2S battery sag, voice commands, and live personality trait readout) |
 
 ### Offline voice commands
 
@@ -97,7 +101,7 @@ The enclosure splits horizontally into a matte black lower chassis base and a ma
 
 The ESP32-S3-CAM mounts lengthwise on the internal deck so the bundled 20 mm camera ribbon reaches the front visor in roughly 11 mm without an extension cable. Both cliff IR boards slide into 10.8 mm guide channels along the bottom center corridor, and the rear panel provides external access to the USB-C charging port, charge status LED, SPDT power switch, and a single-screw battery door.
 
-All six printable meshes (v6.0, rebuilt against exact RoboticsBD SKU specs) were audited across all 34 modeled parts (23 hardware components, 6 STLs, acrylic visor, and 4 wheels — 557 checked pairs) with 0 non-manifold edges, 1 solid island per STL, and 0.000 mm³ interference ([cad/fit_audit.json](cad/fit_audit.json)).
+All six printable meshes (v6.0, rebuilt against exact RoboticsBD SKU specs) were audited across all 34 modeled parts (23 hardware components, 6 STLs, acrylic visor, and 4 wheels — 557 checked pairs) with 0 non-manifold edges, 1 solid island per STL, and 0.000 mm³ interference ([cad/fit_audit.json](cad/fit_audit.json)). The interactive Rev 6.7 showcase model adds real pin-accurate PCB silkscreens, 13 fasteners, a 7-resistor perfboard carrier (`3× 15 kΩ` VBAT divider, `3× 15 kΩ` cliff ladder, `1× 220 Ω` LED), and 57 routed wires verified for 0 collisions across both assembled and exploded states ([cad/wire_audit.json](cad/wire_audit.json), [cad/exploded_audit.json](cad/exploded_audit.json)).
 
 ## 3D printed parts
 
@@ -163,13 +167,13 @@ pio run -e nekorover_s3_n16r8 -t upload
 
 The second command flashes the offline ESP-SR voice models to `0xC90000` and only needs to be run once.
 
-Check [`WIRING.md`](WIRING.md) for the 17-pin wiring map and multimeter checklist, [`PROTOCOL.md`](PROTOCOL.md) for the Wi-Fi and BLE API, and the [interactive 3D simulator](https://samju25.github.io/NekoRover/simulator.html) to try expressions, sensors, and voice triggers in a browser. A Flutter companion app (covering BLE offline driving, Wi-Fi FPV, calibration, and OTA) and a cloud AI voice chat bridge on top of the existing Port 82 `/api/mic` and `/api/tts` endpoints are planned next.
+Check [`WIRING.md`](WIRING.md) for the 17-pin wiring map and multimeter checklist, [`PROTOCOL.md`](PROTOCOL.md) for the Wi-Fi and BLE API, the [interactive 3D assembly manual](https://samju25.github.io/NekoRover/) for step-by-step build and pinout inspection, and the [interactive 3D simulator](https://samju25.github.io/NekoRover/simulator.html) to test expressions, voice clips, and desk roaming in a browser. A Flutter companion app (covering BLE offline driving, Wi-Fi FPV, calibration, and OTA) and a cloud AI voice chat bridge on top of the existing Port 82 `/api/mic` and `/api/tts` endpoints are planned next.
 
 ## Repository layout
 
 ```text
-├── index.html                          # Interactive 3D web viewer (GitHub Pages)
-├── simulator.html                      # Interactive 3D electrical, AI & pet-brain simulator
+├── index.html                          # Interactive 3D assembly manual & pinout reference (GitHub Pages)
+├── simulator.html                      # Interactive 3D expression bench & desk-roam simulator
 ├── WIRING.md                           # Exact 17-GPIO hardware wiring and resistor ladders
 ├── PROTOCOL.md                         # Unified Wi-Fi + BLE GATT API for Flutter app
 ├── assets/                             # Shared 16-expression cyan sprite sheets and 12 offline WAV voice clips
@@ -177,12 +181,17 @@ Check [`WIRING.md`](WIRING.md) for the 17-pin wiring map and multimeter checklis
 │   └── flash_voice_models.ps1          # One-time ESP-SR WakeNet+MultiNet flasher (0xC90000)
 ├── cad/
 │   ├── build_printable_stls.py         # Parametric Blender script for the 6 STLs and fit audit
-│   ├── build_showcase.py               # Parametric Blender script for .blend, .glb and renders
-│   ├── neko_rover_assembly.blend       # Full internal assembly with all 23 components
+│   ├── build_showcase.py               # Parametric Blender script for .blend, .glb, harness & renders
+│   ├── hw_parts_realistic.py           # Detailed PCB, fastener, resistor-carrier & wire harness geometry
+│   ├── gen_hw_textures.py              # Pin-accurate PCB silkscreen and component texture generator
+│   ├── neko_rover_assembly.blend       # Full internal assembly with hardware, fasteners & harness
 │   ├── neko_rover_showcase.blend       # Exterior studio scene
 │   ├── neko_rover_cad.glb              # 3D CAD preview model (mm, Z-up)
-│   ├── neko_rover_web.glb              # 3D web and mobile AR model (meters, Y-up)
-│   └── fit_audit.json                  # Automated manifold and all-pairs overlap report
+│   ├── neko_rover_web.glb              # 3D web model (meters, Y-up, Basis + Exploded morphs)
+│   ├── part_callouts.json              # 24-part callout positions and metadata for index.html
+│   ├── fit_audit.json                  # Automated manifold and all-pairs overlap report
+│   ├── wire_audit.json                 # 57-wire collision audit (assembled + exploded)
+│   └── exploded_audit.json             # Exploded-state clearance and floor-clip audit
 ├── stl/                                # 6 FDM-ready STL files oriented flat on Z = 0
-└── renders/                            # Studio turnaround and build-plate verification views
+└── renders/                            # Studio turnaround, expression sheet & exploded views
 ```

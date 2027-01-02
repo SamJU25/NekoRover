@@ -255,7 +255,21 @@
     .bs-scroll {
       flex: 1;
       overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(20, 22, 26, 0.18) transparent;
     }
+    .bs-scroll::-webkit-scrollbar,
+    .drawer-body::-webkit-scrollbar { width: 5px; }
+    .bs-scroll::-webkit-scrollbar-track,
+    .drawer-body::-webkit-scrollbar-track { background: transparent; }
+    .bs-scroll::-webkit-scrollbar-thumb,
+    .drawer-body::-webkit-scrollbar-thumb {
+      background: rgba(20, 22, 26, 0.18);
+      border-radius: 99px;
+    }
+    .bs-scroll::-webkit-scrollbar-thumb:hover,
+    .drawer-body::-webkit-scrollbar-thumb:hover { background: rgba(20, 22, 26, 0.32); }
+
     .bs-sec {
       padding: 12px 16px;
       border-bottom: 1px solid var(--hairline);
@@ -264,62 +278,68 @@
 
     .bs-label-row {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
-      margin-bottom: 8px;
+      margin-bottom: 9px;
     }
     .bs-label {
       font-size: 11px;
-      font-weight: 500;
-      color: var(--ink-muted);
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
-    .bs-label-hint {
+    .bs-sec-idx {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 10px;
+      font-weight: 500;
       color: var(--ink-muted);
     }
 
     /* Named part chips */
-    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
     .part-chip {
-      height: 28px;
-      padding: 0 8px;
+      height: 27px;
+      padding: 0 9px 0 7px;
       border-radius: 4px;
       border: 1px solid rgba(20, 22, 26, 0.14);
       background: #ffffff;
       color: var(--ink);
       font-family: inherit;
       font-size: 11.5px;
+      font-weight: 500;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .part-chip:hover { border-color: rgba(20, 22, 26, 0.34); }
+    .part-chip:hover { border-color: rgba(20, 22, 26, 0.36); background: #ffffff; }
     .part-chip.selected { background: var(--active-bg); color: var(--active-ink); border-color: var(--active-bg); }
     .part-chip .p-num {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-      font-weight: 600;
-      opacity: 0.72;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--ink-muted);
     }
-    .part-chip.selected .p-num { opacity: 1; }
+    .part-chip.selected .p-num { color: rgba(247, 248, 250, 0.68); }
 
     /* Inline selected part inspector inside Build Sheet */
     .inline-inspector {
-      margin-top: 8px;
-      padding: 8px 10px;
+      margin-top: 9px;
+      padding: 9px 11px;
       border-radius: 4px;
-      background: var(--vellum-sub);
-      border: 1px solid var(--hairline);
+      background: #eef1f5;
+      border: 1px solid rgba(20, 22, 26, 0.14);
     }
     .ii-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     .ii-title { font-size: 12px; font-weight: 600; color: var(--ink); }
     .ii-sku {
@@ -328,101 +348,129 @@
       color: var(--ink-muted);
       margin-left: 6px;
     }
-    .ii-note { font-size: 11.5px; line-height: 1.4; color: var(--ink-secondary); }
+    .ii-note { font-size: 11.5px; line-height: 1.45; color: var(--ink-secondary); }
 
-    /* Mechanical mount steps */
+    /* Mechanical mount steps — clean editorial typography, zero Markdown code-box clutter */
     .mount-list {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
     .mount-list li {
       display: grid;
       grid-template-columns: 16px 1fr;
       gap: 6px;
-      font-size: 12.5px;
-      line-height: 1.45;
-      color: var(--ink);
+      font-size: 12.2px;
+      line-height: 1.48;
+      color: var(--ink-secondary);
     }
     .mount-list .mn {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--ink-muted);
-      padding-top: 1px;
+      padding-top: 2px;
     }
-    .mount-list code {
+    .mount-list strong { font-weight: 600; color: var(--ink); }
+    .mount-list .ref {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 11px;
-      background: rgba(20, 22, 26, 0.06);
-      padding: 1px 4px;
-      border-radius: 3px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    .mount-list .spec {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink);
+      border-bottom: 1px solid rgba(20, 22, 26, 0.22);
+      padding-bottom: 0.5px;
     }
 
-    /* Pin-to-Pin Wiring Matrix (THE HERO MOMENT) */
+    /* Pin-to-Pin Wiring Matrix */
     .pin-matrix { display: flex; flex-direction: column; }
     .pm-row {
       width: 100%;
       text-align: left;
       border: none;
-      border-bottom: 1px solid rgba(20, 22, 26, 0.07);
+      border-left: 2px solid transparent;
+      border-bottom: 1px solid rgba(20, 22, 26, 0.065);
       background: transparent;
-      padding: 6px 4px;
+      padding: 6.5px 6px 6.5px 6px;
       display: grid;
-      grid-template-columns: 10px 88px 12px 1fr auto;
+      grid-template-columns: 8px 98px 12px 1fr auto;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       cursor: pointer;
       font-family: inherit;
-      border-radius: 3px;
-      transition: background 0.1s ease;
+      transition: background 0.1s ease, border-color 0.12s ease;
     }
     .pm-row:last-child { border-bottom: none; }
-    .pm-row:hover { background: rgba(20, 22, 26, 0.045); }
+    .pm-row:hover { background: rgba(20, 22, 26, 0.04); }
+    .pm-row.active {
+      background: rgba(0, 109, 168, 0.075);
+      border-left-color: var(--accent);
+    }
     .w-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      border: 1px solid rgba(20, 22, 26, 0.24);
+      box-shadow: inset 0 0 0 1px rgba(20, 22, 26, 0.22);
       display: inline-block;
       flex-shrink: 0;
     }
     .pm-from {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 11px;
+      font-size: 10.8px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       color: var(--ink);
       white-space: nowrap;
     }
-    .pm-arr { color: var(--ink-muted); font-size: 11px; text-align: center; }
+    .pm-arr {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-muted);
+    }
+    .pm-arr svg { width: 11px; height: 11px; display: block; }
     .pm-to {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--ink);
+      font-size: 10.8px;
+      font-weight: 400;
+      color: var(--ink-secondary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .pm-row.active .pm-to,
+    .pm-row:hover .pm-to { color: var(--ink); }
     .pm-tag {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10px;
-      color: var(--ink-muted);
+      font-size: 9.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background: rgba(20, 22, 26, 0.055);
+      padding: 1.5px 5px;
+      border-radius: 3px;
       white-space: nowrap;
     }
 
-    /* Caution callout */
+    /* Caution callout with crisp hairline SVG icon */
     .caution-strip {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
       border-left: 2px solid var(--warn-border);
       background: var(--warn-bg);
-      padding: 8px 12px;
+      padding: 8px 10px;
       border-radius: 0 4px 4px 0;
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 11px;
+      font-size: 11.5px;
       line-height: 1.45;
       color: var(--warn-ink);
     }
+    .caution-strip svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1.5px; color: var(--warn-border); }
+    .caution-strip strong { font-weight: 600; }
 
     /* Fixed footer with inline explode scrubber */
     .bs-foot {
@@ -472,8 +520,14 @@
       cursor: pointer;
       padding: 0;
       white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
-    .foot-link:hover { color: var(--ink); text-decoration: underline; }
+    .foot-link:hover { color: var(--ink); }
+    .foot-link svg { width: 11px; height: 11px; display: block; }
+    .step-nav-btn svg,
+    .close-x svg { width: 13px; height: 13px; display: block; }
 
     /* ===================== RIGHT SLIDE-OVER DRAWERS (PARTS & WIRING) ===================== */
     .side-drawer {
@@ -888,7 +942,7 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.7 · 24 Parts</div>
+      <div class="meta">84 × 109 × 74.5 mm · Rev 6.7 · 24 Parts</div>
     </div>
 
     <div class="top-actions">
@@ -932,8 +986,12 @@
           <div id="bsMeta" class="bs-meta">Step 01 of 07 · 3 parts</div>
         </div>
         <div class="step-nav-btns">
-          <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step (Left Arrow)">&larr;</button>
-          <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step (Right Arrow)">&rarr;</button>
+          <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step (Left Arrow)" aria-label="Previous step">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
+          </button>
+          <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step (Right Arrow)" aria-label="Next step">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -944,8 +1002,8 @@
         <input id="inlineExplodeSlider" type="range" min="0" max="1" step="0.005" value="0" aria-label="Step explode amount" />
       </div>
       <div class="bs-foot-links">
-        <button id="bsResetBtn" class="foot-link" type="button">Reset view</button>
-        <button id="bsWiringBtn" class="foot-link" type="button">Full pinout &rarr;</button>
+        <button id="bsResetBtn" class="foot-link" type="button">Reset</button>
+        <button id="bsWiringBtn" class="foot-link" type="button">Pinout <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m0 0L8.5 4m4 4l-4 4"/></svg></button>
       </div>
     </div>
   </aside>
@@ -955,9 +1013,9 @@
     <div class="drawer-head">
       <div>
         <div class="drawer-title">BOM Parts (24)</div>
-        <div class="drawer-sub">Click to focus · click again to unselect</div>
+        <div class="drawer-sub">Select to focus · click again to clear</div>
       </div>
-      <button id="partsClose" class="close-x" type="button" aria-label="Close parts drawer">&times;</button>
+      <button id="partsClose" class="close-x" type="button" aria-label="Close parts drawer"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
     <div class="drawer-body">
       <input id="partsSearch" class="search-input" type="search" placeholder="Filter parts or SKU (e.g. MPU6050, RBD-3456)..." />
@@ -970,9 +1028,9 @@
     <div class="drawer-head">
       <div>
         <div class="drawer-title">Wiring &amp; Pinout Reference</div>
-        <div class="drawer-sub">17/17 GPIOs · 4 Rails · 7 Checks</div>
+        <div class="drawer-sub">17 GPIOs · 4 Rails · 7 Checks</div>
       </div>
-      <button id="wiringClose" class="close-x" type="button" aria-label="Close wiring sheet">&times;</button>
+      <button id="wiringClose" class="close-x" type="button" aria-label="Close wiring sheet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
     <div class="tab-row" role="tablist">
       <button class="tab-btn active" type="button" data-wtab="gpio">GPIO (17)</button>
@@ -989,7 +1047,7 @@
         <span id="calloutNum" class="callout-num">#1</span>
         <span id="calloutSku" class="callout-sku">RBD-2789</span>
       </div>
-      <button id="calloutClose" class="close-x" type="button" aria-label="Close part card">&times;</button>
+      <button id="calloutClose" class="close-x" type="button" aria-label="Close part card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
     <div id="calloutTitle" class="callout-title">Part title</div>
     <div id="calloutNote" class="callout-note">Assembly instruction</div>
@@ -1089,16 +1147,16 @@
         target: "0m 0.024m 0.008m",
         wireFilter: "Motors",
         mount: [
-          "Seat 4× N20 motors (<code>#11</code>) into Chassis Base (<code>#1</code>) cradles with D-shafts exiting the side slots.",
-          "Slide 2× TCRT5000 cliff IR boards (<code>#22</code>) into the <code>10.8 mm</code> front-bottom channels, IR diodes facing down.",
+          "Seat <strong>4× N20 motors</strong> <span class=\"ref\">#11</span> in Chassis Base <span class=\"ref\">#1</span> cradles, D-shafts facing out.",
+          "Slide <strong>2× TCRT5000 cliff IRs</strong> <span class=\"ref\">#22</span> into the <span class=\"spec\">10.8 mm</span> front-bottom channels, diodes down.",
         ],
         wires: [
           { c: "red",    from: "N20 L-Pair",   to: "DRV AOUT1 / AOUT2", tag: "Outer L", part: 11 },
           { c: "black",  from: "N20 R-Pair",   to: "DRV BOUT1 / BOUT2", tag: "Outer L", part: 11 },
-          { c: "orange", from: "Cliff L DOUT", to: "15 kΩ → ESP G2",    tag: "Ctr slot", part: 22 },
-          { c: "blue",   from: "Cliff R DOUT", to: "30 kΩ → ESP G2",    tag: "Ctr slot", part: 22 },
+          { c: "orange", from: "Cliff L DOUT", to: "15 kΩ → ESP G2",    tag: "Slot",    part: 22 },
+          { c: "blue",   from: "Cliff R DOUT", to: "30 kΩ → ESP G2",    tag: "Slot",    part: 22 },
         ],
-        caution: "Check: Do not press wheels onto N20 shafts yet (install last in Step 07).",
+        caution: "Leave all 4 wheels off until Step 07 so the upper shell bolts down cleanly.",
       },
       {
         title: "Power & Rear Bay",
@@ -1109,16 +1167,16 @@
         target: "0m 0.044m -0.052m",
         wireFilter: "All",
         mount: [
-          "Seat 2× 600mAh 25C LiPo cells (<code>#23</code>) on rear floor ribs; tuck round 5A BMS at 55° in right pocket.",
-          "Dry-fit 2S Type-C charger (left) and SPDT slide switch (right, <code>#24</code>) in rear stops (<code>Z=49.5 mm</code>).",
+          "Seat <strong>2× 600mAh LiPo cells</strong> <span class=\"ref\">#23</span> on rear floor ribs; tuck round 5A BMS at <span class=\"spec\">55°</span> right.",
+          "Dry-fit <strong>Type-C charger</strong> (left) and <strong>SPDT switch</strong> (right, <span class=\"ref\">#24</span>) in rear stops at <span class=\"spec\">Z 49.5 mm</span>.",
         ],
         wires: [
-          { c: "red",    from: "LiPo 2S (+)",  to: "BMS B+ / BM / B-",   tag: "7.4–8.4V", part: 23 },
-          { c: "red",    from: "BMS P+",       to: "Charger B+ & SW IN", tag: "VBAT+",    part: 24 },
-          { c: "black",  from: "BMS P-",       to: "Charger B- & Buck IN-", tag: "GND ret", part: 23 },
-          { c: "red",    from: "SW OUT",       to: "Buck IN+ & DRV VM",  tag: "Switched", part: 24 },
+          { c: "red",    from: "LiPo 2S (+)",  to: "BMS B+ / BM / B-",      tag: "7.4–8.4V", part: 23 },
+          { c: "red",    from: "BMS P+",       to: "Charger B+ & SW IN",    tag: "VBAT+",    part: 24 },
+          { c: "black",  from: "BMS P-",       to: "Charger B- & Buck IN-", tag: "GND ret",  part: 23 },
+          { c: "red",    from: "SW OUT",       to: "Buck IN+ & DRV VM",     tag: "Switched", part: 24 },
         ],
-        caution: "Check: Keep SPDT switch OFF. Verify 7.4–8.4 V across BMS P+/P- and 0.0 V past switch.",
+        caution: "Keep SPDT switch <strong>OFF</strong>. Measure <strong>7.4–8.4 V</strong> across BMS P+/P- and <strong>0.0 V</strong> past switch.",
       },
       {
         title: "Internal Deck",
@@ -1129,17 +1187,17 @@
         target: "0m 0.056m 0.002m",
         wireFilter: "I2C",
         mount: [
-          "Fasten grey Internal Deck (<code>#5</code>) onto the 4 N20 cradles with <code>8× M2×6</code> screws.",
-          "Mount DRV8833 (<code>#13</code>), MP1584EN (<code>#14</code>), MAX98357A (<code>#15</code>), MPU6050 (<code>#16</code>) on <code>1.5 mm</code> foam tape.",
-          "Seat 1000µF cap (<code>#17</code>) in rear saddle (white stripe = <code>(-) GND</code>) and 7-resistor perfboard behind Buck.",
+          "Fasten <strong>Internal Deck</strong> <span class=\"ref\">#5</span> onto the 4 N20 cradles with <span class=\"spec\">8× M2×6</span> screws.",
+          "Mount <strong>DRV8833</strong> <span class=\"ref\">#13</span>, <strong>MP1584EN</strong> <span class=\"ref\">#14</span>, <strong>MAX98357A</strong> <span class=\"ref\">#15</span>, <strong>MPU6050</strong> <span class=\"ref\">#16</span> on <span class=\"spec\">1.5 mm</span> foam tape.",
+          "Seat <strong>1000µF cap</strong> <span class=\"ref\">#17</span> in rear saddle (white stripe = GND) and 7-resistor strip behind Buck.",
         ],
         wires: [
-          { c: "red",    from: "Buck OUT+",    to: "1000µF (+) → 5V Bus", tag: "5.00 V",  part: 14 },
+          { c: "red",    from: "Buck OUT+",    to: "1000µF (+) → 5V Bus",   tag: "5.00 V", part: 14 },
           { c: "black",  from: "Buck OUT-",    to: "1000µF (-) → Star GND", tag: "Stripe", part: 17 },
-          { c: "red",    from: "5V Bus",       to: "Amp VIN & IMU VCC",   tag: "Power",   part: 15 },
-          { c: "orange", from: "ESP 3V3 (J1)", to: "DRV8833 EEP",         tag: "Enable",  part: 13 },
+          { c: "red",    from: "5V Bus",       to: "Amp VIN & IMU VCC",     tag: "Power",  part: 15 },
+          { c: "orange", from: "ESP 3V3 (J1)", to: "DRV8833 EEP",           tag: "Enable", part: 13 },
         ],
-        caution: "Check: Trim MP1584EN to 5.00 V ± 0.05 V BEFORE wiring ESP32. Direct-solder MPU6050 (no headers).",
+        caution: "Trim MP1584EN to <strong>5.00 V ± 0.05 V</strong> before wiring ESP32. Direct-solder MPU6050 (no pin headers).",
       },
       {
         title: "ESP32 & Harness",
@@ -1150,24 +1208,24 @@
         target: "0m 0.074m 0.000m",
         wireFilter: "All",
         mount: [
-          "Seat ESP32-S3-CAM (<code>#7</code>) in deck rails: antenna front, dual USB-C rear, gold headers pointing UP.",
-          "On real board (top view, USB-C rear): Left row = <code>J3 (G1..G19)</code>, Right row = <code>J1 (3V3..5V)</code>.",
+          "Seat <strong>ESP32-S3-CAM</strong> <span class=\"ref\">#7</span> in deck rails: antenna front, dual USB-C rear, headers pointing UP.",
+          "Top view (USB-C rear): left row is <span class=\"spec\">J3 (G1–G19)</span>, right row is <span class=\"spec\">J1 (3V3–5V)</span>.",
         ],
         wires: [
-          { c: "red",    from: "5V / Star GND", to: "ESP J1 5V / GND",    tag: "Power", part: 7 },
-          { c: "yellow", from: "ESP G45 (J3)",  to: "DRV8833 AIN1",       tag: "L-Mtr", part: 13 },
-          { c: "orange", from: "ESP G46 (J1)",  to: "DRV8833 AIN2",       tag: "L-Mtr", part: 13 },
-          { c: "blue",   from: "ESP G41 (J3)",  to: "DRV8833 BIN1",       tag: "R-Mtr", part: 13 },
-          { c: "green",  from: "ESP G42 (J3)",  to: "DRV8833 BIN2",       tag: "R-Mtr", part: 13 },
-          { c: "purple", from: "ESP G21 (J3)",  to: "MAX98357A LRC",      tag: "I2S",   part: 15 },
-          { c: "yellow", from: "ESP G47 (J3)",  to: "MAX98357A BCLK",     tag: "I2S",   part: 15 },
-          { c: "blue",   from: "ESP G40 (J3)",  to: "MAX98357A DIN",      tag: "I2S",   part: 15 },
-          { c: "yellow", from: "ESP G20 (J3)",  to: "MPU6050 SCL",        tag: "I2C",   part: 16 },
-          { c: "green",  from: "ESP G19 (J3)",  to: "MPU6050 SDA",        tag: "I2C",   part: 16 },
-          { c: "yellow", from: "3×15kΩ VBAT",   to: "ESP G1 (J3)",        tag: "1/3 V", part: 7 },
-          { c: "purple", from: "15k/30k Cliff", to: "ESP G2 (J3)",        tag: "No PD", part: 22 },
+          { c: "red",    from: "5V / Star GND", to: "ESP J1 5V / GND", tag: "Power", part: 7 },
+          { c: "yellow", from: "ESP G45 (J3)",  to: "DRV8833 AIN1",    tag: "L-Mtr", part: 13 },
+          { c: "orange", from: "ESP G46 (J1)",  to: "DRV8833 AIN2",    tag: "L-Mtr", part: 13 },
+          { c: "blue",   from: "ESP G41 (J3)",  to: "DRV8833 BIN1",    tag: "R-Mtr", part: 13 },
+          { c: "green",  from: "ESP G42 (J3)",  to: "DRV8833 BIN2",    tag: "R-Mtr", part: 13 },
+          { c: "purple", from: "ESP G21 (J3)",  to: "MAX98357A LRC",   tag: "I2S",   part: 15 },
+          { c: "yellow", from: "ESP G47 (J3)",  to: "MAX98357A BCLK",  tag: "I2S",   part: 15 },
+          { c: "blue",   from: "ESP G40 (J3)",  to: "MAX98357A DIN",   tag: "I2S",   part: 15 },
+          { c: "yellow", from: "ESP G20 (J3)",  to: "MPU6050 SCL",     tag: "I2C",   part: 16 },
+          { c: "green",  from: "ESP G19 (J3)",  to: "MPU6050 SDA",     tag: "I2C",   part: 16 },
+          { c: "yellow", from: "3×15kΩ VBAT",   to: "ESP G1 (J3)",     tag: "1/3 V", part: 7 },
+          { c: "purple", from: "15k/30k Cliff", to: "ESP G2 (J3)",     tag: "No PD", part: 22 },
         ],
-        caution: "Check: Power BOTH TCRT5000 boards from 3.3 V ONLY (never 5 V) and no GND pull-down on G2.",
+        caution: "Power both TCRT5000 boards from <strong>3.3 V only</strong> (never 5 V), with no GND pull-down on GPIO 2.",
       },
       {
         title: "Visor & Optics",
@@ -1178,8 +1236,8 @@
         target: "0m 0.056m 0.050m",
         wireFilter: "SPI",
         mount: [
-          "Slide 1.69\" IPS display (<code>#8</code>) into Front Visor Bezel (<code>#4</code>) rear <code>48.6 mm</code> rails.",
-          "Seat OV2640 camera (<code>#9</code>) centered and VL53L0X ToF (<code>#10</code>) beside it in the upper optical bay.",
+          "Slide <strong>1.69\" IPS display</strong> <span class=\"ref\">#8</span> into Front Visor Bezel <span class=\"ref\">#4</span> rear <span class=\"spec\">48.6 mm</span> rails.",
+          "Seat <strong>OV2640 camera</strong> <span class=\"ref\">#9</span> centered and <strong>VL53L0X ToF</strong> <span class=\"ref\">#10</span> beside it in the optical bay.",
         ],
         wires: [
           { c: "amber",  from: "OV2640 FPC",    to: "ESP32 24-pin Latch", tag: "Cam",   part: 9 },
@@ -1190,7 +1248,7 @@
           { c: "red",    from: "3.3V / GND",    to: "IPS VCC+BLK / CS",   tag: "Strap", part: 8 },
           { c: "yellow", from: "ESP G20 / G19", to: "VL53L0X SCL / SDA",  tag: "0x29",  part: 10 },
         ],
-        caution: "Check: Verify GPIO 0 (DC) stays ≥ 2.5 V at boot; pulling it LOW traps ESP32 in download mode.",
+        caution: "GPIO 0 (DC) must stay <strong>≥ 2.5 V</strong> at boot — pulling it LOW enters download mode.",
       },
       {
         title: "Shell & Roof",
@@ -1201,19 +1259,19 @@
         target: "0m 0.155m 0.000m",
         wireFilter: "I2S",
         mount: [
-          "Seat 3W enclosed speaker (<code>#18</code>) on inner roof between <code>Spk_Stop_F/R</code> ribs.",
-          "Adhere INMP441 mic (<code>#19</code>) over roof pinhole and TTP223 touch (<code>#20</code>) on right inner roof.",
-          "Mount 2× WS2812B LEDs (<code>#21</code>) under roof slot and snap in White Diffuser (<code>#6</code>).",
+          "Seat <strong>3W enclosed speaker</strong> <span class=\"ref\">#18</span> on inner roof between <span class=\"spec\">Spk_Stop_F/R</span> ribs.",
+          "Adhere <strong>INMP441 mic</strong> <span class=\"ref\">#19</span> over roof pinhole and <strong>TTP223 touch</strong> <span class=\"ref\">#20</span> on right inner roof.",
+          "Mount <strong>2× WS2812B LEDs</strong> <span class=\"ref\">#21</span> under roof slot and snap in <strong>White Diffuser</strong> <span class=\"ref\">#6</span>.",
         ],
         wires: [
-          { c: "red",    from: "Speaker ±",     to: "MAX98357A SPK ±",    tag: "Left wall", part: 18 },
-          { c: "blue",   from: "ESP G3 (J1)",   to: "INMP441 SD",         tag: "I2S RX",    part: 19 },
-          { c: "purple", from: "ESP G21 / G47", to: "INMP441 WS / SCK",   tag: "<10 cm",    part: 19 },
-          { c: "black",  from: "INMP441 L/R",   to: "GND",                tag: "Left ch",   part: 19 },
-          { c: "orange", from: "ESP G14 (J1)",  to: "TTP223 I/O",         tag: "Touch",     part: 20 },
-          { c: "green",  from: "ESP G48 → 220Ω", to: "WS2812B DIN",       tag: "Roof LED",  part: 21 },
+          { c: "red",    from: "Speaker ±",      to: "MAX98357A SPK ±",  tag: "Left",   part: 18 },
+          { c: "blue",   from: "ESP G3 (J1)",    to: "INMP441 SD",       tag: "I2S RX", part: 19 },
+          { c: "purple", from: "ESP G21 / G47",  to: "INMP441 WS / SCK", tag: "<10 cm", part: 19 },
+          { c: "black",  from: "INMP441 L/R",    to: "GND",              tag: "Left",   part: 19 },
+          { c: "orange", from: "ESP G14 (J1)",   to: "TTP223 I/O",       tag: "Touch",  part: 20 },
+          { c: "green",  from: "ESP G48 → 220Ω", to: "WS2812B DIN",      tag: "LED",    part: 21 },
         ],
-        caution: "Check: Keep I2S clock wires (G47 / G21) under 10 cm and tie INMP441 L/R strictly to GND.",
+        caution: "Keep shared I2S clock wires (<strong>G47 / G21</strong>) under 10 cm and tie INMP441 L/R to GND.",
       },
       {
         title: "Close & Flash",
@@ -1224,16 +1282,16 @@
         target: "0m 0.036m 0.000m",
         wireFilter: "All",
         mount: [
-          "Bolt Upper Shell (<code>#2</code>) to Chassis (<code>#1</code>) with <code>4× M2.5×8</code> screws from underneath.",
-          "Close Rear Battery Door (<code>#3</code>) with <code>1× M2×6</code> screw; press 4× wheels (<code>#12</code>) onto D-shafts.",
-          "Tune both TCRT5000 pots on desk (<code>&lt;0.50 V</code> on surface, <code>3.3 V</code> over air), then flash via <code>UART</code> USB-C.",
+          "Bolt <strong>Upper Shell</strong> <span class=\"ref\">#2</span> to Chassis <span class=\"ref\">#1</span> with <span class=\"spec\">4× M2.5×8</span> screws from underneath.",
+          "Close <strong>Battery Door</strong> <span class=\"ref\">#3</span> with <span class=\"spec\">1× M2×6</span> screw; press <strong>4× wheels</strong> <span class=\"ref\">#12</span> onto D-shafts.",
+          "Tune TCRT5000 pots on desk (<span class=\"spec\">&lt;0.50 V</span> surface, <span class=\"spec\">3.3 V</span> air), then flash via <span class=\"spec\">UART</span> USB-C.",
         ],
         wires: [
           { c: "black",  from: "SPDT Switch",   to: "OFF (0.0 V past SW)", tag: "Check 1", part: 24 },
           { c: "red",    from: "MP1584EN OUT+", to: "5.00 V ± 0.05 V",     tag: "Check 2", part: 14 },
           { c: "green",  from: "ESP32 UART",    to: "pio run -t upload",   tag: "Flash",   part: 7 },
         ],
-        caution: "Check: Always flash via the UART USB-C port (never OTG) with SPDT power switch OFF.",
+        caution: "Always flash via the <strong>UART</strong> USB-C port (never OTG) with SPDT power switch <strong>OFF</strong>.",
       },
     ];
 
@@ -1693,7 +1751,7 @@
         explodeRail.classList.remove("visible");
         explodeRail.setAttribute("aria-hidden", "true");
         applyBuildStep(state.stepIndex, true);
-        hintText.textContent = "Build Steps · ← / → keys to step · Click any pinout row to focus 3D";
+        hintText.textContent = "Arrow keys to step · Click any part or row to focus";
       }
       applyLayers();
       syncPins();
@@ -1717,10 +1775,14 @@
       syncPins();
     }
 
+    const SVG_ARROW = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7h9m0 0L8 3.5M11.5 7L8 10.5"/></svg>`;
+    const SVG_CLOSE = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
+    const SVG_WARN  = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2L14 13H2L8 2.2z"/><line x1="8" y1="6.4" x2="8" y2="9.4"/><circle cx="8" cy="11.3" r="0.6" fill="currentColor" stroke="none"/></svg>`;
+
     function renderBuildSheet() {
       const step = BUILD_STEPS[state.stepIndex];
       bsTitle.textContent = step.title;
-      bsMeta.textContent = `Step ${String(state.stepIndex + 1).padStart(2, "0")} of 07 · ${step.parts.length} parts · ${step.wires.length} leads`;
+      bsMeta.textContent = `${String(state.stepIndex + 1).padStart(2, "0")} / 07 — ${step.parts.length} parts, ${step.wires.length} connections`;
 
       keycapStrip.innerHTML = "";
       BUILD_STEPS.forEach((s, i) => {
@@ -1746,7 +1808,7 @@
         <div class="inline-inspector">
           <div class="ii-head">
             <div><span class="ii-title">#${selPart.num} ${selPart.title}</span><span class="ii-sku">${selPart.sku}</span></div>
-            <button id="iiClose" class="close-x" type="button" aria-label="Unselect part">&times;</button>
+            <button id="iiClose" class="close-x" type="button" aria-label="Unselect part">${SVG_CLOSE}</button>
           </div>
           <div class="ii-note">${selPart.note}</div>
         </div>
@@ -1756,39 +1818,42 @@
         `<li><span class="mn">${i + 1}.</span><span>${txt}</span></li>`
       ).join("");
 
-      const wiresHtml = step.wires.map((w) => `
-        <button class="pm-row" type="button" data-wpart="${w.part}" title="Focus #${w.part} in 3D">
-          <span class="w-dot" style="background:${WIRE_HEX[w.c] || "#14161a"};"></span>
-          <span class="pm-from">${w.from}</span>
-          <span class="pm-arr">&rarr;</span>
-          <span class="pm-to">${w.to}</span>
-          <span class="pm-tag">${w.tag}</span>
-        </button>
-      `).join("");
+      const wiresHtml = step.wires.map((w) => {
+        const isRowActive = state.selectedPart === w.part ? " active" : "";
+        return `
+          <button class="pm-row${isRowActive}" type="button" data-wpart="${w.part}" title="Focus #${w.part} in 3D">
+            <span class="w-dot" style="background:${WIRE_HEX[w.c] || "#14161a"};"></span>
+            <span class="pm-from">${w.from}</span>
+            <span class="pm-arr">${SVG_ARROW}</span>
+            <span class="pm-to">${w.to}</span>
+            <span class="pm-tag">${w.tag}</span>
+          </button>
+        `;
+      }).join("");
 
-      const wireSecTitle = state.stepIndex === 6 ? "2. Pre-power verification" : "2. Pin-to-pin wiring";
+      const wireSecTitle = state.stepIndex === 6 ? "Pre-power verification" : "Pin-to-pin wiring";
 
       bsScroll.innerHTML = `
         <div class="bs-sec">
           <div class="bs-label-row">
-            <span class="bs-label">Parts in this step</span>
-            <span class="bs-label-hint">Click to focus / unselect</span>
+            <span class="bs-label"><span class="bs-sec-idx">01</span> Parts</span>
           </div>
           <div class="chip-wrap">${chipsHtml}</div>
           ${inspectorHtml}
         </div>
         <div class="bs-sec">
-          <div class="bs-label-row"><span class="bs-label">1. Mechanical mount</span></div>
+          <div class="bs-label-row">
+            <span class="bs-label"><span class="bs-sec-idx">02</span> Mechanical mount</span>
+          </div>
           <ol class="mount-list">${mountHtml}</ol>
         </div>
         <div class="bs-sec">
           <div class="bs-label-row">
-            <span class="bs-label">${wireSecTitle}</span>
-            <span class="bs-label-hint">Click row to focus</span>
+            <span class="bs-label"><span class="bs-sec-idx">03</span> ${wireSecTitle}</span>
           </div>
           <div class="pin-matrix">${wiresHtml}</div>
         </div>
-        ${step.caution ? `<div class="bs-sec"><div class="caution-strip">${step.caution}</div></div>` : ""}
+        ${step.caution ? `<div class="bs-sec"><div class="caution-strip">${SVG_WARN}<span>${step.caution}</span></div></div>` : ""}
       `;
 
       bsScroll.querySelectorAll(".part-chip").forEach((b) => {

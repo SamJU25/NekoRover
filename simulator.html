@@ -1311,8 +1311,9 @@ function stepSimulation(now) {
     sim.gazeX = Math.max(-1, Math.min(1, vAng * 0.45)); // Passive turn-gaze when no habit explicitly aims eyes
   }
   sim.hdg += vAng * dt;
-  sim.x = Math.max(-DESK_W / 2 + 0.062, Math.min(DESK_W / 2 - 0.062, sim.x + Math.sin(sim.hdg) * vLin * dt));
-  sim.z = Math.max(-DESK_D / 2 + 0.062, Math.min(DESK_D / 2 - 0.062, sim.z + Math.cos(sim.hdg) * vLin * dt));
+  // Keep rover body on desk while allowing front cliff IRs (+0.046 m ahead) to overhang the edge and trigger Tier-0 reflex!
+  sim.x = Math.max(-DESK_W / 2 + 0.040, Math.min(DESK_W / 2 - 0.040, sim.x + Math.sin(sim.hdg) * vLin * dt));
+  sim.z = Math.max(-DESK_D / 2 + 0.040, Math.min(DESK_D / 2 - 0.040, sim.z + Math.cos(sim.hdg) * vLin * dt));
 
   // Smooth 3D lift animation when picked up off the desk by hand!
   const targetLiftY = sim.pickedUp ? (0.135 + Math.sin(now * 0.005) * 0.006) : 0.0;
@@ -1501,7 +1502,11 @@ document.getElementById('tMug').onclick = (ev) => {
   }
 };
 document.getElementById('tCliffTest').onclick = () => {
-  sim.mode = 'auto'; sim.driveToCliff = true; sim.habit = 'none';
+  if (sim.charging || sim.pickedUp) {
+    addLog('Cliff test skipped — unplug USB-C / put rover down on desk first', 'ev-safe');
+    return;
+  }
+  setMode('auto'); sim.driveToCliff = true; sim.habit = 'none';
   addLog('Driving straight toward desk cliff edge...', 'ev-safe');
 };
 document.getElementById('tDizzy').onclick = () => {

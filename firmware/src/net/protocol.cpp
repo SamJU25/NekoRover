@@ -6,6 +6,7 @@
 #include "drivers/audio_full_duplex.h"
 #include "drivers/camera_ov2640.h"
 #include "drivers/led_ws2812.h"
+#include "drivers/motor_drv8833.h"
 #include "net/wifi_ble_manager.h"
 
 #include <Arduino.h>
@@ -237,6 +238,14 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
             CameraOv2640::setMode(CameraMode::Off);
         }
     } else if (strcmp(topic, "sys.cal") == 0) {
+        // Refuse live calibration while wheels are turning (e.g. cliff_en=0 or motor invert mid-drive).
+        if (MotorDrive::isMoving()) {
+            if (id < 0 || !out_reply || reply_cap < 72) return 0;
+            return clampSnprintf(
+                snprintf(out_reply, reply_cap,
+                         "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":false,\"err\":\"moving\"}", id),
+                reply_cap);
+        }
         NvsStore::updateLive(
             [](NekoConfig& cfg, void* ctx) {
                 JsonObject& obj = *static_cast<JsonObject*>(ctx);

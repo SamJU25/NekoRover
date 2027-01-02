@@ -296,6 +296,12 @@ void notifyFpvStreaming(bool streaming) {
     }
 }
 
+void clearAllBonds() {
+    if (g_ble_ready.load()) {
+        NimBLEDevice::deleteAllBonds();
+    }
+}
+
 RadioState getState() {
     return static_cast<RadioState>(g_radio_state.load());
 }

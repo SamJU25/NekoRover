@@ -416,6 +416,8 @@ void behaviorBrainTask(void* /*param*/) {
                     AudioFullDuplex::playCue(AudioCueId::ResetBeep, 1.0f);
                     vTaskDelay(pdMS_TO_TICKS(150));
                     NvsStore::factoryReset();
+                    WifiBleManager::clearAllBonds();
+                    vTaskDelay(pdMS_TO_TICKS(50));
                     ESP.restart();
                     break;
                 }

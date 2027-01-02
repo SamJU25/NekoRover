@@ -157,7 +157,8 @@ void safetyMotorTask(void* /*param*/) {
                 warn10_sent    = false;
             }
 
-            if (snap.battery_pct <= 5 || snap.vbat_v < 6.50f) {
+            // Never enter deep sleep mid-OTA: an aborted flash leaves the robot dead until tapped.
+            if (!g_ota_active.load() && (snap.battery_pct <= 5 || snap.vbat_v < 6.50f)) {
                 if (low5_since_ms == 0) low5_since_ms = now_ms;
                 if (now_ms - low5_since_ms >= 5000u) {
                     EventQueues::sendSafety({SafetyEventType::LowBatteryHalt, snap.battery_pct});

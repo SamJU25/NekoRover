@@ -17,6 +17,7 @@ bool start();
 void enterPairingMode(uint32_t duration_ms = 180000u);
 void requestWifiReconnect();
 void notifyFpvStreaming(bool streaming);
+void clearAllBonds();
 
 RadioState getState();
 bool       isWifiConnected();

@@ -449,30 +449,26 @@
     .pm-row:hover .pm-to { color: var(--ink); }
     .pm-tag {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 9.5px;
-      font-weight: 500;
-      color: var(--ink-secondary);
-      background: rgba(20, 22, 26, 0.055);
-      padding: 1.5px 5px;
-      border-radius: 3px;
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--ink-muted);
       white-space: nowrap;
     }
 
-    /* Caution callout with crisp hairline SVG icon */
+    /* Quiet architectural footnote (zero orange alert-box slop) */
     .caution-strip {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      border-left: 2px solid var(--warn-border);
-      background: var(--warn-bg);
-      padding: 8px 10px;
-      border-radius: 0 4px 4px 0;
       font-size: 11.5px;
-      line-height: 1.45;
-      color: var(--warn-ink);
+      line-height: 1.48;
+      color: var(--ink-secondary);
     }
-    .caution-strip svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1.5px; color: var(--warn-border); }
-    .caution-strip strong { font-weight: 600; }
+    .caution-strip .note-k {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-right: 6px;
+    }
+    .caution-strip strong { font-weight: 600; color: var(--ink); }
 
     /* Fixed footer — quiet Braun / drafting-sheet utility bar (zero boxed CTA clutter) */
     .bs-foot {
@@ -1388,8 +1384,8 @@
         wires: [
           { c: "red",    from: "N20 L-Pair",   to: "DRV AOUT1 / AOUT2", tag: "Outer L", part: 11 },
           { c: "black",  from: "N20 R-Pair",   to: "DRV BOUT1 / BOUT2", tag: "Outer L", part: 11 },
-          { c: "orange", from: "Cliff L DOUT", to: "15 kΩ → ESP G2",    tag: "Slot",    part: 22 },
-          { c: "blue",   from: "Cliff R DOUT", to: "30 kΩ → ESP G2",    tag: "Slot",    part: 22 },
+          { c: "orange", from: "Cliff L DOUT", to: "ESP G2 (via 15 kΩ)", tag: "Slot",    part: 22 },
+          { c: "blue",   from: "Cliff R DOUT", to: "ESP G2 (via 30 kΩ)", tag: "Slot",    part: 22 },
         ],
         caution: "Leave the wheels off until Step 07 so you can reach the bottom shell screws.",
       },
@@ -1427,8 +1423,8 @@
           "Rest the <strong>1000µF cap</strong> <span class=\"ref\">#17</span> in the rear saddle (white stripe = GND) and tape the 7-resistor strip behind the buck.",
         ],
         wires: [
-          { c: "red",    from: "Buck OUT+",    to: "1000µF (+) → 5V Bus",   tag: "5.00 V", part: 14 },
-          { c: "black",  from: "Buck OUT-",    to: "1000µF (-) → Star GND", tag: "Stripe", part: 17 },
+          { c: "red",    from: "Buck OUT+",    to: "1000µF (+) / 5V Bus",   tag: "5.00 V", part: 14 },
+          { c: "black",  from: "Buck OUT-",    to: "1000µF (-) / Star GND", tag: "Stripe", part: 17 },
           { c: "red",    from: "5V Bus",       to: "Amp VIN & IMU VCC",     tag: "Power",  part: 15 },
           { c: "orange", from: "ESP 3V3 (J1)", to: "DRV8833 EEP",           tag: "Enable", part: 13 },
         ],
@@ -1504,7 +1500,7 @@
           { c: "purple", from: "ESP G21 / G47",  to: "INMP441 WS / SCK", tag: "<10 cm", part: 19 },
           { c: "black",  from: "INMP441 L/R",    to: "GND",              tag: "Left",   part: 19 },
           { c: "orange", from: "ESP G14 (J1)",   to: "TTP223 I/O",       tag: "Touch",  part: 20 },
-          { c: "green",  from: "ESP G48 → 220Ω", to: "WS2812B DIN",      tag: "LED",    part: 21 },
+          { c: "green",  from: "ESP G48 (220Ω)", to: "WS2812B DIN",      tag: "LED",    part: 21 },
         ],
         caution: "Keep shared I2S clock wires (<strong>G47 / G21</strong>) under 10 cm and tie INMP441 L/R to GND.",
       },
@@ -2125,7 +2121,7 @@
           </div>
           <div class="pin-matrix">${wiresHtml}</div>
         </div>` : ""}
-        ${step.caution ? `<div class="bs-sec"><div class="caution-strip">${SVG_WARN}<span>${step.caution}</span></div></div>` : ""}
+        ${step.caution ? `<div class="bs-sec"><div class="caution-strip"><span class="note-k">Note</span><span>${step.caution}</span></div></div>` : ""}
       `;
 
       bsScroll.querySelectorAll(".part-chip").forEach((b) => {

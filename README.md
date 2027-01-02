@@ -35,7 +35,7 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 | Autonomous pet brain | 50 Hz behavior loop with five drives (energy, curiosity, affection, arousal, boredom), varied idle habits (scanning the desk, zoomies, wiggles, curious arcs, asking for attention), looking in the turn direction before moving, and looking down when picked up |
 | Operating modes | Auto, Manual, Follow, Dance (moves and flashes LEDs to music beats), and Sleep (slows ToF polling from 20 ms to 200 ms, sleeps after 20 s in a dark room or on low energy, and wakes when lights return or when tapped) |
 | Persistent personality | Evolves playful, cuddly, and bold traits gradually with diminishing returns and gentle drift, driving roam speed, cadence, startle recoil, and affection thresholds; saves traits, pet count, voice command count, and uptime to NVS v2 every 3 min after interactions (or 15 min idle), on Sleep/USB-C plug-in, and before low-battery deep sleep, with automatic migration from v1 |
-| Offline voice commands | On-device ESP-SR WakeNet ("Hi ESP") and MultiNet English recognition supporting 10 commands (17 phrases) over full-duplex 16 kHz I2S audio; pauses the wheels while listening and filters out speaker echo and motor noise |
+| Offline voice commands | Custom-trained on-device `"Hey Neko"` microWakeWord int8 TFLite detector (61 KB flash, 72 KB Octal PSRAM) paired with ESP-SR MultiNet English recognition supporting 10 commands (17 phrases) over full-duplex 16 kHz I2S audio; pauses the wheels while listening and filters out speaker echo and motor noise |
 | Offline person detection | On-device TensorFlow Lite Micro int8 MobileNetV1 person detector using a 192 KB Octal PSRAM arena (no internal SRAM used), combined with YCbCr skin-tone and motion filtering so it follows hands and people rather than mugs or desks; powers the OV2640 off when idle |
 | Sound reactions | Laughs and wiggles on a double clap, wakes startled on loud sudden sounds, dances to music beats, and falls back to simple voice activity chirps when ESP-SR models are not flashed |
 | Sound effects and LEDs | Plays 12 offline Klatt 3-formant and 26 Hz cat-purr voice clips (4-bit IMA-ADPCM, 75.4 KB flash, instant t=0 preemption to stay synced with expressions, 1:1 shared with the simulator), lowers volume automatically at <= 20% battery or during FPV, and drives two top WS2812B LEDs capped at 96/255 brightness to limit heat |
@@ -51,7 +51,7 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 
 ### Offline voice commands
 
-Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition runs directly on the ESP32-S3.
+Say `"Hey Neko"` (or fallback `"Hi ESP"`), wait for the quick chime, and speak one of these phrases. Recognition runs 100% offline directly on the ESP32-S3.
 
 | Command | Accepted phrases |
 | :--- | :--- |

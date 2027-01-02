@@ -1,6 +1,7 @@
 #include "drivers/voice_commands.h"
 #include "core/event_queues.h"
 #include "drivers/audio_full_duplex.h"
+#include "drivers/hey_neko_wakeword.h"
 
 #include <Arduino.h>
 #include <atomic>
@@ -12,9 +13,11 @@ namespace {
 
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_listening{false};
+std::atomic<bool> g_sr_active{false};
 
 // Offline MultiNet English Commands (CMUdict ARPAbet -> Espressif MultiNet phoneme alphabet)
-// Wake word: "Hi ESP" (bundled in framework-arduinoespressif32-libs/esp32s3/esp_sr/srmodels.bin)
+// Primary wake word: custom trained "Hey Neko" (microWakeWord int8 TFLite in PSRAM)
+// Fallback wake word: "Hi ESP" (bundled in srmodels.bin)
 static const sr_cmd_t kVoiceCmds[] = {
     {static_cast<int>(VoiceCmdId::ComeHere), "Come here",    "KcM hmR"},
     {static_cast<int>(VoiceCmdId::Dance),    "Dance now",    "DaNS Nt"},
@@ -37,7 +40,8 @@ static const sr_cmd_t kVoiceCmds[] = {
 
 constexpr size_t kVoiceCmdCount = sizeof(kVoiceCmds) / sizeof(kVoiceCmds[0]);
 
-// Feeds 16 kHz mono 16-bit PCM from AudioFullDuplex's echo-gated INMP441 tap into ESP-SR AFE.
+// Feeds 16 kHz mono 16-bit PCM from AudioFullDuplex's echo-gated INMP441 tap into
+// custom "Hey Neko" microWakeWord detector + ESP-SR AFE/MultiNet.
 esp_err_t voiceFillCb(void* /*arg*/, void* out, size_t len, size_t* bytes_read, uint32_t /*timeout_ms*/) {
     const size_t n = AudioFullDuplex::readVoicePcm(out, len, 250u);
     if (n < len) {
@@ -46,7 +50,27 @@ esp_err_t voiceFillCb(void* /*arg*/, void* out, size_t len, size_t* bytes_read, 
     if (bytes_read) {
         *bytes_read = len;
     }
+    if (!g_listening.load() && HeyNekoWakeword::isReady() && n >= sizeof(int16_t)) {
+        if (HeyNekoWakeword::processAudio(static_cast<const int16_t*>(out), n / sizeof(int16_t))) {
+            g_listening.store(true);
+            sr_set_mode(SR_MODE_COMMAND);
+            EventQueues::sendVoice({VoiceCmdId::WakeWord});
+        }
+    }
     return ESP_OK;
+}
+
+// Standalone "Hey Neko" task used only when srmodels.bin is not flashed yet.
+void standaloneHeyNekoTask(void* /*param*/) {
+    int16_t pcm[256];
+    while (true) {
+        const size_t n = AudioFullDuplex::readVoicePcm(pcm, sizeof(pcm), 250u);
+        if (n >= sizeof(int16_t)) {
+            if (HeyNekoWakeword::processAudio(pcm, n / sizeof(int16_t))) {
+                EventQueues::sendVoice({VoiceCmdId::WakeWord});
+            }
+        }
+    }
 }
 
 // Handles WakeNet + MultiNet events from ESP-SR Handler Task (never blocks!).
@@ -59,13 +83,15 @@ void voiceEventCb(void* /*arg*/, sr_event_t event, int command_id, int /*phrase_
             break;
 
         case SR_EVENT_WAKEWORD_CHANNEL:
-            g_listening.store(true);
-            sr_set_mode(SR_MODE_COMMAND);
-            EventQueues::sendVoice({VoiceCmdId::WakeWord});
+            if (!g_listening.exchange(true)) {
+                sr_set_mode(SR_MODE_COMMAND);
+                EventQueues::sendVoice({VoiceCmdId::WakeWord});
+            }
             break;
 
         case SR_EVENT_COMMAND:
             g_listening.store(false);
+            HeyNekoWakeword::reset();
             sr_set_mode(SR_MODE_WAKEWORD);
             if (command_id >= 0 && command_id <= static_cast<int>(VoiceCmdId::Explore)) {
                 EventQueues::sendVoice({static_cast<VoiceCmdId>(command_id)});
@@ -74,6 +100,7 @@ void voiceEventCb(void* /*arg*/, sr_event_t event, int command_id, int /*phrase_
 
         case SR_EVENT_TIMEOUT:
             g_listening.store(false);
+            HeyNekoWakeword::reset();
             sr_set_mode(SR_MODE_WAKEWORD);
             EventQueues::sendVoice({VoiceCmdId::Timeout});
             break;
@@ -133,35 +160,43 @@ namespace VoiceCommands {
 
 bool start() {
     if (g_running.load()) return true;
-    if (!hasFlashedSrModelPartition()) {
-        return false;
-    }
-    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < (96u * 1024u)) {
-        Serial.println("[VOICE] Low internal SRAM (<96KB); skipping ESP-SR for stability.");
-        return false;
-    }
 
-    AudioFullDuplex::setVoiceTapEnabled(true);
-    const esp_err_t err = sr_start(
-        voiceFillCb,
-        nullptr,
-        SR_CHANNELS_MONO,
-        SR_MODE_WAKEWORD,
-        kVoiceCmds,
-        kVoiceCmdCount,
-        voiceEventCb,
-        nullptr);
+    const bool hey_neko_ok = HeyNekoWakeword::init();
 
-    if (err != ESP_OK) {
+    if (hasFlashedSrModelPartition() &&
+        heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= (96u * 1024u)) {
+        AudioFullDuplex::setVoiceTapEnabled(true);
+        const esp_err_t err = sr_start(
+            voiceFillCb,
+            nullptr,
+            SR_CHANNELS_MONO,
+            SR_MODE_WAKEWORD,
+            kVoiceCmds,
+            kVoiceCmdCount,
+            voiceEventCb,
+            nullptr);
+
+        if (err == ESP_OK) {
+            g_sr_active.store(true);
+            g_running.store(true);
+            Serial.printf("[VOICE] Offline voice ready! Wake word: %s | %u phrases loaded.\n",
+                          hey_neko_ok ? "'Hey Neko' (+ 'Hi ESP')" : "'Hi ESP'",
+                          static_cast<unsigned>(kVoiceCmdCount));
+            return true;
+        }
         AudioFullDuplex::setVoiceTapEnabled(false);
-        Serial.printf("[VOICE] ESP-SR start failed (err=%d); continuing without offline voice.\n", static_cast<int>(err));
-        return false;
+        Serial.printf("[VOICE] ESP-SR start failed (err=%d); falling back if 'Hey Neko' is ready.\n",
+                      static_cast<int>(err));
     }
 
-    g_running.store(true);
-    Serial.printf("[VOICE] Offline ESP-SR ready! Wake word: 'Hi ESP' | %u phrases loaded.\n",
-                  static_cast<unsigned>(kVoiceCmdCount));
-    return true;
+    if (hey_neko_ok) {
+        AudioFullDuplex::setVoiceTapEnabled(true);
+        xTaskCreatePinnedToCore(standaloneHeyNekoTask, "HeyNekoWake", 4096, nullptr, 2, nullptr, 0);
+        g_running.store(true);
+        Serial.println("[VOICE] Standalone 'Hey Neko' wake word active (flash srmodels.bin for MultiNet commands).");
+        return true;
+    }
+    return false;
 }
 
 bool isRunning() {

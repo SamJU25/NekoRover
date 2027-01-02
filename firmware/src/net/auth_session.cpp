@@ -122,7 +122,7 @@ bool validateToken(const char* token) {
     return valid;
 }
 
-bool isRequestAuthorized(httpd_req_t* req) {
+bool isRequestAuthorized(httpd_req_t* req, bool allow_query_token) {
     if (!req) return false;
 
     // 1. Check Authorization: Bearer <32-hex> (Flutter native app)
@@ -155,13 +155,15 @@ bool isRequestAuthorized(httpd_req_t* req) {
         }
     }
 
-    // 3. Optional ?token=<32-hex> query parameter (fallback for MJPEG / WebSocket clients)
-    char qs[128]{};
-    if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK) {
-        char tok[40]{};
-        if (httpd_query_key_value(qs, "token", tok, sizeof(tok)) == ESP_OK) {
-            if (validateToken(tok)) {
-                return true;
+    // 3. Optional ?token=<32-hex> query parameter ONLY on WS / MJPEG endpoints (prevents URL/log leaks on REST APIs)
+    if (allow_query_token) {
+        char qs[128]{};
+        if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK) {
+            char tok[40]{};
+            if (httpd_query_key_value(qs, "token", tok, sizeof(tok)) == ESP_OK) {
+                if (validateToken(tok)) {
+                    return true;
+                }
             }
         }
     }

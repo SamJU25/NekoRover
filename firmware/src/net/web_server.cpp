@@ -26,9 +26,10 @@ struct WsAsyncMsg {
     char   payload[256];
 };
 
-httpd_handle_t    g_srv_ctrl   = nullptr;  // Port 80: Control / WS / Login / OTA / Rescue UI
+httpd_handle_t    g_srv_ctrl   = nullptr;  // Port 80: Control / WS / Login / Rescue UI
 httpd_handle_t    g_srv_stream = nullptr;  // Port 81: Dedicated MJPEG FPV Stream
 httpd_handle_t    g_srv_audio  = nullptr;  // Port 82: Dedicated Live TTS & Mic PCM Audio Bridge (never blocks Port 80!)
+httpd_handle_t    g_srv_ota    = nullptr;  // Port 83: Dedicated OTA Upload Server (15 s tap + 90 s flash never blocks Port 80!)
 std::atomic<bool> g_fpv_live{false};
 std::atomic<bool> g_tts_busy{false};
 std::atomic<bool> g_mic_busy{false};
@@ -98,7 +99,8 @@ async function saveWifi(){
 async function uploadOta(){
  const f=fw.files[0]; if(!f)return;
  st.textContent='Tap NekoRover roof within 15s to confirm OTA...';
- const r=await fetch('/api/ota',{method:'POST',headers:{'Authorization':'Bearer '+tok},body:f});
+ const url=`${location.protocol}//${location.hostname}:83/api/ota`;
+ const r=await fetch(url,{method:'POST',headers:{'Authorization':'Bearer '+tok},body:f});
  st.textContent=r.ok?'OTA Complete! Rebooting...':'OTA failed: '+await r.text();
 }
 </script></body></html>)rawliteral";
@@ -176,6 +178,30 @@ esp_err_t handleCapture(httpd_req_t* req) {
     return res;
 }
 
+// Non-blocking Port 80 redirect -> dedicated Port 83 OTA server (keeps /ws & login alive during uploads!)
+esp_err_t handleOtaRedirect(httpd_req_t* req) {
+    addCorsHeaders(req);
+    if (!AuthSession::isRequestAuthorized(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+        return ESP_FAIL;
+    }
+    char host[64]{};
+    if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK || host[0] == '\0') {
+        strncpy(host, "nekorover.local", sizeof(host) - 1);
+    }
+    // Strip any existing ":port" suffix from Host
+    char* colon = strchr(host, ':');
+    if (colon) *colon = '\0';
+    char loc[96];
+    snprintf(loc, sizeof(loc), "http://%s:83/api/ota", host);
+    httpd_resp_set_status(req, "307 Temporary Redirect");
+    httpd_resp_set_hdr(req, "Location", loc);
+    httpd_resp_set_type(req, "application/json");
+    char body[128];
+    snprintf(body, sizeof(body), "{\"ok\":false,\"redirect\":\"%s\"}", loc);
+    return httpd_resp_sendstr(req, body);
+}
+
 esp_err_t handleOta(httpd_req_t* req) {
     addCorsHeaders(req);
     if (!AuthSession::isRequestAuthorized(req)) {
@@ -185,9 +211,27 @@ esp_err_t handleOta(httpd_req_t* req) {
     return OtaManager::handleHttpOtaUpload(req);
 }
 
+// Block Cross-Site WebSocket Hijacking: allow native clients (no Origin) or same-host browser Origins only
+bool isWsOriginAllowed(httpd_req_t* req) {
+    char origin[128]{};
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_OK || origin[0] == '\0') {
+        return true;  // Native Flutter / CLI clients omit Origin
+    }
+    const char* oh = strstr(origin, "://");
+    oh = oh ? (oh + 3) : origin;
+    char host[64]{};
+    if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK || host[0] == '\0') {
+        return false;
+    }
+    // Compare host (ignoring port) case-insensitively
+    size_t hlen = strcspn(host, ":");
+    size_t olen = strcspn(oh, ":/");
+    return (hlen > 0) && (hlen == olen) && (strncasecmp(host, oh, hlen) == 0);
+}
+
 esp_err_t handleWs(httpd_req_t* req) {
     if (req->method == HTTP_GET) {
-        if (!AuthSession::isRequestAuthorized(req)) {
+        if (!isWsOriginAllowed(req) || !AuthSession::isRequestAuthorized(req, true)) {
             // Post-101 handshake: send proper WS Close frame instead of raw HTTP 401!
             httpd_ws_frame_t close_pkt{};
             close_pkt.type = HTTPD_WS_TYPE_CLOSE;
@@ -239,7 +283,7 @@ esp_err_t handleWs(httpd_req_t* req) {
 // Port 81 Authenticated MJPEG FPV Stream (single-client guarded)
 esp_err_t handleStream(httpd_req_t* req) {
     addCorsHeaders(req);
-    if (!AuthSession::isRequestAuthorized(req)) {
+    if (!AuthSession::isRequestAuthorized(req, true)) {
         httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
         return ESP_FAIL;
     }
@@ -437,7 +481,7 @@ bool start() {
         {"/api/login", HTTP_POST, handleLogin, nullptr, false, false, nullptr},
         {"/api/capture", HTTP_GET, handleCapture, nullptr, false, false, nullptr},
         {"/api/capture", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
-        {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
+        {"/api/ota", HTTP_POST, handleOtaRedirect, nullptr, false, false, nullptr},
         {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
         {"/ws", HTTP_GET, handleWs, nullptr, true, false, nullptr},
     };
@@ -481,6 +525,26 @@ bool start() {
         };
         for (const auto& u : audio_uris) {
             httpd_register_uri_handler(g_srv_audio, &u);
+        }
+    }
+
+    // 4. Port 83 Dedicated OTA Upload Server (15 s roof-tap + 90 s upload never blocks Port 80!)
+    httpd_config_t cfg83     = HTTPD_DEFAULT_CONFIG();
+    cfg83.server_port        = 83;
+    cfg83.ctrl_port          = 32771;
+    cfg83.stack_size         = 6144;
+    cfg83.max_uri_handlers   = 4;
+    cfg83.send_wait_timeout  = 4;
+    cfg83.recv_wait_timeout  = 4;
+    cfg83.lru_purge_enable   = true;
+
+    if (httpd_start(&g_srv_ota, &cfg83) == ESP_OK) {
+        const httpd_uri_t ota_uris[] = {
+            {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
+            {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+        };
+        for (const auto& u : ota_uris) {
+            httpd_register_uri_handler(g_srv_ota, &u);
         }
     }
 

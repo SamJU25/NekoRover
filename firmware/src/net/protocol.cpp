@@ -192,7 +192,7 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
         else if (strcmp(sfx, "yawn") == 0)     AudioFullDuplex::playCue(AudioCueId::SleepyYawn);
         else                                   AudioFullDuplex::playCue(AudioCueId::WakeChirp);
     } else if (strcmp(topic, "pet.vol") == 0) {
-        NvsStore::update(
+        NvsStore::updateLive(
             [](NekoConfig& cfg, void* ctx) {
                 JsonObject& obj = *static_cast<JsonObject*>(ctx);
                 if (!obj["vol"].isNull())  cfg.audio_volume = static_cast<uint8_t>(
@@ -212,7 +212,7 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
         else if (strcmp(m, "chase") == 0) pat = LedPattern::Chase;
         LedBar::setPattern(pat, r, g, b, bri);
     } else if (strcmp(topic, "cam.cfg") == 0) {
-        NvsStore::update(
+        NvsStore::updateLive(
             [](NekoConfig& cfg, void* ctx) {
                 JsonObject& obj = *static_cast<JsonObject*>(ctx);
                 if (!obj["res"].isNull()) {
@@ -237,7 +237,7 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
             CameraOv2640::setMode(CameraMode::Off);
         }
     } else if (strcmp(topic, "sys.cal") == 0) {
-        NvsStore::update(
+        NvsStore::updateLive(
             [](NekoConfig& cfg, void* ctx) {
                 JsonObject& obj = *static_cast<JsonObject*>(ctx);
                 if (!obj["trim_l"].isNull())    cfg.motor_trim_l      = static_cast<int8_t>(
@@ -265,7 +265,7 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
             int         slot;
         } wctx{p["ssid"] | "", p["pass"] | "", p["slot"] | 0};
         if (strlen(wctx.ssid) > 0 && wctx.slot >= 0 && wctx.slot < 3) {
-            NvsStore::update(
+            NvsStore::updateLive(
                 [](NekoConfig& cfg, void* ctx) {
                     const auto* w = static_cast<const WifiCtx*>(ctx);
                     strncpy(cfg.wifi_slots[w->slot].ssid, w->ssid, 32);
@@ -279,7 +279,7 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
     } else if (strcmp(topic, "sys.selftest") == 0 && out_reply && reply_cap > 128) {
         const SensorSnapshot s = g_state.sensors.read();
         bool cam_sleep         = CameraOv2640::probeSoftSleep();
-        NvsStore::update(
+        NvsStore::updateLive(
             [](NekoConfig& cfg, void* ctx) {
                 cfg.cam_soft_sleep_ok = (*static_cast<const bool*>(ctx)) ? 1 : 0;
             },

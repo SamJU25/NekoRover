@@ -31,6 +31,7 @@ struct BleSysCmdMsg {
 NimBLEServer*         g_ble_server = nullptr;
 NimBLECharacteristic* g_tel_char   = nullptr;
 QueueHandle_t         g_ble_sys_q  = nullptr;
+QueueHandle_t         g_ble_tx_q   = nullptr;  // Single-writer notify queue (only RadioMgr calls setValue/notify!)
 std::atomic<uint8_t>  g_radio_state{static_cast<uint8_t>(RadioState::BleOffline)};
 std::atomic<bool>     g_ble_ready{false};
 std::atomic<bool>     g_ble_connected{false};
@@ -83,9 +84,13 @@ class NekoBleCmdCallbacks : public NimBLECharacteristicCallbacks {
         }
         char         reply[240]{};
         const size_t rlen = Protocol::handleCommand(val.data(), val.size(), reply, sizeof(reply));
-        if (rlen > 0 && g_tel_char && g_ble_authed.load()) {
-            g_tel_char->setValue(reinterpret_cast<const uint8_t*>(reply), rlen);
-            g_tel_char->notify();
+        if (rlen > 0 && rlen <= 240 && g_ble_tx_q && g_ble_authed.load()) {
+            // Queue reply for RadioMgr task so setValue/notify is strictly single-threaded
+            BleSysCmdMsg tx{};
+            tx.len = static_cast<uint16_t>(rlen);
+            memcpy(tx.data, reply, rlen);
+            tx.data[rlen] = '\0';
+            xQueueSend(g_ble_tx_q, &tx, 0);
         }
     }
 };
@@ -110,6 +115,7 @@ NekoBleSysCallbacks    g_sys_cb;
 
 void initNimBle() {
     g_ble_sys_q = xQueueCreate(4, sizeof(BleSysCmdMsg));
+    g_ble_tx_q  = xQueueCreate(6, sizeof(BleSysCmdMsg));
 
     const NekoConfig cfg = g_state.config.read();
     NimBLEDevice::init("NekoRover");
@@ -202,6 +208,15 @@ void radioManagerTask(void* /*param*/) {
             const size_t rlen = Protocol::handleCommand(smsg.data, smsg.len, reply, sizeof(reply));
             if (rlen > 0 && g_tel_char && g_ble_authed.load()) {
                 g_tel_char->setValue(reinterpret_cast<const uint8_t*>(reply), rlen);
+                g_tel_char->notify();
+            }
+        }
+
+        // Drain queued fast-path CMD_RX replies exclusively on RadioMgr (eliminates NimBLE race!)
+        BleSysCmdMsg tmsg{};
+        while (g_ble_tx_q && xQueueReceive(g_ble_tx_q, &tmsg, 0) == pdTRUE) {
+            if (tmsg.len > 0 && g_tel_char && g_ble_authed.load()) {
+                g_tel_char->setValue(reinterpret_cast<const uint8_t*>(tmsg.data), tmsg.len);
                 g_tel_char->notify();
             }
         }

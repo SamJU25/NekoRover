@@ -14,9 +14,9 @@ bool loginWithPin(const char* pin, char* out_token, size_t out_size, uint32_t* r
 // Validates token string directly (used by WebSocket / Bearer / Cookie).
 bool validateToken(const char* token);
 
-// Extracts token from either "Authorization: Bearer <tok>" (Flutter) or "Cookie: neko_sid=<tok>" (Browser)
-// or optional "?token=<tok>" query parameter, and validates it.
-bool isRequestAuthorized(httpd_req_t* req);
+// Extracts token from "Authorization: Bearer <tok>" (Flutter) or "Cookie: neko_sid=<tok>" (Browser).
+// Query param "?token=<tok>" is accepted ONLY when allow_query_token=true (WS / MJPEG stream).
+bool isRequestAuthorized(httpd_req_t* req, bool allow_query_token = false);
 
 void clearAllSessions();
 

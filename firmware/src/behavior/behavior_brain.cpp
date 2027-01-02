@@ -1059,6 +1059,8 @@ void behaviorBrainTask(void* /*param*/) {
         const bool stationary_safe = (prim.type == PrimitiveType::None) &&
                                      (out_lin == 0.0f) && (out_ang == 0.0f) &&
                                      !SafetyTask::isReflexActive();
+        // Flush deferred live config updates (volume, camera, calibration, Wi-Fi) only once parked & debounced!
+        NvsStore::flushIfDirty(now_ms, stationary_safe);
         if (stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u)) {
             struct MemSaveCtx {
                 float    affection;

@@ -1,6 +1,7 @@
 #include "config/nvs_store.h"
 #include "core/shared_state.h"
 
+#include <Arduino.h>
 #include <Preferences.h>
 #include <cstddef>
 #include <esp_random.h>
@@ -16,6 +17,8 @@ namespace {
 constexpr const char* kNvsNamespace = "neko_cfg";
 constexpr const char* kNvsKeyBlob   = "blob";
 SemaphoreHandle_t     g_nvs_mutex   = nullptr;
+bool                  g_nvs_dirty   = false;
+uint32_t              g_nvs_dirty_ms = 0;
 
 uint32_t crc32Bytes(const uint8_t* data, size_t len) {
     uint32_t crc = 0xFFFFFFFFu;
@@ -248,7 +251,8 @@ bool save(const NekoConfig& in_cfg) {
         prefs.end();
         if (written == sizeof(NekoConfig)) {
             g_state.config.write(cfg);
-            ok = true;
+            g_nvs_dirty = false;
+            ok          = true;
         }
     }
     if (g_nvs_mutex) xSemaphoreGive(g_nvs_mutex);
@@ -272,10 +276,57 @@ bool update(void (*mutator)(NekoConfig& cfg, void* ctx), void* ctx) {
         prefs.end();
         if (written == sizeof(NekoConfig)) {
             g_state.config.write(cfg);
-            ok = true;
+            g_nvs_dirty = false;
+            ok          = true;
         }
     }
     if (g_nvs_mutex) xSemaphoreGive(g_nvs_mutex);
+    return ok;
+}
+
+bool updateLive(void (*mutator)(NekoConfig& cfg, void* ctx), void* ctx) {
+    if (!mutator) return false;
+    if (g_nvs_mutex) xSemaphoreTake(g_nvs_mutex, portMAX_DELAY);
+    NekoConfig cfg = g_state.config.read();
+    mutator(cfg, ctx);
+    cfg.magic      = NEKO_CONFIG_MAGIC;
+    cfg.schema_ver = NEKO_CONFIG_SCHEMA_VER;
+    clampConfig(cfg);
+    cfg.crc32 = computeConfigCrc32(cfg);
+    g_state.config.write(cfg);
+    if (!g_nvs_dirty) {
+        g_nvs_dirty    = true;
+        g_nvs_dirty_ms = millis();
+    }
+    if (g_nvs_mutex) xSemaphoreGive(g_nvs_mutex);
+    return true;
+}
+
+bool flushIfDirty(uint32_t now_ms, bool stationary_safe) {
+    if (!stationary_safe || !g_nvs_mutex) return false;
+    if (xSemaphoreTake(g_nvs_mutex, pdMS_TO_TICKS(10)) != pdTRUE) return false;
+    if (!g_nvs_dirty || (now_ms - g_nvs_dirty_ms) < 1000u) {
+        xSemaphoreGive(g_nvs_mutex);
+        return false;
+    }
+    NekoConfig cfg = g_state.config.read();
+    cfg.magic      = NEKO_CONFIG_MAGIC;
+    cfg.schema_ver = NEKO_CONFIG_SCHEMA_VER;
+    clampConfig(cfg);
+    cfg.crc32 = computeConfigCrc32(cfg);
+
+    Preferences prefs;
+    bool        ok = false;
+    if (prefs.begin(kNvsNamespace, false)) {
+        const size_t written = prefs.putBytes(kNvsKeyBlob, &cfg, sizeof(NekoConfig));
+        prefs.end();
+        if (written == sizeof(NekoConfig)) {
+            g_state.config.write(cfg);
+            g_nvs_dirty = false;
+            ok          = true;
+        }
+    }
+    xSemaphoreGive(g_nvs_mutex);
     return ok;
 }
 

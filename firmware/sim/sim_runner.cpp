@@ -182,6 +182,10 @@ bool update(void (*mutator)(NekoConfig&, void*), void* ctx) {
     g_state.config.write(cfg);
     return true;
 }
+bool updateLive(void (*mutator)(NekoConfig&, void*), void* ctx) {
+    return update(mutator, ctx);
+}
+bool flushIfDirty(uint32_t, bool) { return false; }
 bool factoryReset() { return true; }
 bool verifyPin(const char* pin) { return pin && strcmp(pin, g_stub_pin) == 0; }
 void generateRandomPin(NekoConfig&) {}
@@ -427,6 +431,12 @@ int main() {
         CHECK(AuthSession::isRequestAuthorized(&r2), "Strict Cookie 'neko_sid=<32hex>;' accepted");
         CHECK(!AuthSession::isRequestAuthorized(&r3), "Spoofed cookie prefix 'foo_neko_sid=' REJECTED");
         CHECK(!AuthSession::isRequestAuthorized(&r4), "Overlong cookie 'neko_sid=<32hex>X' REJECTED");
+
+        char qs_tok[64];
+        snprintf(qs_tok, sizeof(qs_tok), "token=%s", tok);
+        httpd_req_t rq{nullptr, nullptr, qs_tok};
+        CHECK(!AuthSession::isRequestAuthorized(&rq) && AuthSession::isRequestAuthorized(&rq, true),
+              "Query ?token= rejected on REST endpoints, accepted on WS/MJPEG only");
 
         // 5 wrong PINs -> 30 s lockout!
         for (int i = 0; i < 5; ++i) {

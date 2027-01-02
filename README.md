@@ -1,6 +1,6 @@
 # NekoRover
 
-An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16R8), a 1.69" rounded ST7789V2 IPS display, four N20 metal-gear motors, a VL53L0X laser sensor, dual bottom cliff IR sensors, I2S audio, and a rechargeable 9V 2S Li-ion battery with rear USB-C charging.
+An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16R8), a 1.69" rounded ST7789V2 IPS display, four N20 metal-gear motors, a VL53L0X laser sensor, dual bottom cliff IR sensors, an optional GY-521 MPU6050 IMU, I2S audio, and a rechargeable 9V 2S Li-ion battery with rear USB-C charging.
 
 <p align="left">
   <a href="https://samju25.github.io/NekoRover/">
@@ -30,6 +30,7 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 | Display | 1.69" ST7789V2 IPS (240 × 280, 8-pin SPI, rounded corners) |
 | Drive | 4× N20 DC 6V 200RPM metal-gear motors, 44 × 18 mm rubber tires, DRV8833 driver |
 | Obstacle and cliff sensing | 1× VL53L0X laser ToF (front), 2× TCRT5000 cliff IR modules (bottom) |
+| Motion sensing (optional) | 1× GY-521 MPU6050 6-DOF IMU (shared Wire1 I2C, fall, flip, shake, gyro turns) |
 | Audio and interaction | MAX98357A I2S amp, 3W 8Ω enclosed speaker, INMP441 I2S mic, TTP223 touch, 2× WS2812B LEDs |
 | Power | 9V rechargeable 2S (7.4V / 8.4V) Li-ion battery, 2S Type-C 2A charger, MP1584EN 5V buck |
 
@@ -69,6 +70,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 - 1× SPDT mini slide switch (3.0 mm pin spacing)
 - 1× 1000µF 50V electrolytic capacitor (5V rail buffer)
 - 1× VL53L0X laser Time-of-Flight ranging sensor
+- 1× GY-521 MPU6050 6-DOF IMU module (optional, RBD-0104; shares `GPIO 19/20` with VL53L0X, solder wires directly without pin headers)
 - 2× slim black TCRT5000 infrared line/cliff tracker modules (32 × 10 mm)
 - 1× MAX98357A I2S Class-D mono amplifier and 1× 3W 8Ω enclosed speaker
 - 1× INMP441 omnidirectional I2S MEMS microphone
@@ -85,20 +87,20 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 ## Assembly
 
 1. Place all four N20 motors into the cradles in `01_chassis_base_BLACK.stl` and slide both cliff IR boards into the 10.4 mm center guide channels.
-2. Fasten `05_internal_deck_GREY.stl` across the four motor cradles using 8× M2 × 6 mm screws. Mount the DRV8833, MP1584EN buck, MAX98357A amp, and horizontal 1000µF capacitor on the deck, then seat the ESP32-S3-CAM lengthwise in the upper rails and flash the base OTA firmware over USB-C.
+2. Fasten `05_internal_deck_GREY.stl` across the four motor cradles using 8× M2 × 6 mm screws. Mount the DRV8833, MP1584EN buck, MAX98357A amp, and horizontal 1000µF capacitor on the deck. If using the optional GY-521 MPU6050, solder four thin wires directly to `VCC` (`5V`), `GND`, `SCL` (`GPIO 20`), and `SDA` (`GPIO 19`) without header pins and stick it flat in the empty front-right bay with 1–2 mm double-sided foam tape. Seat the ESP32-S3-CAM lengthwise in the upper rails and flash the firmware over the `UART` USB-C port.
 3. Invert `02_upper_shell_WHITE.stl` and install `06_top_light_diffuser_WHITE.stl`, the two WS2812B LEDs, the INMP441 mic, the TTP223 touch sensor, the 3W speaker between the roof stops, the 2S Type-C charger board, and the SPDT slide switch. Lower the shell onto the chassis base and secure it with 4× M2.5 × 8 mm screws from underneath.
 4. Seat the 1.69" IPS display into the rear guide rails of `04_visor_bezel_BLACK.stl` together with the OV2640 camera and VL53L0X sensor. Route the 20 mm camera ribbon into the ESP32-S3-CAM and connect the display harness through the front opening, then press the bezel flush into the shell.
 5. Press the four 44 mm rubber wheels onto the N20 D-shafts, plug in the 9V 2S battery, and close `03_battery_door_BLACK.stl` with 1× M2 × 6 mm screw.
 
 ## Firmware, AI and mobile app
 
-The ESP32-S3 PlatformIO firmware (`v1.3`) lives in [`firmware/`](firmware/) (built on `pioarduino` / ESP-IDF 5.3 with FreeRTOS dual-core separation).
+The ESP32-S3 PlatformIO firmware (`v1.4`) lives in [`firmware/`](firmware/) (built on `pioarduino` / ESP-IDF 5.3 with FreeRTOS dual-core separation, verified with 34/34 native C++ HIL tests).
 
-- **Real-time Core 1:** 100 Hz cliff and ToF obstacle safety reflex (`DRV8833` 20 kHz PWM capped at 70% on 2S `VBAT`, 45 ms reversal brake dead-time, USB-C charging interlock), 60 Hz **22 XiaoZhi Otto cyan-blue animated expressions** decoded into a `280×240` Octal PSRAM canvas with ping-pong DMA + smooth Pixar gaze, and 50 Hz 5-drive autonomous pet brain with **persistent NVS v2 personality traits** (`playful`, `cuddly`, `bold`).
+- **Real-time Core 1:** 100 Hz cliff and ToF obstacle safety reflex (`DRV8833` 20 kHz PWM capped at 70% on 2S `VBAT`, 45 ms reversal brake dead-time, USB-C charging interlock), optional auto-detected **GY-521 MPU6050 IMU** (mounting-agnostic upright calibration, free-fall motor cut, upside-down flip lock, impact bump, shake-to-dizzy, gyro-accurate 90°/180° cliff escape turns, and automatic I2C fault recovery), 60 Hz **22 XiaoZhi Otto cyan-blue animated expressions** decoded into a `280×240` Octal PSRAM canvas with ping-pong DMA + smooth Pixar gaze, and 50 Hz 5-drive autonomous pet brain with **persistent NVS v2 personality traits** (`playful`, `cuddly`, `bold`).
 - **Offline On-Device AI (Core 0, Zero Cloud Required):**
   - **Voice AI (`ESP_SR` WakeNet + MultiNet):** 16 kHz full-duplex `I2S0` audio (`MAX98357A` + `INMP441`) with echo-gating and motor-noise gating. Say `"Hi ESP"` followed by `"Come here"`, `"Dance now"`, `"Do a spin"`, `"Good boy"`, `"Follow me"`, `"Be cool"`, `"Explore"`, `"Go to sleep"`, `"Wake up"`, or `"Stop now"`.
   - **Vision AI (`TensorFlow Lite Micro` int8 MobileNetV1 `person_detect`):** Runs on `OV2640` with a `192 KB` Octal PSRAM tensor arena (`0 B` internal SRAM), fused with spatial YCbCr + ego-motion-gated tracking to distinguish real humans from static mugs/books/desks.
-- **Network Core 0:** Automatic 3-slot Wi-Fi with fallback to low-power `BLE_OFFLINE` (works without any router), NimBLE LESC 6-digit passkey + MITM bonding, WebSocket + HTTP Bearer/Cookie auth, on-demand Port 81 MJPEG FPV stream with red `LIVE` privacy dot, and roof-tap confirmed dual-slot OTA with 10 s rollback protection.
+- **Network Core 0:** Automatic 3-slot Wi-Fi with fallback to low-power `BLE_OFFLINE` (works without any router), NimBLE LESC 6-digit passkey + MITM bonding, WebSocket + HTTP Bearer/Cookie auth, on-demand Port 81 MJPEG FPV stream with red `LIVE` privacy dot, dedicated Port 82 two-way 16 kHz PCM audio bridge (`/api/tts` + `/api/mic`), `115200` baud USB Serial JSON bench console, and roof-tap confirmed dual-slot OTA with 10 s rollback protection.
 - **Day-1 Flashing (via `UART` USB-C port with SPDT power switch OFF; no `uploadfs` needed):**
   1. `cd firmware && pio run -e nekorover_s3_n16r8 -t upload`
   2. One-time offline voice model flash (`0xC90000`): `.\flash_voice_models.ps1 -Port COMx`
@@ -111,7 +113,7 @@ The ESP32-S3 PlatformIO firmware (`v1.3`) lives in [`firmware/`](firmware/) (bui
 ├── simulator.html                      # Interactive 3D electrical, AI & pet-brain simulator
 ├── WIRING.md                           # Exact 17-GPIO hardware wiring and resistor ladders
 ├── PROTOCOL.md                         # Unified Wi-Fi + BLE GATT API for Flutter app
-├── firmware/                           # PlatformIO ESP32-S3 v1.3 firmware (Cores 0 & 1)
+├── firmware/                           # PlatformIO ESP32-S3 v1.4 firmware (Cores 0 & 1)
 │   └── flash_voice_models.ps1          # One-time ESP-SR WakeNet+MultiNet flasher (0xC90000)
 ├── cad/
 │   ├── build_printable_stls.py         # Parametric Blender script for the 6 STLs and fit audit

@@ -643,7 +643,7 @@ def build_all_realistic_hardware(cfg, mats):
     # Real black female Dupont plug housings seated on every active wired pin!
     active_esp_pins = [
         "RST", "GPIO3", "GPIO46", "GPIO14", "5V", "GND_L",
-        "GPIO2", "GPIO42", "GPIO41", "GPIO40", "GPIO39", "GPIO38",
+        "GPIO1", "GPIO2", "GPIO42", "GPIO41", "GPIO40", "GPIO39", "GPIO38",
         "GPIO0", "GPIO45", "GPIO48", "GPIO47", "GPIO21", "GPIO20", "GPIO19",
     ]
     for pname in active_esp_pins:
@@ -846,14 +846,24 @@ def build_all_realistic_hardware(cfg, mats):
     pins["sw_IN"]  = (18.0, 52.6, 49.5)
     pins["sw_OUT"] = (21.0, 52.6, 49.5)
 
-    # 24) 1/4W Axial Resistors seated flat on open rear-right deck bay (3x 15kΩ VBAT divider + 1x 220Ω WS2812B data; clears ESP_Wall_R X<=14.8 & MP1584 Y<=13.1!)
+    # 24) 1/4W Axial Resistors soldered onto a compact 13x15mm perfboard strip on open rear-right deck bay
+    #     (3x 15kΩ VBAT 1/3 divider -> GPIO 1, 1x 220Ω series guard -> WS2812B DIN)
     res_p = [
-        make_resistor_14w("r_vb1", (17.2, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb2", (19.8, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb3", (22.4, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_led", (25.0, 20.5, 30.6), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
+        make_box("res_pad", (21.1, 20.5, 29.55), (12.8, 14.6, 0.5), mat=mats["sensor_dark"]),
+        make_box("res_pcb", (21.1, 20.5, 30.25), (13.4, 15.2, 1.0), mat=mats["pcb_green"], bevel_mm=0.2),
+        make_resistor_14w("r_vb1", (17.2, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb2", (19.8, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb3", (22.4, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_led", (25.0, 20.5, 31.8), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
     ]
+    for rx in (17.2, 19.8, 22.4, 25.0):
+        for ry in (14.7, 26.3):
+            res_p.append(make_cyl(f"r_sld_{rx}_{ry}", (rx, ry, 30.9), 0.78, 1.1, 'Z', 12, mat=mats["steel"]))
     out["resistors"] = join_parts("INT_Resistors_15k_220", res_p)
+    pins["r_vb1_f"] = (17.2, 14.7, 31.8); pins["r_vb1_r"] = (17.2, 26.3, 31.8)
+    pins["r_vb2_f"] = (19.8, 14.7, 31.8); pins["r_vb2_r"] = (19.8, 26.3, 31.8)
+    pins["r_vb3_f"] = (22.4, 14.7, 31.8); pins["r_vb3_r"] = (22.4, 26.3, 31.8)
+    pins["r_led_f"] = (25.0, 14.7, 31.8); pins["r_led_r"] = (25.0, 26.3, 31.8)
 
     # 25) ALL 13 REAL FULL-SHANK PHILLIPS SCREWS
     out["bottom_screws"] = []
@@ -1009,11 +1019,20 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     add_w("INT_W_MRR", [pins["drv_BOUT2"], (-34.8,  0.5, 34.4), (-34.8,  17.5, 24.5), ( 10.5,  17.5, 23.4), pins["n20_R_R_-"]], "drv", "n20_R", 0.48, "wire_blk",
           pts_e=[pt_exp(pins["drv_BOUT2"], "drv"), (-39.5,  0.5, 86.0), (-39.5,  17.5, 48.0), ( 40.0,  17.5, 48.0), pt_exp(pins["n20_R_R_-"], "n20_R")])
 
-    # 13) Roof Sensor Harness (EXACT GPIO 3 INMP441 SD, GPIO 14 TTP223 I/O, GPIO 48 WS2812B DIN -> open front-upper air bay!)
-    p_g3, p_g14, p_g48 = esp_pin_xyz("GPIO3"), esp_pin_xyz("GPIO14"), esp_pin_xyz("GPIO48")
+    # 13) Roof Sensor Harness (EXACT GPIO 3 INMP441 SD, GPIO 14 TTP223 I/O, GPIO 48 -> 220Ω resistor -> WS2812B DIN!)
+    p_g3, p_g14, p_g48, p_g1 = esp_pin_xyz("GPIO3"), esp_pin_xyz("GPIO14"), esp_pin_xyz("GPIO48"), esp_pin_xyz("GPIO1")
     add_w("INT_W_Mic_SD", [p_g3,  (-12.0, p_g3[1], 53.0), (-8.0, -4.0, 62.0), pins["mic_SD"]],  "esp32", "roof", 0.42, "wire_blu")
     add_w("INT_W_TTP_IO", [p_g14, (-12.0, p_g14[1], 53.5), (18.0, -12.6, 56.0), pins["ttp_IO"]], "esp32", "roof", 0.42, "wire_org")
-    add_w("INT_W_LED_DI", [p_g48, ( 12.0, p_g48[1], 53.0), (12.0, -20.0, 61.0), pins["led_DIN"]], "esp32", "roof", 0.44, "wire_grn")
+    # 13b) Resistor Carrier Wiring — ALL 4 resistors physically wired (ZERO detached leads!):
+    #      3x 15kΩ VBAT divider: MP1584 IN+ -> r_vb1 -> r_vb2 -> tap to GPIO 1 & r_vb3 -> Star GND
+    add_w("INT_W_VBAT_R1", [pins["mp_IN+"], (24.0, 12.6, 33.0), (17.2, 13.6, 32.6), pins["r_vb1_f"]], "mp", "res", 0.42, "wire_red")
+    add_w("INT_W_R1_R2",   [pins["r_vb1_r"], (18.5, 27.0, 32.2), pins["r_vb2_r"]], "res", "res", 0.36, "wire_org")
+    add_w("INT_W_R2_R3",   [pins["r_vb2_f"], (21.1, 14.0, 32.2), pins["r_vb3_f"]], "res", "res", 0.36, "wire_yel")
+    add_w("INT_W_VBAT_G1", [p_g1, (p_g1[0], p_g1[1], 52.8), (19.8, p_g1[1], 52.8), (19.8, 14.7, 46.0), pins["r_vb2_f"]], "esp32", "res", 0.40, "wire_yel")
+    add_w("INT_W_R3_GND",  [pins["r_vb3_r"], (22.4, 34.0, 33.5), (17.2, 34.0, 33.8), pins["mp_OUT-"]], "res", "mp", 0.42, "wire_blk")
+    #      1x 220Ω LED data guard: ESP32 GPIO 48 -> r_led -> roof WS2812B DIN
+    add_w("INT_W_G48_RLED", [p_g48, (p_g48[0], p_g48[1], 52.6), (25.0, p_g48[1], 52.6), (25.0, 14.7, 45.0), pins["r_led_f"]], "esp32", "res", 0.42, "wire_grn")
+    add_w("INT_W_RLED_LED", [pins["r_led_r"], (25.0, 26.3, 44.0), (25.0, -16.0, 56.0), (14.0, -20.0, 62.0), pins["led_DIN"]], "res", "roof", 0.44, "wire_grn")
 
     # 14) 2x TCRT5000 Cliff IR Ladder (UP through center Deck_Wire_Slot at t=0; cleanly IN FRONT of deck Y=-44 at t=1!)
     p_g2 = esp_pin_xyz("GPIO2")

@@ -263,191 +263,169 @@
       white-space: nowrap;
     }
 
-    /* Left Step-by-Step Build Rail (visible in Build mode) */
+    /* Left Build Card — compact, floating, zero-slop hardware manual (never full-height, zero scrollbar) */
     .build-rail {
       position: fixed;
-      top: 64px;
       left: 24px;
       bottom: 84px;
-      width: 332px;
+      width: 296px;
       border-radius: 10px;
       border: 1px solid var(--hairline);
       background: var(--surface-solid);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 12px 32px rgba(20, 22, 26, 0.10);
+      box-shadow: 0 10px 28px rgba(20, 22, 26, 0.09);
       z-index: 16;
-      display: flex;
-      flex-direction: column;
       opacity: 0;
-      transform: translateX(-12px);
+      transform: translateY(10px);
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
+      transition: opacity 0.16s ease, transform 0.16s ease;
       overflow: hidden;
     }
-    .build-rail.open { opacity: 1; transform: translateX(0); pointer-events: auto; }
+    .build-rail.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
 
-    .stepper-bar {
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--hairline);
+    .step-progress {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+      padding: 0;
+      background: transparent;
+    }
+    .step-seg {
+      height: 3px;
+      border: none;
+      background: rgba(20, 22, 26, 0.10);
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.14s ease;
+    }
+    .step-seg:hover { background: rgba(20, 22, 26, 0.28); }
+    .step-seg.past { background: rgba(20, 22, 26, 0.32); }
+    .step-seg.active { background: var(--active-bg); }
+
+    .build-head {
+      padding: 11px 14px 9px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      flex-shrink: 0;
+      gap: 8px;
+      border-bottom: 1px solid var(--hairline);
     }
-    .step-pills { display: flex; gap: 4px; }
-    .step-pill {
-      width: 26px;
-      height: 26px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background: transparent;
-      color: var(--ink-secondary);
+    .build-head-l { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .step-idx {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 11px;
       font-weight: 500;
-      cursor: pointer;
-      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+      color: var(--ink-muted);
+      flex-shrink: 0;
     }
-    .step-pill:hover { background: rgba(20, 22, 26, 0.06); color: var(--ink); }
-    .step-pill.active {
+    .step-heading {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step-nav-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .step-nav-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .step-nav-btn:hover:not(:disabled) { background: rgba(20, 22, 26, 0.06); }
+    .step-nav-btn:disabled { opacity: 0.3; cursor: default; }
+
+    .build-body {
+      padding: 11px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-lines {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .step-lines li {
+      display: grid;
+      grid-template-columns: 16px 1fr;
+      gap: 6px;
+      font-size: 12px;
+      line-height: 1.42;
+      color: var(--ink-secondary);
+    }
+    .step-lines li span.ln-n {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      padding-top: 1px;
+    }
+    .step-lines code {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      color: var(--ink);
+    }
+
+    .step-caution {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      line-height: 1.42;
+      color: var(--ink);
+      padding-top: 7px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+    .part-chip {
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      color: var(--ink);
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .part-chip:hover { background: #fff; border-color: rgba(20, 22, 26, 0.28); }
+    .part-chip.selected {
       background: var(--active-bg);
       color: var(--active-ink);
       border-color: var(--active-bg);
     }
-    .step-pill.done {
-      border-color: rgba(22, 101, 52, 0.35);
-      color: var(--ok-ink);
-      background: rgba(22, 101, 52, 0.07);
-    }
-    .step-pill.active.done {
-      background: var(--active-bg);
-      color: var(--active-ink);
-    }
 
-    .step-nav-btns { display: flex; gap: 4px; }
-    .step-nav-btn {
-      height: 26px;
-      padding: 0 8px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background: transparent;
-      color: var(--ink);
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .step-nav-btn:hover:not(:disabled) { background: rgba(20, 22, 26, 0.06); }
-    .step-nav-btn:disabled { opacity: 0.35; cursor: default; }
-
-    .build-body {
-      padding: 12px 14px 16px;
-      overflow-y: auto;
-      flex: 1;
+    .build-foot {
       display: flex;
-      flex-direction: column;
-      gap: 11px;
-    }
-
-    .step-kicker {
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 7px;
+      border-top: 1px solid var(--hairline);
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 10.5px;
-      color: var(--ink-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
     }
-    .step-heading {
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-      color: var(--ink);
-      margin-top: 2px;
-    }
-
-    .safety-box {
-      padding: 8px 10px;
-      border-radius: 6px;
-      border-left: 2.5px solid var(--warn-border);
-      background: var(--warn-bg);
-      color: var(--warn-ink);
-      font-size: 11.5px;
-      line-height: 1.45;
-      font-weight: 500;
-    }
-
-    .sec-label {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: var(--ink-muted);
-      margin-bottom: 5px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .sec-link {
+    .foot-link {
       border: none;
       background: transparent;
-      color: var(--accent);
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10px;
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: inherit;
       cursor: pointer;
       padding: 0;
     }
-    .sec-link:hover { text-decoration: underline; }
-
-    .chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
-    .part-chip {
-      border: 1px solid var(--hairline);
-      background: rgba(255, 255, 255, 0.72);
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-family: inherit;
-      font-size: 11.5px;
-      color: var(--ink);
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      transition: background 0.12s ease, border-color 0.12s ease;
-    }
-    .part-chip:hover { background: #fff; border-color: rgba(20, 22, 26, 0.25); }
-    .part-chip.selected {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
-    }
-    .part-chip b {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10px;
-    }
-
-    .check-list { display: flex; flex-direction: column; gap: 5px; }
-    .check-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 6px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background: rgba(255, 255, 255, 0.56);
-      font-size: 12px;
-      line-height: 1.4;
-      color: var(--ink);
-      cursor: pointer;
-    }
-    .check-item:hover { background: rgba(255, 255, 255, 0.88); }
-    .check-item input { margin-top: 2px; accent-color: var(--active-bg); cursor: pointer; flex-shrink: 0; }
-    .check-item.checked { color: var(--ink-muted); text-decoration: line-through; }
-    .check-item code {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-      background: rgba(20, 22, 26, 0.06);
-      padding: 0 4px;
-      border-radius: 3px;
-    }
+    .foot-link:hover { color: var(--ink); text-decoration: underline; }
 
     /* Wiring Drawer Tabs & Table */
     .tab-row {
@@ -775,7 +753,7 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.5 · 24 Parts</div>
+      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.6 · 24 Parts</div>
     </div>
 
     <div class="top-actions">
@@ -809,13 +787,17 @@
     <div class="spec-row"><span class="spec-k">Verification</span><span class="spec-v">0 wire hits · 0 floor clips</span></div>
   </aside>
 
-  <!-- Left 7-Step Assembly Guide Rail (Build mode) -->
+  <!-- Compact Floating 7-Step Build Card (Build mode) -->
   <aside id="buildRail" class="build-rail" aria-label="Step-by-step assembly guide">
-    <div class="stepper-bar">
-      <div id="stepPills" class="step-pills"></div>
+    <div id="stepPills" class="step-progress"></div>
+    <div class="build-head">
+      <div class="build-head-l">
+        <span id="stepIdx" class="step-idx">01/07</span>
+        <span id="stepHeading" class="step-heading">Chassis &amp; Drive</span>
+      </div>
       <div class="step-nav-btns">
-        <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step (Left Arrow)">&larr;</button>
-        <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step (Right Arrow)">&rarr;</button>
+        <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step">&larr;</button>
+        <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step">&rarr;</button>
       </div>
     </div>
     <div id="buildBody" class="build-body"></div>
@@ -866,9 +848,9 @@
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=65"
+    src="cad/neko_rover_web.glb?v=66"
     poster="renders/hero.png"
-    alt="NekoRover 4WD v6.5 3D Model with 24 numbered parts, 13 screws, and zero-collision pin-to-pin wiring"
+    alt="NekoRover 4WD v6.6 3D Model with 24 numbered parts, 13 screws, and zero-collision pin-to-pin wiring"
     camera-controls
     auto-rotate
     auto-rotate-delay="1600"
@@ -927,162 +909,109 @@
     // ===================== 1. PHYSICAL 7-STEP BUILD SEQUENCE =====================
     const BUILD_STEPS = [
       {
-        id: "s1",
-        title: "Lower Chassis & 4WD Drivetrain",
+        title: "Chassis & Drive",
         parts: [1, 11, 22],
         explode: 0.0,
         shell: "hidden",
         orbit: "35deg 56deg 0.30m",
         target: "0m 0.022m 0.008m",
         wireFilter: "Motors",
-        warning: "Do NOT press the 4 rubber wheels onto the N20 shafts yet — install wheels last (Step 7) after bolting the upper shell.",
-        mount: [
-          "Seat all 4× N20 6V 200RPM motors (#11) into the Chassis Base (#1) cradles with D-shafts exiting the side slots.",
-          "Slide both TCRT5000 cliff IR boards (#22) into the 10.8 mm front-bottom channels with IR diodes facing down through the cutouts.",
+        lines: [
+          "Seat 4× N20 motors (#11) in Chassis (#1) cradles; wire L pair and R pair in parallel.",
+          "Slide 2× TCRT5000 cliff IRs (#22) into the 10.8 mm bottom channels, diodes facing down.",
+          "Route motor + cliff leads up through the center <code>16×24 mm</code> slot.",
         ],
-        wiring: [
-          "Solder Left Front + Left Rear N20 motors in parallel (2 leads → DRV8833 <code>AOUT1/2</code>).",
-          "Solder Right Front + Right Rear N20 motors in parallel (2 leads → DRV8833 <code>BOUT1/2</code>).",
-          "Route TCRT5000 3-pin leads cleanly up through the center <code>16×24 mm</code> deck wire slot.",
-        ],
-        verify: [
-          "Tug-test all 4 motor solder joints and verify both TCRT5000 adjustment pots remain reachable from below.",
-        ],
+        caution: "Leave wheels off until Step 7.",
       },
       {
-        id: "s2",
-        title: "Power Bay & Rear Controls",
+        title: "Power & Rear Bay",
         parts: [23, 24, 3],
         explode: 0.22,
         shell: "ghost",
         orbit: "152deg 64deg 0.34m",
         target: "0m 0.042m -0.056m",
-        wireFilter: "Power",
-        warning: "Keep the SPDT slide switch OFF throughout assembly. Never short LiPo cell leads while soldering to the round 5A BMS.",
-        mount: [
-          "Seat both 3.7V 600mAh 25C LiPo cells (#23) on the rear chassis floor ribs and tuck the round 2S 5A BMS at 55° in the right pocket.",
-          "Dry-fit the 2S Type-C charger (#24 left) and SPDT slide switch (#24 right) into the rear shell stops (<code>Z=49.5 mm</code>).",
+        wireFilter: "All",
+        lines: [
+          "Seat 2× 600mAh LiPo cells (#23) on rear ribs; wire series to 5A BMS (<code>B- / BM / B+</code>).",
+          "Fit Type-C charger (left) and SPDT switch (right, #24) into rear stops (<code>Z=49.5 mm</code>).",
+          "Measure <code>7.4–8.4 V</code> at BMS <code>P+/P-</code> and <code>0 V</code> past switch.",
         ],
-        wiring: [
-          "Wire the 2 LiPo cells in series to BMS pads: Cell1- → <code>B-</code>, midpoint → <code>BM</code>, Cell2+ → <code>B+</code>.",
-          "Wire BMS <code>P+/P-</code> to Charger <code>B+/B-</code>, and run BMS <code>P+</code> through the SPDT switch common/NO pins.",
-        ],
-        verify: [
-          "With SPDT OFF, measure <code>7.4–8.4 V</code> across BMS <code>P+/P-</code> and <code>0.0 V</code> on the switch output.",
-        ],
+        caution: "Keep SPDT switch OFF while wiring.",
       },
       {
-        id: "s3",
-        title: "Internal Deck & Wing Modules",
+        title: "Internal Deck",
         parts: [5, 13, 14, 15, 16, 17],
         explode: 0.32,
         shell: "hidden",
         orbit: "28deg 44deg 0.34m",
         target: "0m 0.058m 0.002m",
         wireFilter: "I2C",
-        warning: "CRITICAL: Turn MP1584EN trim pot to 5.00 V ± 0.05 V with a multimeter BEFORE connecting ESP32, MAX98357A, or MPU6050! Solder MPU6050 directly (NO pin headers).",
-        mount: [
-          "Fasten the grey Internal Deck (#5) down onto the 4 N20 cradles using <code>8× M2×6</code> screws.",
-          "Mount DRV8833 (#13 left-rear), MP1584EN (#14 right-rear), MAX98357A (#15 left-front), and MPU-6050 (#16 right-front) on 1.5 mm foam tape.",
-          "Seat the 1000µF 50V buffer cap (#17) horizontally in the rear deck saddle (white stripe = <code>(-) GND</code>).",
+        lines: [
+          "Bolt Deck (#5) to N20 cradles with <code>8× M2×6</code> screws.",
+          "Mount DRV8833 (#13), MP1584EN (#14), MAX98357A (#15), MPU6050 (#16) on foam tape.",
+          "Seat 1000µF cap (#17) in rear saddle (white stripe = <code>GND</code>); wire <code>5.00 V</code> rail.",
         ],
-        wiring: [
-          "Feed switched <code>VBAT+</code> to DRV8833 <code>VM</code> and MP1584EN <code>IN+</code>; tie Star GND across BMS <code>P-</code>, Cap <code>-</code>, Buck <code>OUT-</code>, DRV8833 <code>GND</code>.",
-          "Feed trimmed <code>5.00 V</code> from Buck <code>OUT+</code> → 1000µF Cap <code>+</code> → MAX98357A <code>VIN</code> and MPU6050 <code>VCC</code>.",
-        ],
-        verify: [
-          "Briefly switch SPDT ON and confirm <code>5.00 V ± 0.05 V</code> across the 1000µF capacitor, then switch OFF.",
-        ],
+        caution: "Trim MP1584EN to 5.00 V before wiring ESP32. Direct-solder MPU6050 (no headers).",
       },
       {
-        id: "s4",
-        title: "ESP32-S3 Brain & Full GPIO Harness",
+        title: "ESP32 & Harness",
         parts: [7],
         explode: 0.42,
         shell: "hidden",
         orbit: "145deg 45deg 0.32m",
         target: "0m 0.074m 0.000m",
         wireFilter: "All",
-        warning: "TCRT5000 cliff sensors MUST be powered from 3.3 V ONLY (never 5 V, or GPIO 2 ADC exceeds 3.3 V). ESP32 header pins face UP — arch Dupont plugs cleanly over the grey clips.",
-        mount: [
-          "Slide ESP32-S3-CAM (#7) into the top deck rails with its dual USB-C ports facing the rear and gold headers pointing UP.",
-          "Build the 3 inline resistor networks on the rear-right deck bay: <code>3× 15kΩ</code> VBAT divider (→<code>G1</code>), <code>15kΩ/30kΩ</code> cliff ladder (→<code>G2</code>), <code>220Ω</code> LED data (→<code>G48</code>).",
+        lines: [
+          "Slide ESP32-S3-CAM (#7) into deck rails, dual USB-C rear, headers pointing UP.",
+          "Wire resistor strip: <code>3× 15kΩ</code> divider (→<code>G1</code>), <code>15k/30k</code> cliff (→<code>G2</code>), <code>220Ω</code> (→<code>G48</code>).",
+          "Plug Dupont leads over deck clips to DRV8833, MAX98357A, and MPU6050; check no shorts.",
         ],
-        wiring: [
-          "Connect DRV8833 (<code>G45/46/41/42</code>, <code>EEP→3.3V</code>), MAX98357A (<code>G21/47/40</code>, <code>GAIN</code> floating), and MPU6050 (<code>G20 SCL / G19 SDA</code>).",
-          "Connect ESP32 <code>5V</code> + <code>GND</code> to the 1000µF rails, and cliff ladder output to <code>GPIO 2</code>.",
-        ],
-        verify: [
-          "Continuity check: confirm NO short between <code>VBAT/5V/3.3V</code> and <code>GND</code> before powering on.",
-        ],
+        caution: "TCRT5000 VCC = 3.3 V only (never 5 V).",
       },
       {
-        id: "s5",
-        title: "Front Faceplate, Display & Optics",
+        title: "Visor & Optics",
         parts: [4, 8, 9, 10],
         explode: 0.54,
         shell: "ghost",
         orbit: "12deg 74deg 0.36m",
         target: "0m 0.056m 0.055m",
         wireFilter: "SPI",
-        warning: "Verify ST7789 DC (GPIO 0) reads ≥ 2.5 V when powered; pulling GPIO 0 LOW at boot traps ESP32 in download mode.",
-        mount: [
-          "Slide the 1.69\" ST7789V2 IPS display (#8) into the rear <code>48.6 mm</code> guide rails of the Front Visor Bezel (#4).",
-          "Mount the OV2640 camera (#9) centered and VL53L0X ToF (#10) beside it in the upper optical bay behind the visor window.",
+        lines: [
+          "Slide 1.69\" IPS (#8) into Bezel (#4) rails; seat OV2640 (#9) + VL53L0X (#10) above.",
+          "Latch 24-pin Kapton FPC into ESP32; wire SPI (<code>G39/38/0</code>, <code>CS→GND</code>, <code>BLK→3.3V</code>).",
+          "Daisy-chain VL53L0X onto Wire1 I2C (<code>G20 SCL / G19 SDA</code>).",
         ],
-        wiring: [
-          "Latch the 24-pin Kapton FPC camera ribbon straight into the ESP32-S3-CAM bottom FPC connector.",
-          "Wire IPS display: <code>VCC/BLK→3.3V</code>, <code>GND/CS→GND</code>, <code>SCL→G39</code>, <code>SDA→G38</code>, <code>DC→G0</code>, <code>RES→RST</code>.",
-          "Daisy-chain VL53L0X onto the shared Wire1 I2C bus (<code>VIN→3.3V</code>, <code>SCL→G20</code>, <code>SDA→G19</code>).",
-        ],
-        verify: [
-          "Confirm FPC ribbon sits square in the latch with zero creases and display sits flush against the bezel rails.",
-        ],
+        caution: "GPIO 0 (DC) must stay ≥ 2.5 V at boot.",
       },
       {
-        id: "s6",
-        title: "Upper Shell & Roof Sensors",
+        title: "Shell & Roof",
         parts: [2, 18, 19, 20, 21, 6],
         explode: 0.85,
         shell: "ghost",
         orbit: "36deg 62deg 0.58m",
         target: "0m 0.165m 0.000m",
         wireFilter: "I2S",
-        warning: "Keep shared I2S clock wires (BCLK G47 / WS G21) under 10 cm and tie INMP441 L/R strictly to GND (left channel).",
-        mount: [
-          "Seat the 3W 8Ω enclosed speaker (#18) flush on the inner roof between <code>Spk_Stop_F/R</code> ribs.",
-          "Adhere INMP441 mic (#19) directly over the roof pinhole with an acoustic gasket, and TTP223 touch (#20) on the right inner roof.",
-          "Mount 2× WS2812B LEDs (#21) side-by-side under the roof slot and snap in the White 10% Top Light Diffuser (#6).",
+        lines: [
+          "Seat 3W speaker (#18) between roof stops; route wire down left wall to MAX98357A.",
+          "Adhere INMP441 (#19, <code>L/R→GND</code>) over pinhole and TTP223 (#20) on right roof.",
+          "Mount 2× WS2812B (#21) from 220Ω resistor output; snap in White Diffuser (#6).",
         ],
-        wiring: [
-          "Route speaker Red/Black twisted pair along the left inner wall to MAX98357A green screw terminal (<code>SPK+/SPK-</code>).",
-          "Wire INMP441 (<code>VDD→3.3V</code>, <code>GND/L/R→GND</code>, <code>SD→G3</code>, <code>WS→G21</code>, <code>SCK→G47</code>), TTP223 (<code>I/O→G14</code>), and LEDs (<code>DIN→G48</code> via 220Ω).",
-        ],
-        verify: [
-          "Check that the speaker JST wire clears the rear Type-C charger and no wires pinch against the 4 corner M2.5 bosses.",
-        ],
+        caution: "Keep I2S clock wires (G47 / G21) under 10 cm.",
       },
       {
-        id: "s7",
-        title: "Final Closure, Wheels & First Flash",
+        title: "Close & Flash",
         parts: [1, 2, 3, 12],
         explode: 0.0,
         shell: "opaque",
         orbit: "34deg 70deg 0.36m",
         target: "0m 0.036m 0.000m",
         wireFilter: "All",
-        warning: "Always flash via the ESP32-S3 UART USB-C port (never OTG) with the SPDT power switch OFF.",
-        mount: [
-          "Lower the Upper Shell (#2) onto the Chassis Base (#1) and fasten with <code>4× M2.5×8</code> screws from the underside.",
-          "Close the Rear Battery Door (#3) with <code>1× M2×6</code> screw into the top tab boss.",
-          "Press all 4× 44×18 mm rubber wheels (#12) firmly onto the N20 3 mm D-shafts.",
+        lines: [
+          "Bolt Upper Shell (#2) to Chassis (#1) with <code>4× M2.5×8</code>; Battery Door (#3) with <code>1× M2×6</code>.",
+          "Press 4× rubber wheels (#12) onto N20 D-shafts; tune TCRT5000 pots on desk (<code>&lt;0.5 V</code>).",
+          "Flash firmware (<code>pio run -t upload</code>) + voice models, then flip SPDT ON.",
         ],
-        wiring: [
-          "Calibrate both TCRT5000 cliff trim pots on your desk so <code>DOUT &lt; 0.50 V</code> on surface and <code>3.3 V</code> over air.",
-        ],
-        verify: [
-          "Flash firmware (<code>pio run -t upload</code>) + one-time voice models (<code>flash_voice_models.ps1</code>), unplug USB, flip SPDT ON!",
-        ],
+        caution: "Flash via UART USB-C (never OTG) with SPDT OFF.",
       },
     ];
 
@@ -1139,6 +1068,8 @@
     const wiringBody = document.getElementById("wiringBody");
     const buildRail = document.getElementById("buildRail");
     const stepPills = document.getElementById("stepPills");
+    const stepIdx = document.getElementById("stepIdx");
+    const stepHeading = document.getElementById("stepHeading");
     const buildBody = document.getElementById("buildBody");
     const prevStepBtn = document.getElementById("prevStepBtn");
     const nextStepBtn = document.getElementById("nextStepBtn");
@@ -1417,8 +1348,24 @@
       return "34deg 52deg 0.28m";
     }
 
+    function resetCameraForMode() {
+      if (state.mode === "build") {
+        const step = BUILD_STEPS[state.stepIndex];
+        viewer.cameraTarget = step.target;
+        viewer.cameraOrbit = scaledOrbit(step.orbit);
+      } else if (state.mode === "exploded") {
+        viewer.cameraTarget = "0m 0.130m 0m";
+        viewer.cameraOrbit = scaledOrbit("38deg 66deg 0.96m");
+      } else {
+        viewer.cameraTarget = "auto auto auto";
+        viewer.cameraOrbit = scaledOrbit(lastCameraPreset);
+      }
+    }
+
     function selectPart(num, focusCamera = false) {
-      state.selectedPart = (state.selectedPart === num && !focusCamera) ? null : num;
+      // Clicking the already-selected part ALWAYS unselects it and restores view framing!
+      const wasSelected = num !== null && state.selectedPart === num;
+      state.selectedPart = wasSelected ? null : num;
       const part = calloutData.find((p) => p.num === state.selectedPart);
 
       syncPins();
@@ -1438,7 +1385,6 @@
           viewer.cameraOrbit = scaledOrbit(smartOrbitForPoint(p));
           viewButtons.forEach((b) => b.classList.remove("active"));
         }
-        // Show floating callout card in X-Ray / Exploded (and even Build if clicked directly)
         calloutNum.textContent = `#${part.num}`;
         calloutSku.textContent = part.sku;
         calloutTitle.textContent = part.title;
@@ -1449,9 +1395,12 @@
           calloutCard.classList.add("open");
         } else {
           calloutCard.classList.remove("open");
+          renderBuildRail();
         }
       } else {
         calloutCard.classList.remove("open");
+        if (wasSelected && focusCamera) resetCameraForMode();
+        if (state.mode === "build") renderBuildRail();
       }
     }
 
@@ -1510,17 +1459,9 @@
       syncPins();
     }
 
-    function stepIsComplete(step) {
-      const keys = [
-        ...step.mount.map((_, i) => `${step.id}_m${i}`),
-        ...step.wiring.map((_, i) => `${step.id}_w${i}`),
-        ...step.verify.map((_, i) => `${step.id}_v${i}`),
-      ];
-      return keys.length > 0 && keys.every((k) => !!state.checked[k]);
-    }
-
     function applyBuildStep(idx, moveCamera = true) {
       state.stepIndex = Math.max(0, Math.min(BUILD_STEPS.length - 1, idx));
+      state.selectedPart = null;
       persist();
       const step = BUILD_STEPS[state.stepIndex];
       state.shellLayer = step.shell;
@@ -1537,78 +1478,59 @@
 
     function renderBuildRail() {
       const step = BUILD_STEPS[state.stepIndex];
+      stepIdx.textContent = `${String(state.stepIndex + 1).padStart(2, "0")}/${String(BUILD_STEPS.length).padStart(2, "0")}`;
+      stepHeading.textContent = step.title;
+
       stepPills.innerHTML = "";
       BUILD_STEPS.forEach((s, i) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "step-pill" + (i === state.stepIndex ? " active" : "") + (stepIsComplete(s) ? " done" : "");
-        btn.textContent = String(i + 1);
-        btn.title = `Step ${i + 1}: ${s.title}`;
-        btn.addEventListener("click", () => applyBuildStep(i, true));
-        stepPills.appendChild(btn);
+        const seg = document.createElement("button");
+        seg.type = "button";
+        seg.className = "step-seg" + (i === state.stepIndex ? " active" : i < state.stepIndex ? " past" : "");
+        seg.title = `Step ${i + 1}: ${s.title}`;
+        seg.addEventListener("click", () => applyBuildStep(i, true));
+        stepPills.appendChild(seg);
       });
       prevStepBtn.disabled = state.stepIndex === 0;
       nextStepBtn.disabled = state.stepIndex === BUILD_STEPS.length - 1;
 
       const partChipsHtml = step.parts.map((num) => {
         const p = calloutData.find((x) => x.num === num);
-        const label = p ? p.title.split(" (")[0] : `Part #${num}`;
+        const shortName = p ? p.title.split(" (")[0].replace(/^(\d+×\s*)/, "") : `Part ${num}`;
         const sel = state.selectedPart === num ? " selected" : "";
-        return `<button class="part-chip${sel}" type="button" data-num="${num}"><b>#${num}</b> ${label}</button>`;
+        return `<button class="part-chip${sel}" type="button" data-num="${num}" title="${shortName}">#${num}</button>`;
       }).join("");
 
-      const renderChecks = (items, prefix) => items.map((txt, i) => {
-        const key = `${step.id}_${prefix}${i}`;
-        const chk = !!state.checked[key];
-        return `<label class="check-item${chk ? " checked" : ""}"><input type="checkbox" data-ck="${key}" ${chk ? "checked" : ""} /><span>${txt}</span></label>`;
-      }).join("");
+      const linesHtml = step.lines.map((txt, i) =>
+        `<li><span class="ln-n">${i + 1}.</span><span>${txt}</span></li>`
+      ).join("");
 
       buildBody.innerHTML = `
-        <div>
-          <div class="step-kicker">Step ${state.stepIndex + 1} of ${BUILD_STEPS.length}</div>
-          <div class="step-heading">${step.title}</div>
-        </div>
-        ${step.warning ? `<div class="safety-box">${step.warning}</div>` : ""}
-        <div>
-          <div class="sec-label"><span>Parts in this step</span><span>Click to focus</span></div>
-          <div class="chip-wrap">${partChipsHtml}</div>
-        </div>
-        <div>
-          <div class="sec-label"><span>1. Mount &amp; Fasteners</span></div>
-          <div class="check-list">${renderChecks(step.mount, "m")}</div>
-        </div>
-        <div>
-          <div class="sec-label">
-            <span>2. Wiring &amp; Solder</span>
-            <button id="openStepWireBtn" class="sec-link" type="button">Wiring Sheet &rarr;</button>
-          </div>
-          <div class="check-list">${renderChecks(step.wiring, "w")}</div>
-        </div>
-        <div>
-          <div class="sec-label"><span>3. Verify Before Next Step</span></div>
-          <div class="check-list">${renderChecks(step.verify, "v")}</div>
+        <ol class="step-lines">${linesHtml}</ol>
+        ${step.caution ? `<div class="step-caution">${step.caution}</div>` : ""}
+        <div class="chip-wrap">${partChipsHtml}</div>
+        <div class="build-foot">
+          <button id="resetStepViewBtn" class="foot-link" type="button">${state.selectedPart ? "Unselect #" + state.selectedPart : "Reset view"}</button>
+          <button id="openStepWireBtn" class="foot-link" type="button">Wiring &rarr;</button>
         </div>
       `;
 
       buildBody.querySelectorAll(".part-chip").forEach((btn) => {
         btn.addEventListener("click", () => selectPart(Number(btn.dataset.num), true));
       });
-      buildBody.querySelectorAll("input[data-ck]").forEach((inp) => {
-        inp.addEventListener("change", () => {
-          state.checked[inp.dataset.ck] = inp.checked;
-          inp.closest(".check-item").classList.toggle("checked", inp.checked);
-          persist();
-          // Refresh pill completion state without re-scrolling
-          stepPills.querySelectorAll(".step-pill").forEach((pill, i) => {
-            pill.classList.toggle("done", stepIsComplete(BUILD_STEPS[i]));
-          });
+      const resetBtn = document.getElementById("resetStepViewBtn");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          state.selectedPart = null;
+          syncPins();
+          resetCameraForMode();
+          renderBuildRail();
         });
-      });
+      }
       const openWireBtn = document.getElementById("openStepWireBtn");
       if (openWireBtn) {
         openWireBtn.addEventListener("click", () => {
           state.wTab = "gpio";
-          state.wFilter = step.wireFilter === "Power" ? "All" : step.wireFilter;
+          state.wFilter = step.wireFilter;
           openDrawer("wiring");
           renderWiringDrawer();
         });
@@ -1734,7 +1656,7 @@
     }
 
     // ===================== 8. LOAD CALLOUTS & WIRE EVENTS =====================
-    fetch("cad/part_callouts.json?v=65")
+    fetch("cad/part_callouts.json?v=66")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !Array.isArray(data.parts)) return;

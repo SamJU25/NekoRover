@@ -471,7 +471,7 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
                 g_sacc_rng ^= g_sacc_rng >> 17;
                 g_sacc_rng ^= g_sacc_rng << 5;
                 const bool dbl_blink = ((g_sacc_rng & 0xFFu) < 38u);  // 15% natural double-blink
-                g_next_gif_ms        = now_ms + (dbl_blink ? 180u : (1100u + (g_sacc_rng % 1400u)));
+                g_next_gif_ms        = now_ms + (dbl_blink ? 180u : (1800u + (g_sacc_rng % 2600u)));
             } else if (isSeamlessLoop(g_cur_emo)) {
                 g_next_gif_ms = now_ms + static_cast<uint32_t>(paced);
             } else {

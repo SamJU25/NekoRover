@@ -1,105 +1,105 @@
 {
   "neutral": {
     "frames": 24,
-    "fps": 6.2,
+    "fps": 12.5,
     "fw": 164,
     "fh": 140,
     "mode": "blink_idle"
   },
   "happy": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "laughing": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "loop"
   },
   "loving": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "loop"
   },
   "kissy": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "cool": {
     "frames": 16,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "winking": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "relaxed": {
     "frames": 22,
-    "fps": 6.2,
+    "fps": 7.1,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "confused": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 9.1,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "shocked": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "loop"
   },
   "angry": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 10.0,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "embarrassed": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 9.1,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "sad": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 9.1,
     "fw": 164,
     "fh": 140,
     "mode": "cycle"
   },
   "crying": {
     "frames": 20,
-    "fps": 6.2,
+    "fps": 9.1,
     "fw": 164,
     "fh": 140,
     "mode": "loop"
   },
   "sleepy": {
     "frames": 24,
-    "fps": 6.2,
+    "fps": 7.1,
     "fw": 164,
     "fh": 140,
     "mode": "loop"

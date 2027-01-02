@@ -654,7 +654,7 @@ function renderEyeCanvas(dt, nowMs, state) {
         const fi = Math.floor(((nowMs - neutralBlinkStart) / 1000) * fps);
         if (fi >= meta.frames) {
           neutralBlinking = false;
-          neutralNextBlinkMs = nowMs + (Math.random() < 0.16 ? 180 : (2200 + Math.random() * 3200));
+          neutralNextBlinkMs = nowMs + (Math.random() < 0.15 ? 180 : (1800 + Math.random() * 2600));
           frameIdx = 0;
         } else {
           frameIdx = fi;

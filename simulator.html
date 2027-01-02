@@ -990,10 +990,15 @@
           <span class="sec-title">Voice commands</span>
           <span class="sec-meta">"Hey Neko"</span>
         </div>
-        <div class="grid-2">
+        <div class="grid-3">
           <button id="vWake" type="button">Hey Neko</button>
           <button id="vCome" type="button">Come here</button>
           <button id="vDance" type="button">Dance</button>
+          <button id="vSpin" type="button">Spin</button>
+          <button id="vGood" type="button">Good kitty</button>
+          <button id="vFollow" type="button">Follow me</button>
+          <button id="vExplore" type="button">Explore</button>
+          <button id="vStop" type="button">Stop</button>
           <button id="vSleep" type="button">Sleep</button>
         </div>
       </div>
@@ -2980,31 +2985,93 @@ document.getElementById('btnStop').onclick = () => {
   setRoamMode('manual'); sim.keys = {w:false,a:false,s:false,d:false}; sim.driveToCliff = false; sim.habit = 'none';
 };
 
-// Roam mode ESP-SR voice commands
+// Roam mode offline voice commands ("Hey Neko" + MultiNet, 1:1 with behavior_brain.cpp)
 const canVoiceAct = () => !sim.lowBattHalt && sim.reflex === 'none';
 const canVoiceMove = () => canVoiceAct() && !sim.pickedUp && !sim.charging && sim.soc > 10;
+let voiceTimeoutId = null;
+function clearVoiceTimeout() {
+  if (voiceTimeoutId) { clearTimeout(voiceTimeoutId); voiceTimeoutId = null; }
+}
+
 document.getElementById('vWake').onclick = () => {
   if (!canVoiceAct()) return;
+  clearVoiceTimeout();
   if (sim.mode === 'sleep') setRoamMode('auto');
   sim.habit = 'none';
-  setEmotion('happy', 5000); setLed('#00d8f5', 'SOLID'); playVoice('listening', true);
+  setEmotion('happy', 5700); setLed('#00d8f5', 'SOLID'); playVoice('listening', true);
   setThought('Listening for command');
   addLog('Wake word "Hey Neko"', 'ev-ok');
+  voiceTimeoutId = setTimeout(() => {
+    voiceTimeoutId = null;
+    if (sim.simMode === 'roam' && canVoiceAct() && sim.habit === 'none') {
+      setEmotion('confused', 1600); setLed('#00d8f5', 'BREATH'); playVoice('curious');
+      setThought('No command heard');
+      addLog('Voice timeout · confused', 'ev-pet');
+    }
+  }, 5700);
 };
 document.getElementById('vCome').onclick = () => {
   if (!canVoiceAct()) return;
+  clearVoiceTimeout();
   sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.04); sim.traitBold = Math.min(1, sim.traitBold + 0.03);
   if (canVoiceMove()) { setRoamMode('auto'); startHabit('come_to_human', 2800, performance.now(), 'Looking for human', 'happy', 'excited', '#38c98a'); }
   else { setEmotion(sim.soc <= 10 ? 'crying' : 'happy', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'excited', true); }
 };
 document.getElementById('vDance').onclick = () => {
   if (!canVoiceAct()) return;
+  clearVoiceTimeout();
   sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06);
   if (canVoiceMove()) { setRoamMode('dance'); startHabit('happy_wiggle', 1200, performance.now(), 'Dancing', 'laughing', 'excited', '#00d8f5'); }
   else { setEmotion(sim.soc <= 10 ? 'crying' : 'laughing', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'excited', true); }
 };
+document.getElementById('vSpin').onclick = () => {
+  if (!canVoiceAct()) return;
+  clearVoiceTimeout();
+  sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06); sim.traitBold = Math.min(1, sim.traitBold + 0.04);
+  if (canVoiceMove()) { setRoamMode('auto'); startHabit('zoomie', 1600, performance.now(), 'Doing a spin', 'cool', 'excited', '#38c98a'); }
+  else { setEmotion(sim.soc <= 10 ? 'crying' : 'cool', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'excited', true); }
+};
+document.getElementById('vGood').onclick = () => {
+  if (!canVoiceAct()) return;
+  clearVoiceTimeout();
+  if (sim.mode === 'sleep') setRoamMode('auto');
+  sim.affection = Math.min(1, sim.affection + 0.16); sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.07);
+  const em = sim.affection > 0.78 ? 'kissy' : 'loving';
+  if (canVoiceMove()) startHabit('happy_wiggle', 1100, performance.now(), 'Good kitty reaction', em, 'happy_purr', '#38c98a');
+  else { setEmotion(em, 2800); playVoice('happy_purr', true); setThought('Good kitty reaction'); }
+};
+document.getElementById('vFollow').onclick = () => {
+  if (!canVoiceAct()) return;
+  clearVoiceTimeout();
+  if (canVoiceMove()) { setRoamMode('follow'); setEmotion('happy', 2000); playVoice('curious', true); setThought('Following human'); }
+  else { setEmotion(sim.soc <= 10 ? 'crying' : 'happy', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'curious', true); }
+};
+document.getElementById('vExplore').onclick = () => {
+  if (!canVoiceAct()) return;
+  clearVoiceTimeout();
+  sim.traitBold = Math.min(1, sim.traitBold + 0.05);
+  if (canVoiceMove()) { setRoamMode('auto'); startHabit('explore_patrol', 2600, performance.now(), 'Exploring the desk', 'happy', 'excited', '#00d8f5'); }
+  else { setEmotion(sim.soc <= 10 ? 'crying' : 'happy', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'curious', true); }
+};
+document.getElementById('vStop').onclick = () => {
+  if (!canVoiceAct()) return;
+  clearVoiceTimeout();
+  sim.driveToCliff = false; sim.habit = 'none'; sim.keys = {w:false,a:false,s:false,d:false};
+  setRoamMode('auto');
+  sim.nextHabitAt = performance.now() + 12000;
+  setEmotion('neutral', 2000); playVoice('curious', true);
+  setThought('Stopped on command');
+  addLog('Voice command · stop', 'ev-ok');
+};
 document.getElementById('vSleep').onclick = () => {
-  if (!canVoiceAct() || sim.pickedUp) return;
+  if (!canVoiceAct()) return;
+  clearVoiceTimeout();
+  if (sim.pickedUp) {
+    setEmotion('embarrassed', 1800); playVoice('curious', true);
+    setThought('Cannot sleep while lifted');
+    addLog('Sleep ignored (lifted)', 'ev-safe');
+    return;
+  }
   setRoamMode('sleep'); sim.habit = 'none';
   setEmotion('sleepy', 8000); setLed('#3b7dff', 'BREATH'); playVoice('yawn', true);
   setThought('Sleeping');

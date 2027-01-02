@@ -414,7 +414,9 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 5px;
-    margin-top: 5px;
+    width: 100%;
+    max-width: 196px;
+    margin: 6px auto 0;
   }
   .dpad button {
     height: 30px;
@@ -630,6 +632,7 @@
     .hdr-stat { display: none !important; }
     .hdr-right { gap: 5px; }
     .btn-audio { height: 30px; padding: 0 8px; font-size: 11.5px; }
+    .hdr-icon { width: 30px; height: 30px; }
     #audioLbl { display: none; }
 
     /* Upper 42dvh: Live 3D NekoRover + Floating PiP 1.69" IPS Display */
@@ -2036,7 +2039,7 @@ function switchSimMode(target) {
     sim.lowBattHalt = (sim.soc < 5 && !sim.charging);
     sim.emoHoldUntil = performance.now() + 1800;
     sim.nextHabitAt = performance.now() + 1400;
-    camera.position.set(0.62, 0.54, 0.88);
+    camera.position.set(0.68, 0.62, 0.96);
     controls.target.set(0, 0.03, 0);
     document.getElementById('vpHint').textContent = 'Drag hand/mug to move · Orbit empty space · W/A/S/D drive';
     addLog('Switched to Roam mode', 'ev-ok');

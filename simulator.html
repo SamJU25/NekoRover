@@ -616,29 +616,36 @@
     }
     header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      padding: 0 10px;
-      height: 48px;
+      padding: 8px 10px 7px;
+      height: auto;
       flex-shrink: 0;
       gap: 6px;
     }
     .hdr-left { gap: 6px; }
-    .brand { font-size: 14px; }
+    .brand { font-size: 15px; }
     .brand-meta { display: none; }
-    .hdr-link { height: 30px; padding: 0 8px; font-size: 11.5px; }
-    .mode-switch { padding: 2px; }
-    .mode-switch button { height: 26px; padding: 0 10px; font-size: 11.5px; }
+    .hdr-link { height: 30px; padding: 0 9px; font-size: 11.5px; }
+    .mode-switch {
+      order: 3;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 2px;
+    }
+    .mode-switch button { height: 28px; padding: 0 10px; font-size: 12px; }
     .hdr-stat { display: none !important; }
     .hdr-right { gap: 5px; }
     .btn-audio { height: 30px; padding: 0 8px; font-size: 11.5px; }
     .hdr-icon { width: 30px; height: 30px; }
     #audioLbl { display: none; }
 
-    /* Upper 42dvh: Live 3D NekoRover + Floating PiP 1.69" IPS Display */
+    /* Upper 40dvh: Live 3D NekoRover + Floating PiP 1.69" IPS Display */
     #viewport {
-      height: 42dvh;
-      min-height: 220px;
+      height: 40dvh;
+      min-height: 210px;
       flex-shrink: 0;
       order: 1;
       border-bottom: 1px solid var(--hairline-strong);

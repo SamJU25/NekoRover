@@ -1,4 +1,3 @@
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Exact architectural palette matching NekoRover's `index.html` & `simulator.html`
@@ -147,13 +146,8 @@ class NekoTheme {
   static NekoPalette of(BuildContext context) =>
       Theme.of(context).extension<NekoPalette>() ?? NekoPalette.light;
 
-  static String? _cachedSans;
-  static String? _cachedMono;
-
-  static String? get _sansFamily =>
-      _cachedSans ??= GoogleFonts.ibmPlexSans().fontFamily;
-  static String? get _monoFamily =>
-      _cachedMono ??= GoogleFonts.ibmPlexMono().fontFamily;
+  static const String _sansFamily = 'IBMPlexSans';
+  static const String _monoFamily = 'IBMPlexMono';
 
   static TextStyle mono(
     BuildContext context, {

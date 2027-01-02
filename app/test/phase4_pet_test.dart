@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nekorover_app/data/repositories/robot_repository.dart';
 import 'package:nekorover_app/data/services/audio_cast_service.dart';
@@ -8,10 +7,6 @@ import 'package:nekorover_app/ui/features/pet/pet_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   testWidgets('PetScreen renders commands, 16 expressions, Soundbox, and Personality', (
     tester,
   ) async {

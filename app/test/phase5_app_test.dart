@@ -1,15 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nekorover_app/data/repositories/robot_repository.dart';
 import 'package:nekorover_app/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   testWidgets('Full 3-tab NekoRoverApp navigates Drive -> Pet -> System cleanly', (
     tester,
   ) async {

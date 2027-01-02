@@ -72,8 +72,9 @@ void safetyMotorTask(void* /*param*/) {
     ReflexPhase phase          = ReflexPhase::Idle;
     uint32_t    phase_until_ms = 0;
     int8_t      escape_dir     = 1;     // +1 right, -1 left
-    bool        double_cliff   = false;
-    uint32_t    clear_since_ms = 0;
+    bool        double_cliff        = false;
+    bool        backed_up_in_reflex = false;  // Never reverse twice in a corner (no rear cliff sensors)
+    uint32_t    clear_since_ms      = 0;
 
     // Anti-stuck ledge-trap tracker (3rd trigger within 6.0 s -> 5.0 s lockout)
     uint32_t trig_times[2] = {0, 0};
@@ -300,8 +301,9 @@ void safetyMotorTask(void* /*param*/) {
                 phase_until_ms = now_ms + 5000u;
                 EventQueues::sendSafety({SafetyEventType::LedgeTrap, snap.tof_mm});
             } else {
-                phase          = ReflexPhase::Brake;
-                phase_until_ms = now_ms + 40u;  // 40 ms active electromagnetic brake
+                phase               = ReflexPhase::Brake;
+                phase_until_ms      = now_ms + 40u;  // 40 ms active electromagnetic brake
+                backed_up_in_reflex = false;
                 if (snap.cliff_left && snap.cliff_right) {
                     double_cliff = true;
                     escape_dir   = 1;
@@ -330,13 +332,16 @@ void safetyMotorTask(void* /*param*/) {
                 case ReflexPhase::Brake:
                     MotorDrive::activeBrake();
                     if (static_cast<int32_t>(now_ms - phase_until_ms) >= 0) {
-                        phase          = ReflexPhase::Reverse;
-                        phase_until_ms = now_ms + (double_cliff ? 260u : 190u);
+                        // Backup distance stays strictly < 54 mm wheelbase (~2.5-3.2 cm) so rear wheels
+                        // only retrace ground just proved solid by forward travel.
+                        phase               = ReflexPhase::Reverse;
+                        backed_up_in_reflex = true;
+                        phase_until_ms      = now_ms + (double_cliff ? 170u : 135u);
                     }
                     break;
 
                 case ReflexPhase::Reverse:
-                    MotorDrive::update(-0.72f, 0.0f, dt_sec, cfg, batt_cap_scale);
+                    MotorDrive::update(-0.68f, 0.0f, dt_sec, cfg, batt_cap_scale);
                     if (static_cast<int32_t>(now_ms - phase_until_ms) >= 0) {
                         MotorDrive::coast();  // Symmetric zero-crossing before TurnAway!
                         phase        = ReflexPhase::TurnAway;
@@ -349,9 +354,11 @@ void safetyMotorTask(void* /*param*/) {
                 case ReflexPhase::TurnAway:
                     if (cliff_hit) {
                         MotorDrive::activeBrake();
-                        if (recordTriggerIsTrap(now_ms)) {
+                        // Never reverse a second time in a narrow corner (no rear cliff sensors);
+                        // lock out safely instead of backing the rear wheels off the far edge.
+                        if (backed_up_in_reflex || recordTriggerIsTrap(now_ms)) {
                             phase          = ReflexPhase::LedgeTrapLockout;
-                            phase_until_ms = now_ms + 5000u;
+                            phase_until_ms = now_ms + (backed_up_in_reflex ? 3000u : 5000u);
                             EventQueues::sendSafety({SafetyEventType::LedgeTrap, snap.tof_mm});
                         } else {
                             phase          = ReflexPhase::Brake;
@@ -393,7 +400,8 @@ void safetyMotorTask(void* /*param*/) {
                         cliff_in_clear_ms = 0u;
                         MotorDrive::coast();
                         if (now_ms - clear_since_ms >= 150u) {
-                            phase = ReflexPhase::Idle;
+                            phase               = ReflexPhase::Idle;
+                            backed_up_in_reflex = false;
                             g_reflex_active.store(false);
                         }
                     }
@@ -402,7 +410,8 @@ void safetyMotorTask(void* /*param*/) {
                 case ReflexPhase::LedgeTrapLockout:
                     MotorDrive::coast();
                     if (static_cast<int32_t>(now_ms - phase_until_ms) >= 0 && !cliff_hit) {
-                        phase = ReflexPhase::Idle;
+                        phase               = ReflexPhase::Idle;
+                        backed_up_in_reflex = false;
                         g_reflex_active.store(false);
                     }
                     break;

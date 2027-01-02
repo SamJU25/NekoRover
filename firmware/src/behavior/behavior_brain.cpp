@@ -889,16 +889,16 @@ void behaviorBrainTask(void* /*param*/) {
                         break;
                     }
                     case PrimitiveType::StartledRecoil:
-                        // Short safe micro-hop (<= 120 ms at -0.35) so rear-blind rover never backs off a desk!
+                        // In-place flinch (zero blind reverse so rear-blind rover never backs off a desk)
                         gaze_y  = -0.25f;
-                        out_lin = (el < 120u) ? -0.35f : 0.0f;
-                        out_ang = (el >= 180u && el < 460u) ? (static_cast<float>(prim.dir) * 0.42f) : 0.0f;
+                        out_lin = 0.0f;
+                        out_ang = (el < 380u) ? (static_cast<float>(prim.dir) * (((el / 120u) & 1u) ? -0.45f : 0.45f)) : 0.0f;
                         break;
                     case PrimitiveType::GrumpyShake: {
                         const int8_t sgn = ((el / 210u) & 1u) ? -1 : 1;
                         gaze_x           = static_cast<float>(sgn) * 0.65f;
-                        out_ang          = (el < 420u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
-                        out_lin          = (el >= 450u && el < 570u) ? -0.32f : 0.0f;
+                        out_ang          = (el < 480u) ? (static_cast<float>(sgn) * prim.speed) : 0.0f;
+                        out_lin          = 0.0f;
                         break;
                     }
                     case PrimitiveType::SleepySettle:
@@ -1025,9 +1025,9 @@ void behaviorBrainTask(void* /*param*/) {
                 const bool clear_ahead = !sens.tof_fault && (sens.tof_mm < 0 || sens.tof_mm > 135);
                 if (clear_ahead && fabsf(tx) < 0.45f) {
                     out_lin = 0.28f * (1.0f - fabsf(tx));
-                } else if (!sens.tof_fault && sens.tof_mm > 0 && sens.tof_mm < 100) {
-                    out_lin = -0.18f;
                 }
+                // Never blindly reverse when a person approaches closer than 100 mm (no rear cliff sensors);
+                // hold position and keep facing the person instead.
                 if (emoHoldExpired(now_ms) && !cuddling) {
                     mood.emotion = EmotionId::Happy;
                 }

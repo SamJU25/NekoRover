@@ -2403,13 +2403,18 @@ function stepSimulation(now) {
       sim.gazeY = 0.78;
       if (sim.reflex === 'brake') {
         emergencyBrake = true;
-        if (now >= sim.reflexUntil) { sim.reflex = 'reverse'; sim.reflexUntil = now + 280; }
+        if (now >= sim.reflexUntil) { sim.reflex = 'reverse'; sim.reflexUntil = now + 170; }
       } else if (sim.reflex === 'reverse') {
-        cmdLin = -0.62;
+        cmdLin = -0.58;
         if (now >= sim.reflexUntil) { sim.reflex = 'turn'; sim.reflexUntil = now + 450; }
       } else if (sim.reflex === 'turn') {
         if (sim.cliffL || sim.cliffR) {
-          sim.reflex = 'brake'; sim.reflexUntil = now + 100;
+          // Corner safety: never reverse twice in a row (no rear cliff sensors)
+          emergencyBrake = true;
+          sim.reflex = 'none';
+          setEmotion('embarrassed', 1800);
+          setThought('Corner edge detected, stopped safely');
+          addLog('Corner cliff · stopped (no double reverse)', 'ev-crit');
         } else {
           cmdAng = sim.reflexDir * 0.68;
           if (now >= sim.reflexUntil) {
@@ -2473,7 +2478,6 @@ function stepSimulation(now) {
             sim.gazeX = -sim.visHumanX; sim.gazeY = 0.20;
             cmdAng = sim.visHumanX * 0.55;
             if (Math.abs(sim.visHumanX) < 0.45 && sim.tofMm > 135) cmdLin = 0.28 * (1 - Math.abs(sim.visHumanX));
-            else if (sim.tofMm < 100) cmdLin = -0.18;
             setThought(`Following human (${sim.tofMm} mm)`);
           } else if (now > sim.emoHoldUntil) {
             sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : 'neutral');
@@ -2503,8 +2507,7 @@ function stepSimulation(now) {
           } else if (sim.habit === 'inspect_object') {
             sim.gazeY = 0.20;
             if (el < 700 && sim.tofMm > 130) cmdLin = 0.28;
-            else if (el > 1100 && el < 1500) cmdAng = (Math.floor(el / 200) & 1) ? 0.38 : -0.38;
-            else if (el > 1650) cmdLin = -0.25;
+            else if (el > 1100 && el < 1700) cmdAng = (Math.floor(el / 200) & 1) ? 0.38 : -0.38;
           } else if (sim.habit === 'beg_attention') {
             sim.gazeY = -0.25;
             if (el < 440 || (el > 900 && el < 1340)) cmdAng = ((Math.floor(el / 220)) & 1) ? 0.38 : -0.38;

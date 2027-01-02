@@ -1,5 +1,5 @@
 {
-  "version": "v6.2",
+  "version": "v6.3",
   "parts": [
     {
       "num": 1,
@@ -7,6 +7,7 @@
       "sku": "STL #1",
       "title": "Chassis Base (Black PLA+)",
       "note": "Mount 4\u00d7 N20 motors & slide 2\u00d7 cliff IRs into 10.8 mm channels",
+      "wiring": "Fasteners: 4\u00d7 M2.5\u00d78 bottom screws to upper shell",
       "closed": [
         -0.0,
         0.01795,
@@ -23,7 +24,8 @@
       "id": "02_upper_shell",
       "sku": "STL #2",
       "title": "Upper Shell (White PLA+)",
-      "note": "Lowers onto chassis; fastened from below with 4\u00d7 M2.5\u00d78 screws",
+      "note": "Houses speaker stops, rear USB-C/switch stops & M2.5 bosses",
+      "wiring": "Fasteners: 4\u00d7 M2.5\u00d78 from underside",
       "closed": [
         0.0,
         0.0455,
@@ -40,7 +42,8 @@
       "id": "03_battery_door",
       "sku": "STL #3",
       "title": "Rear Battery Door (Black PLA+)",
-      "note": "Closes rear LiPo bay with 1\u00d7 M2\u00d76 screw",
+      "note": "Closes rear 2S LiPo bay flush with upper shell",
+      "wiring": "Fastener: 1\u00d7 M2\u00d76 screw into top tab boss",
       "closed": [
         0.0,
         0.03255,
@@ -57,16 +60,17 @@
       "id": "04_visor_bezel",
       "sku": "STL #4",
       "title": "Front Visor Bezel (Black PLA+)",
-      "note": "Holds 1.69\" IPS display, OV2640 camera & VL53L0X ToF",
+      "note": "Rear 48.6 mm IPS guide rails + upper OV2640/VL53L0X bay",
+      "wiring": "Press-fits flush into front upper shell pocket",
       "closed": [
         0.0,
         0.04743,
-        0.04127
+        0.04035
       ],
       "exploded": [
         0.0,
         0.05143,
-        0.09927
+        0.09835
       ]
     },
     {
@@ -74,7 +78,8 @@
       "id": "05_internal_deck",
       "sku": "STL #5",
       "title": "Internal Deck (Grey PLA+)",
-      "note": "Clamps N20 cradles with 8\u00d7 M2\u00d76 screws; carries main boards",
+      "note": "Center 16\u00d724 mm wire slot, ESP32 rails & 1000\u00b5F saddle",
+      "wiring": "Fasteners: 8\u00d7 M2\u00d76 screws into N20 cradles",
       "closed": [
         0.0,
         0.03705,
@@ -91,15 +96,16 @@
       "id": "06_top_diffuser",
       "sku": "STL #6",
       "title": "Top Light Diffuser (White 10%)",
-      "note": "Diffuses 2\u00d7 WS2812B RGB LEDs cleanly through roof slot",
+      "note": "Snap-fits into roof slot above 2\u00d7 WS2812B LEDs",
+      "wiring": "Print in WHITE PLA+ at 10% infill",
       "closed": [
-        -0.0,
-        0.07355,
+        0.0,
+        0.07245,
         0.02
       ],
       "exploded": [
-        -0.0,
-        0.21555,
+        0.0,
+        0.21445,
         0.02
       ]
     },
@@ -108,15 +114,16 @@
       "id": "RBD-2789",
       "sku": "RBD-2789",
       "title": "ESP32-S3-CAM N16R8",
-      "note": "Slides lengthwise in deck rails, dual USB-C facing rear",
+      "note": "Seats flush in deck rails, dual USB-C facing rear",
+      "wiring": "5V\u2190Buck \u00b7 GND\u2190Star \u00b7 Flash via UART USB-C (SW OFF)",
       "closed": [
         -0.0,
-        0.0456,
+        0.04505,
         -0.00025
       ],
       "exploded": [
         -0.0,
-        0.0756,
+        0.07505,
         -0.00025
       ]
     },
@@ -125,7 +132,8 @@
       "id": "RBD-3802",
       "sku": "RBD-3802",
       "title": "1.69\" ST7789V2 IPS Display",
-      "note": "Seats into rear bezel guide rails (48.6 mm gap), 8-pin SPI",
+      "note": "Slides into rear bezel guide rails (48.6 mm gap)",
+      "wiring": "VCC/BLK\u21923.3V \u00b7 GND/CS\u2192GND \u00b7 SCL\u2192G39 \u00b7 SDA\u2192G38 \u00b7 DC\u2192G0 \u00b7 RES\u2192RST",
       "closed": [
         0.0,
         0.04051,
@@ -142,15 +150,16 @@
       "id": "OV2640",
       "sku": "Bundled",
       "title": "OV2640 Camera + 20 mm FPC",
-      "note": "Centers in upper visor window; Kapton ribbon to ESP32 FPC",
+      "note": "Centers in upper visor window behind glass",
+      "wiring": "24-pin Kapton FPC ribbon \u2192 ESP32-S3 FPC latch",
       "closed": [
         0.0,
-        0.06184,
+        0.06203,
         0.03349
       ],
       "exploded": [
         0.0,
-        0.06984,
+        0.07003,
         0.05749
       ]
     },
@@ -159,7 +168,8 @@
       "id": "RBD-3099",
       "sku": "RBD-3099",
       "title": "VL53L0X Laser ToF Sensor",
-      "note": "Mounts beside OV2640 on shared Wire1 I2C (GPIO 19/20)",
+      "note": "Mounts beside OV2640 in upper optical bay",
+      "wiring": "VIN\u21923.3V \u00b7 GND\u2192GND \u00b7 SCL\u2192GPIO 20 \u00b7 SDA\u2192GPIO 19 (0x29)",
       "closed": [
         0.0106,
         0.06198,
@@ -176,7 +186,8 @@
       "id": "RBD-0951",
       "sku": "RBD-0951",
       "title": "4\u00d7 N20 6V 200RPM Motors",
-      "note": "Drop into chassis cradles; left/right pairs wired in parallel",
+      "note": "Seat in chassis cradles; wires route through center deck slot",
+      "wiring": "Left pair\u2192DRV AOUT1/2 \u00b7 Right pair\u2192DRV BOUT1/2",
       "closed": [
         0.03125,
         0.022,
@@ -194,6 +205,7 @@
       "sku": "RBD-1069",
       "title": "4\u00d7 44\u00d718 mm Rubber Wheels",
       "note": "Press onto N20 3 mm D-shafts after closing upper shell",
+      "wiring": "3PI miniQ 44\u00d718 mm rubber tires",
       "closed": [
         0.0525,
         0.022,
@@ -210,15 +222,16 @@
       "id": "RBD-3456",
       "sku": "RBD-3456",
       "title": "DRV8833 Dual Motor Driver",
-      "note": "Left-rear deck wing; VM powered directly from 2S VBAT+",
+      "note": "Left-rear deck wing on foam pad",
+      "wiring": "VM\u21922S VBAT+ \u00b7 EEP\u21923.3V \u00b7 AIN1/2\u2192G45/46 \u00b7 BIN1/2\u2192G41/42",
       "closed": [
         -0.0245,
-        0.03205,
+        0.03225,
         -0.002
       ],
       "exploded": [
         -0.0245,
-        0.04705,
+        0.04725,
         -0.002
       ]
     },
@@ -227,15 +240,16 @@
       "id": "RBD-1769",
       "sku": "RBD-1769",
       "title": "Mini MP1584EN 5V Buck",
-      "note": "Right-rear deck wing; trim to exact 5.00 V BEFORE wiring ESP32",
+      "note": "Right-rear deck wing; trim to 5.00 V BEFORE wiring ESP32!",
+      "wiring": "IN+\u2190SPDT Switch \u00b7 OUT+ (5.00V)\u21921000\u00b5F/ESP32/Amp/IMU",
       "closed": [
         0.0245,
-        0.03185,
+        0.0321,
         -0.002
       ],
       "exploded": [
         0.0245,
-        0.04685,
+        0.0471,
         -0.002
       ]
     },
@@ -244,15 +258,16 @@
       "id": "RBD-2919",
       "sku": "RBD-2919",
       "title": "MAX98357A I2S 3W Amp",
-      "note": "Left-front deck wing; green screw terminal to 3W speaker",
+      "note": "Left-front deck wing on foam pad; GAIN floating (9 dB)",
+      "wiring": "VIN\u21925V \u00b7 LRC\u2192G21 \u00b7 BCLK\u2192G47 \u00b7 DIN\u2192G40 \u00b7 SPK\u00b1\u2192Speaker",
       "closed": [
         -0.0245,
-        0.03288,
+        0.03312,
         0.0195
       ],
       "exploded": [
         -0.0245,
-        0.04788,
+        0.04812,
         0.0195
       ]
     },
@@ -261,15 +276,16 @@
       "id": "RBD-0104",
       "sku": "RBD-0104",
       "title": "GY-521 MPU-6050 6-DOF IMU",
-      "note": "Right-front deck wing on 1\u20132 mm foam tape (no pin headers!)",
+      "note": "Right-front deck wing on 1.5 mm foam tape (no pin headers!)",
+      "wiring": "VCC\u21925V \u00b7 GND\u2192GND \u00b7 SCL\u2192GPIO 20 \u00b7 SDA\u2192GPIO 19 (0x68)",
       "closed": [
         0.0245,
-        0.03105,
+        0.0313,
         0.021
       ],
       "exploded": [
         0.0245,
-        0.04605,
+        0.0463,
         0.021
       ]
     },
@@ -278,7 +294,8 @@
       "id": "RBD-4226",
       "sku": "RBD-4226",
       "title": "1000\u00b5F 50V Buffer Capacitor",
-      "note": "Horizontal in rear deck saddle across 5V & GND rail",
+      "note": "Horizontal in rear deck saddle; white stripe = negative (-)",
+      "wiring": "+ lead\u21925V Rail \u00b7 - lead (stripe)\u2192Star GND",
       "closed": [
         -0.00185,
         0.0365,
@@ -295,15 +312,16 @@
       "id": "RBD-2307",
       "sku": "RBD-2307",
       "title": "3W 8\u03a9 Enclosed Speaker",
-      "note": "Seats between roof stops under 6-slot acoustic grille",
+      "note": "Seats flush on inner roof between Spk_Stop_F/R ribs",
+      "wiring": "Red/Black wire along left wall \u2192 MAX98357A green terminal",
       "closed": [
-        -0.0005,
-        0.06355,
+        -0.0006,
+        0.0636,
         -0.023
       ],
       "exploded": [
-        -0.0005,
-        0.11555,
+        -0.0006,
+        0.1156,
         -0.023
       ]
     },
@@ -312,15 +330,16 @@
       "id": "RBD-3973",
       "sku": "RBD-3973",
       "title": "INMP441 I2S MEMS Mic",
-      "note": "Adheres under roof acoustic pinhole (tie L/R to GND)",
+      "note": "Adheres flush under roof pinhole with acoustic gasket",
+      "wiring": "VDD\u21923.3V \u00b7 GND/L/R\u2192GND \u00b7 SD\u2192G3 \u00b7 WS\u2192G21 \u00b7 SCK\u2192G47",
       "closed": [
         -0.0,
-        0.0698,
+        0.07023,
         0.004
       ],
       "exploded": [
         -0.0,
-        0.1478,
+        0.14823,
         0.004
       ]
     },
@@ -329,15 +348,16 @@
       "id": "RBD-1347",
       "sku": "RBD-1347",
       "title": "TTP223 Capacitive Touch",
-      "note": "Adheres under inner roof right side (GPIO 14 active HIGH)",
+      "note": "Adheres flush under inner roof right side",
+      "wiring": "VCC\u21923.3V \u00b7 GND\u2192GND \u00b7 I/O\u2192GPIO 14 (active HIGH)",
       "closed": [
         0.025,
-        0.06933,
+        0.06995,
         0.0079
       ],
       "exploded": [
         0.025,
-        0.14733,
+        0.14795,
         0.0079
       ]
     },
@@ -346,15 +366,16 @@
       "id": "RBD-2323",
       "sku": "RBD-2323",
       "title": "2\u00d7 WS2812B RGB LEDs",
-      "note": "Side-by-side under diffuser; GPIO 48 via 220 \u03a9 resistor",
+      "note": "Mounted side-by-side under white roof diffuser",
+      "wiring": "5V\u21925V \u00b7 GND\u2192GND \u00b7 DIN\u2192GPIO 48 via 220 \u03a9 resistor",
       "closed": [
         0.0,
-        0.06829,
+        0.0693,
         0.02
       ],
       "exploded": [
         0.0,
-        0.14629,
+        0.1473,
         0.02
       ]
     },
@@ -363,7 +384,8 @@
       "id": "RBD-0693",
       "sku": "RBD-0693",
       "title": "2\u00d7 TCRT5000 Cliff IR Sensors",
-      "note": "Slide into 10.8 mm bottom channels; power from 3.3 V ONLY",
+      "note": "Slide into 10.8 mm bottom channels; wires via center deck slot",
+      "wiring": "VCC\u21923.3V ONLY \u00b7 L DOUT (15k\u03a9) + R DOUT (30k\u03a9) \u2192 GPIO 2",
       "closed": [
         -0.0062,
         0.01683,
@@ -380,15 +402,16 @@
       "id": "RBD-1073",
       "sku": "RBD-1073",
       "title": "2\u00d7 600mAh 25C LiPo + 5A BMS",
-      "note": "2S pack + RBD-3448 round BMS (55\u00b0) in rear battery bay",
+      "note": "Seated on rear floor ribs; round BMS at 55\u00b0 in right pocket",
+      "wiring": "Cells\u2192BMS B+/BM/B- \u00b7 P+/P-\u2192Charger & SPDT Switch",
       "closed": [
         -0.0065,
-        0.0295,
+        0.029,
         -0.0502
       ],
       "exploded": [
         -0.0105,
-        0.0315,
+        0.031,
         -0.0782
       ]
     },
@@ -397,7 +420,8 @@
       "id": "RBD-3162",
       "sku": "RBD-3162",
       "title": "2S Type-C Charger + SPDT Switch",
-      "note": "Rear upper I/O strip (Z=49.5 mm) below speaker, zero clash",
+      "note": "Seated between rear shell stops at Z=49.5 mm below speaker",
+      "wiring": "Charger B+/B-\u2190BMS P+/P- \u00b7 Switch inline on VBAT+",
       "closed": [
         -0.026,
         0.04995,

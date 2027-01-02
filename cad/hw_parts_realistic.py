@@ -3,6 +3,32 @@ from mathutils import Vector
 
 MM = 0.001
 
+# Exact ESP32-S3-CAM N16R8 (RBD-2789 / DevKitC-1) 2x22 Header Pin Order (Front -Y = idx 0 -> Rear +Y = idx 21)
+ESP_LEFT_PINS = [
+    "3V3", "3V3_B", "RST", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO15",
+    "GPIO16", "GPIO17", "GPIO18", "GPIO8", "GPIO3", "GPIO46", "GPIO9", "GPIO10",
+    "GPIO11", "GPIO12", "GPIO13", "GPIO14", "5V", "GND_L",
+]
+ESP_RIGHT_PINS = [
+    "GND_R", "GPIO43", "GPIO44", "GPIO1", "GPIO2", "GPIO42", "GPIO41", "GPIO40",
+    "GPIO39", "GPIO38", "GPIO37", "GPIO36", "GPIO35", "GPIO0", "GPIO45", "GPIO48",
+    "GPIO47", "GPIO21", "GPIO20", "GPIO19", "GND_R2", "GND_R3",
+]
+
+
+def esp_pin_xyz(pin_name):
+    """Returns exact (x, y, z) mm of any named pin on the 2x22 ESP32-S3-CAM header."""
+    pitch = 2.54
+    y0 = -21 * pitch * 0.5  # -26.67 mm -> +26.67 mm (fits 57.0 mm PCB cleanly!)
+    z_tip = 42.6
+    if pin_name in ESP_LEFT_PINS:
+        idx = ESP_LEFT_PINS.index(pin_name)
+        return (-12.0, y0 + idx * pitch, z_tip)
+    if pin_name in ESP_RIGHT_PINS:
+        idx = ESP_RIGHT_PINS.index(pin_name)
+        return (12.0, y0 + idx * pitch, z_tip)
+    raise KeyError(f"Unknown ESP32 pin: {pin_name}")
+
 
 def assign_mat(obj, mat):
     obj.data.materials.clear()
@@ -38,7 +64,6 @@ def bool_op(target, cutter, op='DIFFERENCE', delete_cutter=True):
 
 
 def set_planar_uv(obj, axis='Z'):
-    """Maps a part's bounding box cleanly to [0,1]x[0,1] UVs so PCB silkscreen/labels read crisply."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     uv_layer = bm.loops.layers.uv.verify()
@@ -57,7 +82,7 @@ def set_planar_uv(obj, axis='Z'):
             if axis == 'Z':
                 u, v = (co.x - xmin) / dx, (co.y - ymin) / dy
             elif axis == 'Y':
-                u, v = (co.x - xmin) / dx, (co.z - zmin) / dz
+                u, v = 1.0 - (co.x - xmin) / dx, (co.z - zmin) / dz
             else:
                 u, v = (co.y - ymin) / dy, (co.z - zmin) / dz
             lp[uv_layer].uv = (u, v)
@@ -66,7 +91,6 @@ def set_planar_uv(obj, axis='Z'):
 
 
 def set_cyl_uv_x(obj):
-    """Wraps a cylindrical texture (like 1000uF 50V sleeve) around an X-axis cylinder."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     uv_layer = bm.loops.layers.uv.verify()
@@ -175,7 +199,6 @@ def make_rrect_prism(name, axis, loc_mm, w_mm, h_mm, d_mm, r_mm, arc_segs=12, ma
 
 
 def make_spur_gear_x(name, loc_mm, r_outer_mm, thickness_mm, teeth=10, mat=None):
-    """Real toothed spur gear around X-axis for visible N20 brass gearbox detail."""
     cx, cy, cz = loc_mm
     bm = bmesh.new()
     hx = (thickness_mm * 0.5) * MM
@@ -207,7 +230,6 @@ def make_spur_gear_x(name, loc_mm, r_outer_mm, thickness_mm, teeth=10, mat=None)
 
 
 def make_soic_ic(name, loc_mm, body_size_mm, pins_per_side=4, axis='Y', mats=None):
-    """Detailed SOIC / HTSSOP IC package with black epoxy body + silver gull-wing pins on both sides."""
     x, y, z = loc_mm
     bw, bd, bh = body_size_mm
     parts = [make_box(name + "_b", loc_mm, body_size_mm, mat=mats["ic_epoxy"], bevel_mm=0.15)]
@@ -235,7 +257,6 @@ def make_soic_ic(name, loc_mm, body_size_mm, pins_per_side=4, axis='Y', mats=Non
 
 
 def make_smd_cap(name, loc_mm, size_mm=(2.0, 1.2, 1.0), mats=None):
-    """Detailed SMD MLCC ceramic capacitor with tan body + twin silver solder end-caps."""
     x, y, z = loc_mm
     w, d, h = size_mm
     return [
@@ -293,13 +314,13 @@ def make_pin_header(name, loc_mm, count, pitch=2.54, axis='Y', pin_dir=1, mats=N
     objs = []
     half = (count - 1) * pitch * 0.5
     if axis == 'Y':
-        objs.append(make_box(name + "_h", loc_mm, (2.4, count * pitch + 0.4, 2.4), mat=mats["ic_epoxy"]))
+        objs.append(make_box(name + "_h", loc_mm, (2.2, count * pitch + 0.4, 2.2), mat=mats["ic_epoxy"]))
         for i in range(count):
-            objs.append(make_box(f"{name}_p{i}", (loc_mm[0], loc_mm[1] - half + i * pitch, loc_mm[2] + pin_dir * 1.4), (0.64, 0.64, 4.2), mat=mats["gold"]))
+            objs.append(make_box(f"{name}_p{i}", (loc_mm[0], loc_mm[1] - half + i * pitch, loc_mm[2] + pin_dir * 1.4), (0.64, 0.64, 4.0), mat=mats["gold"]))
     else:
-        objs.append(make_box(name + "_h", loc_mm, (count * pitch + 0.4, 2.4, 2.4), mat=mats["ic_epoxy"]))
+        objs.append(make_box(name + "_h", loc_mm, (count * pitch + 0.4, 2.2, 2.2), mat=mats["ic_epoxy"]))
         for i in range(count):
-            objs.append(make_box(f"{name}_p{i}", (loc_mm[0] - half + i * pitch, loc_mm[1], loc_mm[2] + pin_dir * 1.4), (0.64, 0.64, 4.2), mat=mats["gold"]))
+            objs.append(make_box(f"{name}_p{i}", (loc_mm[0] - half + i * pitch, loc_mm[1], loc_mm[2] + pin_dir * 1.4), (0.64, 0.64, 4.0), mat=mats["gold"]))
     return objs
 
 
@@ -307,7 +328,7 @@ def make_resistor_14w(name, loc_mm, axis='Y', bands=("band_brown", "band_green",
     x, y, z = loc_mm
     parts = [
         make_cyl(name + "_b", (x, y, z), 1.15, 6.2, axis, 18, mat=mats["res_blue"]),
-        make_cyl(name + "_l", (x, y, z), 0.28, 12.0, axis, 10, mat=mats["steel"]),
+        make_cyl(name + "_l", (x, y, z), 0.28, 11.6, axis, 10, mat=mats["steel"]),
     ]
     for idx, (off, bkey) in enumerate(zip((-1.9, -0.7, 0.5, 1.9), bands)):
         pos = (x + off, y, z) if axis == 'X' else ((x, y + off, z) if axis == 'Y' else (x, y, z + off))
@@ -315,34 +336,42 @@ def make_resistor_14w(name, loc_mm, axis='Y', bands=("band_brown", "band_green",
     return join_parts(name, parts, angle_deg=35.0)
 
 
-# ===================== MORPH-ANIMATED CONTINUOUSLY-ATTACHED WIRING =====================
-def eval_catmull(pts, n_samples=18):
-    """Uniformly samples a smooth Catmull-Rom curve through `pts` (list of Vector in mm)."""
+# ===================== MORPH-ANIMATED CORRIDOR-ROUTED WIRING =====================
+def eval_polyline_smooth(pts, n_samples=22):
+    """Samples a smooth, zero-overshoot polyline (corner-filleted) so wires NEVER overshoot into solid parts!"""
     vecs = [Vector(p) for p in pts]
     if len(vecs) == 2:
         return [vecs[0].lerp(vecs[1], i / (n_samples - 1)) for i in range(n_samples)]
-    # Pad endpoints
-    ext = [vecs[0] + (vecs[0] - vecs[1])] + vecs + [vecs[-1] + (vecs[-1] - vecs[-2])]
-    segs = len(vecs) - 1
+    # Subdivide corners using Chaikin corner cutting (strictly convex hull — GUARANTEED zero overshoot!)
+    cur = vecs
+    for _ in range(3):
+        nxt = [cur[0]]
+        for i in range(len(cur) - 1):
+            p0, p1 = cur[i], cur[i + 1]
+            if i > 0:
+                nxt.append(p0.lerp(p1, 0.22))
+            if i < len(cur) - 2:
+                nxt.append(p0.lerp(p1, 0.78))
+        nxt.append(cur[-1])
+        cur = nxt
+    # Resample uniformly by arc length
+    cum = [0.0]
+    for i in range(len(cur) - 1):
+        cum.append(cum[-1] + (cur[i + 1] - cur[i]).length)
+    total = max(1e-6, cum[-1])
     out = []
     for s in range(n_samples):
-        u = (s / (n_samples - 1)) * segs
-        idx = min(segs - 1, int(u))
-        t = u - idx
-        p0, p1, p2, p3 = ext[idx], ext[idx + 1], ext[idx + 2], ext[idx + 3]
-        t2, t3 = t * t, t * t * t
-        pt = 0.5 * (
-            (2.0 * p1)
-            + (-p0 + p2) * t
-            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-            + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
-        )
-        out.append(pt)
+        target = (s / (n_samples - 1)) * total
+        idx = 0
+        while idx < len(cum) - 2 and cum[idx + 1] < target:
+            idx += 1
+        seg_len = max(1e-6, cum[idx + 1] - cum[idx])
+        f = (target - cum[idx]) / seg_len
+        out.append(cur[idx].lerp(cur[idx + 1], f))
     return out
 
 
 def sample_tube_verts(center_pts_mm, radius_mm, sides=8):
-    """Computes deterministic ring vertex positions (in meters) along a sampled centerline."""
     verts = []
     r = radius_mm * MM
     prev_n = None
@@ -357,8 +386,7 @@ def sample_tube_verts(center_pts_mm, radius_mm, sides=8):
             up = Vector((0.0, 0.0, 1.0)) if abs(tang.z) < 0.9 else Vector((1.0, 0.0, 0.0))
             n = tang.cross(up).normalized()
         else:
-            # Parallel transport frame to prevent twisting during morph!
-            n = (prev_n - tang * prev_n.dot(tang))
+            n = prev_n - tang * prev_n.dot(tang)
             if n.length < 1e-5:
                 up = Vector((0.0, 0.0, 1.0)) if abs(tang.z) < 0.9 else Vector((1.0, 0.0, 0.0))
                 n = tang.cross(up)
@@ -372,18 +400,16 @@ def sample_tube_verts(center_pts_mm, radius_mm, sides=8):
     return verts
 
 
-def make_morph_wire_tube(name, pts_closed_mm, pts_exploded_mm, radius_mm=0.60, mat=None, n_samples=18, sides=8):
-    """Creates a smooth 3D wire mesh with `Basis` (closed) and `Exploded` Shape Key so BOTH ends stay 100% attached!"""
-    c_pts = eval_catmull(pts_closed_mm, n_samples)
-    e_pts = eval_catmull(pts_exploded_mm, n_samples)
+def make_morph_wire_tube(name, pts_closed_mm, pts_exploded_mm, radius_mm=0.52, mat=None, n_samples=22, sides=8):
+    c_pts = eval_polyline_smooth(pts_closed_mm, n_samples)
+    e_pts = eval_polyline_smooth(pts_exploded_mm, n_samples)
     v_closed = sample_tube_verts(c_pts, radius_mm, sides)
     v_exploded = sample_tube_verts(e_pts, radius_mm, sides)
 
     bm = bmesh.new()
     rings = []
     for i in range(n_samples):
-        ring = [bm.verts.new(v_closed[i * sides + k]) for k in range(sides)]
-        rings.append(ring)
+        rings.append([bm.verts.new(v_closed[i * sides + k]) for k in range(sides)])
     for i in range(n_samples - 1):
         r0, r1 = rings[i], rings[i + 1]
         for k in range(sides):
@@ -432,8 +458,8 @@ def sample_ribbon_verts(center_pts_mm, width_mm, thick_mm):
 
 
 def make_morph_flat_ribbon(name, pts_closed_mm, pts_exploded_mm, width_mm=6.6, thick_mm=0.24, mat=None, n_samples=20):
-    c_pts = eval_catmull(pts_closed_mm, n_samples)
-    e_pts = eval_catmull(pts_exploded_mm, n_samples)
+    c_pts = eval_polyline_smooth(pts_closed_mm, n_samples)
+    e_pts = eval_polyline_smooth(pts_exploded_mm, n_samples)
     v_closed = sample_ribbon_verts(c_pts, width_mm, thick_mm)
     v_exploded = sample_ribbon_verts(e_pts, width_mm, thick_mm)
 
@@ -468,7 +494,7 @@ def make_morph_flat_ribbon(name, pts_closed_mm, pts_exploded_mm, width_mm=6.6, t
 
 
 def build_all_realistic_hardware(cfg, mats):
-    """Builds all 23 high-detail RoboticsBD hardware modules + resistors + 13 full-shank screws."""
+    """Builds all 23 zero-float RoboticsBD hardware modules (seated on real ribs/deck/foam pads) + 13 full-shank screws."""
     ips_y, ips_z = cfg["ips_y"], cfg["ips_z"]
     cam_y, cam_z = cfg["cam_y"], cfg["cam_z"]
     ny, nz = cfg["ny"], cfg["nz"]
@@ -478,34 +504,48 @@ def build_all_realistic_hardware(cfg, mats):
     WHEEL_OD_R = cfg["WHEEL_OD_R"]
 
     out = {}
+    # Pin registry: exact (x, y, z) mm of every wired pin across all boards!
+    pins = {}
 
-    # 1) 2x RBD-1073 3.7V 600mAh 25C LiPo Pouches (802540) with printed foil label + Kapton seal + JST plug
+    # 1) 2x RBD-1073 LiPo seated flush on the 3 printed Batt_Rib ribs (rib top = Z 16.2 mm -> LiPo bottom 16.2, center 28.4)
     lipo_p = [
-        make_box("lp1", (-7.5, 46.1, 29.0), (39.6, 7.6, 24.2), mat=mats["lipo_foil"], bevel_mm=1.3),
-        make_box("lp2", (-7.5, 54.3, 29.0), (39.6, 7.6, 24.2), mat=mats["lipo_foil"], bevel_mm=1.3),
-        make_box("lp_seal1", (-7.5, 46.1, 41.2), (38.8, 7.2, 1.8), mat=mats["kapton"], bevel_mm=0.3),
-        make_box("lp_seal2", (-7.5, 54.3, 41.2), (38.8, 7.2, 1.8), mat=mats["kapton"], bevel_mm=0.3),
-        make_box("lp_lbl_b", (-7.5, 58.18, 29.0), (30.0, 0.25, 18.0), mat=mats["tex_lipo"], uv_axis='Y'),
-        make_box("lp_lbl_f", (-7.5, 42.22, 29.0), (30.0, 0.25, 18.0), mat=mats["tex_lipo"], uv_axis='Y'),
-        make_box("lp_jst",   (12.2, 50.2, 39.2), (4.2, 6.2, 3.6), mat=mats["led_pkg"], bevel_mm=0.3),
+        make_box("lp_pad",   (-7.5, 50.2, 16.4), (36.0, 14.0, 0.4), mat=mats["sensor_dark"]),
+        make_box("lp1",      (-7.5, 46.1, 28.7), (39.6, 7.6, 24.2), mat=mats["lipo_foil"], bevel_mm=1.3),
+        make_box("lp2",      (-7.5, 54.3, 28.7), (39.6, 7.6, 24.2), mat=mats["lipo_foil"], bevel_mm=1.3),
+        make_box("lp_seal1", (-7.5, 46.1, 40.9), (38.8, 7.2, 1.8), mat=mats["kapton"], bevel_mm=0.3),
+        make_box("lp_seal2", (-7.5, 54.3, 40.9), (38.8, 7.2, 1.8), mat=mats["kapton"], bevel_mm=0.3),
+        make_box("lp_lbl_b", (-7.5, 58.18, 28.7), (30.0, 0.25, 18.0), mat=mats["tex_lipo"], uv_axis='Y'),
+        make_box("lp_lbl_f", (-7.5, 42.22, 28.7), (30.0, 0.25, 18.0), mat=mats["tex_lipo"], uv_axis='Y'),
+        make_box("lp_jst",   (12.2, 50.2, 38.8), (4.2, 6.2, 3.6), mat=mats["led_pkg"], bevel_mm=0.3),
     ]
     out["lipo"] = join_parts("INT_2x_RBD1073_LiPo", lipo_p)
+    pins["lipo_B+"] = (14.2, 48.2, 38.8)
+    pins["lipo_BM"] = (14.2, 50.2, 38.8)
+    pins["lipo_B-"] = (14.2, 52.2, 38.8)
 
-    # 2) RBD-3448 2S 5A Round BMS (Ø18 mm royal-blue circular PCB + silkscreen + twin 8205A SOIC-8 + S-8252 + 5 gold pads)
+    # 2) RBD-3448 2S 5A Round BMS seated flush on battery floor rib (Z = 16.2 + R 9.0 = 25.2 mm!) with VHB pad
     r_bms = (math.radians(90), 0, math.radians(55))
+    bms_z = 25.4
     bms_p = [
-        make_cyl("bms_pcb", (22.0, 50.2, 29.0), 9.0, 1.6, 'Z', 40, mat=mats["tex_bms"], rot=r_bms, uv_axis='Y'),
-        make_box("bms_m1",  (21.4, 49.4, 31.2), (4.6, 1.5, 3.8), mat=mats["ic_epoxy"], rot=(0, 0, math.radians(55))),
-        make_box("bms_m2",  (22.6, 51.0, 26.8), (4.6, 1.5, 3.8), mat=mats["ic_epoxy"], rot=(0, 0, math.radians(55))),
-        make_box("bms_ic",  (20.6, 48.2, 28.8), (2.4, 1.3, 2.4), mat=mats["ic_epoxy"], rot=(0, 0, math.radians(55))),
+        make_box("bms_base", (22.0, 50.2, 16.6), (11.0, 12.0, 1.2), mat=mats["sensor_dark"]),
+        make_cyl("bms_pcb",  (22.0, 50.2, bms_z), 9.0, 1.6, 'Z', 40, mat=mats["tex_bms"], rot=r_bms, uv_axis='Y'),
+        make_box("bms_m1",   (21.4, 49.4, bms_z + 2.2), (4.6, 1.5, 3.8), mat=mats["ic_epoxy"], rot=(0, 0, math.radians(55))),
+        make_box("bms_m2",   (22.6, 51.0, bms_z - 2.2), (4.6, 1.5, 3.8), mat=mats["ic_epoxy"], rot=(0, 0, math.radians(55))),
+        make_box("bms_ic",   (20.6, 48.2, bms_z),       (2.4, 1.3, 2.4), mat=mats["ic_epoxy"], rot=(0, 0, math.radians(55))),
     ]
-    for dz_pad, dxy in ((5.8, -2.0), (5.8, 2.0), (0.0, 5.2), (-5.8, -2.0), (-5.8, 2.0)):
+    bms_pads = [
+        ("bms_B+",  5.8, -2.0), ("bms_P+",  5.8,  2.0), ("bms_BM",  0.0,  5.2),
+        ("bms_B-", -5.8, -2.0), ("bms_P-", -5.8,  2.0),
+    ]
+    for pname, dz_pad, dxy in bms_pads:
         px = 22.0 + dxy * math.cos(math.radians(55))
         py = 50.2 + dxy * math.sin(math.radians(55))
-        bms_p.append(make_cyl(f"bms_p_{dz_pad}_{dxy}", (px, py, 29.0 + dz_pad), 1.25, 1.85, 'Z', 16, mat=mats["gold"], rot=r_bms))
+        pz = bms_z + dz_pad
+        bms_p.append(make_cyl(f"pd_{pname}", (px, py, pz), 1.25, 1.85, 'Z', 16, mat=mats["gold"], rot=r_bms))
+        pins[pname] = (px, py, pz)
     out["bms"] = join_parts("INT_RBD3448_BMS", bms_p)
 
-    # 3-6) 4x RBD-0951 N20 6V 200RPM Metal-Gear Motors (brushed steel can + brass gearbox + REAL toothed spur gears + D-shaft!)
+    # 3-6) 4x RBD-0951 N20 Metal-Gear Motors seated flush inside the 4 chassis cradles
     out["n20s"] = []
     for axle_tag, ay in (("F", AXLE_F_Y), ("R", AXLE_R_Y)):
         for side in (-1, 1):
@@ -527,8 +567,10 @@ def build_all_realistic_hardware(cfg, mats):
                 make_cyl(f"n20_shf_{axle_tag}_{lbl}", (s * 44.5, ay, WHEEL_OD_R), 1.48, 12.8, 'X', 20, mat=mats["steel"]),
             ]
             out["n20s"].append((side, join_parts(f"INT_N20_{axle_tag}_{lbl}", np_p)))
+            pins[f"n20_{axle_tag}_{lbl}_+"] = (s * 12.0, ay - 2.6, WHEEL_OD_R + 1.4)
+            pins[f"n20_{axle_tag}_{lbl}_-"] = (s * 12.0, ay + 2.6, WHEEL_OD_R + 1.4)
 
-    # 7) RBD-3802 1.69" ST7789V2 TFT IPS Module (textured blue silkscreen + metallic shield + Kapton FPC + 8-pin header)
+    # 7) RBD-3802 1.69" ST7789V2 TFT IPS seated directly inside real 04_visor_bezel IPS_Guide_L/R rails
     disp_p = [
         make_box("dp_pcb",  (0.0, ips_y - 6.4 * ny, ips_z - 6.4 * nz), (48.0, 1.6, 31.0), mat=mats["tex_tft"], rot=(-tilt, 0, 0), bevel_mm=0.4, uv_axis='Y'),
         make_box("dp_can",  (0.0, ips_y - 5.1 * ny, ips_z - 5.1 * nz), (35.0, 1.2, 27.6), mat=mats["tft_back"], rot=(-tilt, 0, 0)),
@@ -536,18 +578,23 @@ def build_all_realistic_hardware(cfg, mats):
         make_box("dp_ic",   (12.0, ips_y - 7.5 * ny, (ips_z - 6.4 * nz) + 4.0), (3.8, 1.0, 3.8), mat=mats["ic_epoxy"], rot=(-tilt, 0, 0)),
         make_box("dp_hdr",  (0.0, ips_y - 8.0 * ny, (ips_z - 6.4 * nz) - 12.4), (20.8, 2.4, 2.4), mat=mats["ic_epoxy"], rot=(-tilt, 0, 0)),
     ]
-    for i in range(8):
+    tft_names = ["GND", "VCC", "SCL", "SDA", "RES", "DC", "CS", "BLK"]
+    for i, tname in enumerate(tft_names):
         px = -8.89 + i * 2.54
-        disp_p.append(make_box(f"dp_p{i}", (px, ips_y - 9.2 * ny, (ips_z - 6.4 * nz) - 12.4), (0.64, 3.4, 0.64), mat=mats["gold"], rot=(-tilt, 0, 0)))
+        py = ips_y - 9.2 * ny
+        pz = (ips_z - 6.4 * nz) - 12.4
+        disp_p.append(make_box(f"dp_p{i}", (px, py, pz), (0.64, 3.4, 0.64), mat=mats["gold"], rot=(-tilt, 0, 0)))
+        pins[f"tft_{tname}"] = (px, py + 1.4, pz)
     for sx_h in (-21.5, 21.5):
         for sz_h in (-12.5, 12.5):
             disp_p.append(make_cyl(f"dp_mh_{sx_h}_{sz_h}", (sx_h, ips_y - 6.4 * ny, (ips_z - 6.4 * nz) + sz_h), 1.5, 1.8, 'Y', 16, mat=mats["gold"], rot=(math.radians(90) - tilt, 0, 0)))
     out["disp"] = join_parts("INT_RBD3802_Display", disp_p)
 
-    # 8) Bundled OV2640 Camera Module
+    # 8) Bundled OV2640 Camera Module mounted cleanly behind Bezel_Cam_Win with VHB backing
     cam_rig_rot = (-tilt, 0, 0)
     cam_cyl_rot = (math.radians(90) - tilt, 0, 0)
     ov_p = [
+        make_box("ov_mnt",  (0.0, cam_y - 2.6 * ny, cam_z - 2.6 * nz), (9.6, 1.2, 9.2), mat=mats["sensor_dark"], rot=cam_rig_rot),
         make_box("ov_body", (0.0, cam_y - 4.2 * ny, cam_z - 4.2 * nz), (8.4, 5.2, 8.4), mat=mats["pcb_black"], rot=cam_rig_rot, bevel_mm=0.35),
         make_cyl("ov_ring", (0.0, cam_y - 0.8 * ny, cam_z - 0.8 * nz), 3.2, 1.8, 'Y', 28, mat=mats["steel"], rot=cam_cyl_rot),
         make_cyl("ov_bar",  (0.0, cam_y - 0.4 * ny, cam_z - 0.4 * nz), 2.5, 1.6, 'Y', 24, mat=mats["trim"], rot=cam_cyl_rot),
@@ -555,8 +602,9 @@ def build_all_realistic_hardware(cfg, mats):
     ]
     out["cam"] = join_parts("INT_OV2640_Camera", ov_p)
 
-    # 9) RBD-3099 VL53L0X Laser ToF (purple breakout PCB + metallic LGA-12 optical sensor + dual blue glass lenses)
+    # 9) RBD-3099 VL53L0X Laser ToF mounted behind Bezel_Cam_Win with foam pad
     tof_p = [
+        make_box("tf_mnt", (10.6, cam_y - 2.4 * ny, cam_z - 2.4 * nz), (12.8, 1.0, 9.6), mat=mats["sensor_dark"], rot=cam_rig_rot),
         make_box("tf_pcb", (10.6, cam_y - 3.6 * ny, cam_z - 3.6 * nz), (13.2, 1.6, 10.4), mat=mats["pcb_purple"], rot=cam_rig_rot, bevel_mm=0.3),
         make_box("tf_mod", (10.6, cam_y - 2.1 * ny, cam_z - 2.1 * nz), (4.6, 1.5, 2.6), mat=mats["sensor_dark"], rot=cam_rig_rot),
         make_cyl("tf_e1",  ( 9.5, cam_y - 1.2 * ny, cam_z - 1.2 * nz), 0.72, 0.8, 'Y', 18, mat=mats["lens_blue"], rot=cam_cyl_rot),
@@ -565,88 +613,109 @@ def build_all_realistic_hardware(cfg, mats):
         make_box("tf_hdr", (10.6, cam_y - 4.6 * ny, (cam_z - 3.6 * nz) - 3.8), (11.5, 1.4, 1.6), mat=mats["gold"], rot=cam_rig_rot),
     ]
     out["tof"] = join_parts("INT_RBD3099_VL53L0X", tof_p)
+    pins["tof_SCL"] = ( 9.6, cam_y - 5.2 * ny, (cam_z - 3.6 * nz) - 3.8)
+    pins["tof_SDA"] = (11.6, cam_y - 5.2 * ny, (cam_z - 3.6 * nz) - 3.8)
 
-    # 10) RBD-2789 ESP32-S3-CAM N16R8 (laser-etched ESP32-S3-WROOM-1 RF shield + dual USB-C + SD cage + CH343 + tactile buttons + SMD caps)
+    # 10) RBD-2789 ESP32-S3-CAM N16R8 seated FLUSH on printed ESP_Wall rails (rail top Z=44.7 -> PCB center Z=45.5!)
+    esp_z = 45.5
     esp_p = [
-        make_box("e_pcb",  (0.0, 0.0, 46.2), (28.0, 57.0, 1.6), mat=mats["pcb_black"], bevel_mm=0.4),
-        make_box("e_rf",   (0.0, -7.5, 48.6), (17.2, 18.8, 3.2), mat=mats["tex_esp_rf"], bevel_mm=0.35, uv_axis='Z'),
-        make_box("e_ant",  (0.0, -21.8, 47.15), (16.0, 6.2, 0.3), mat=mats["gold"]),
-        make_box("e_fpc",  (0.0, -19.5, 45.0), (12.2, 4.6, 1.8), mat=mats["led_pkg"]),
-        make_box("e_fpcl", (0.0, -17.8, 44.8), (12.4, 1.4, 1.6), mat=mats["ic_epoxy"]),
-        make_rrect_prism("e_u1", 'Y', (-6.5, 25.4, 48.4), 8.9, 3.2, 7.2, 1.4, 12, mat=mats["steel"]),
-        make_rrect_prism("e_u2", 'Y', ( 6.5, 25.4, 48.4), 8.9, 3.2, 7.2, 1.4, 12, mat=mats["steel"]),
-        make_box("e_b1",   (-6.5, 16.5, 47.6), (3.4, 4.2, 1.4), mat=mats["steel"]),
-        make_cyl("e_b1k",  (-6.5, 16.5, 48.4), 0.9, 0.7, 'Z', 14, mat=mats["ic_epoxy"]),
-        make_box("e_b2",   ( 6.5, 16.5, 47.6), (3.4, 4.2, 1.4), mat=mats["steel"]),
-        make_cyl("e_b2k",  ( 6.5, 16.5, 48.4), 0.9, 0.7, 'Z', 14, mat=mats["ic_epoxy"]),
-        make_box("e_sd",   (0.0, 9.5, 48.0), (13.6, 14.2, 1.8), mat=mats["steel"], bevel_mm=0.2),
-        make_box("e_rgb",  ( 8.8, 5.5, 47.5), (3.2, 3.2, 1.0), mat=mats["led_pkg"]),
-        make_cyl("e_rgbd", ( 8.8, 5.5, 48.05), 1.0, 0.15, 'Z', 14, mat=mats["cyan"]),
+        make_box("e_pcb",  (0.0, 0.0, esp_z), (28.0, 57.0, 1.6), mat=mats["tex_esp_pcb"], bevel_mm=0.35, uv_axis='Z'),
+        make_box("e_rf",   (0.0, -7.5, esp_z + 2.4), (17.2, 18.8, 3.2), mat=mats["tex_esp_rf"], bevel_mm=0.35, uv_axis='Z'),
+        make_box("e_ant",  (0.0, -21.8, esp_z + 0.95), (16.0, 6.2, 0.3), mat=mats["gold"]),
+        make_box("e_fpc",  (0.0, -19.5, esp_z - 1.2), (12.2, 4.6, 1.8), mat=mats["led_pkg"]),
+        make_box("e_fpcl", (0.0, -17.8, esp_z - 1.4), (12.4, 1.4, 1.6), mat=mats["ic_epoxy"]),
+        make_rrect_prism("e_u1", 'Y', (-6.5, 25.4, esp_z + 2.2), 8.9, 3.2, 7.2, 1.4, 12, mat=mats["steel"]),
+        make_rrect_prism("e_u2", 'Y', ( 6.5, 25.4, esp_z + 2.2), 8.9, 3.2, 7.2, 1.4, 12, mat=mats["steel"]),
+        make_box("e_b1",   (-6.5, 16.5, esp_z + 1.4), (3.4, 4.2, 1.4), mat=mats["steel"]),
+        make_cyl("e_b1k",  (-6.5, 16.5, esp_z + 2.2), 0.9, 0.7, 'Z', 14, mat=mats["ic_epoxy"]),
+        make_box("e_b2",   ( 6.5, 16.5, esp_z + 1.4), (3.4, 4.2, 1.4), mat=mats["steel"]),
+        make_cyl("e_b2k",  ( 6.5, 16.5, esp_z + 2.2), 0.9, 0.7, 'Z', 14, mat=mats["ic_epoxy"]),
+        make_box("e_sd",   (0.0, 9.5, esp_z + 1.8), (13.6, 14.2, 1.8), mat=mats["steel"], bevel_mm=0.2),
+        make_box("e_rgb",  ( 8.8, 5.5, esp_z + 1.3), (3.2, 3.2, 1.0), mat=mats["led_pkg"]),
+        make_cyl("e_rgbd", ( 8.8, 5.5, esp_z + 1.85), 1.0, 0.15, 'Z', 14, mat=mats["cyan"]),
     ]
-    esp_p += make_soic_ic("e_uart", (-8.8, 8.2, 47.5), (4.2, 5.6, 1.1), pins_per_side=4, axis='Y', mats=mats)
-    esp_p += make_smd_cap("e_c1", (-8.8, 13.0, 47.4), (2.2, 1.2, 0.9), mats)
-    esp_p += make_smd_cap("e_c2", ( 8.8, 11.5, 47.4), (2.2, 1.2, 0.9), mats)
-    esp_p += make_pin_header("e_pl", (-12.0, -1.0, 44.5), 18, 2.54, 'Y', pin_dir=-1, mats=mats)
-    esp_p += make_pin_header("e_pr", ( 12.0, -1.0, 44.5), 18, 2.54, 'Y', pin_dir=-1, mats=mats)
+    esp_p += make_soic_ic("e_uart", (-8.8, 8.2, esp_z + 1.3), (4.2, 5.6, 1.1), pins_per_side=4, axis='Y', mats=mats)
+    esp_p += make_smd_cap("e_c1", (-8.8, 13.0, esp_z + 1.2), (2.2, 1.2, 0.9), mats)
+    esp_p += make_smd_cap("e_c2", ( 8.8, 11.5, esp_z + 1.2), (2.2, 1.2, 0.9), mats)
+    esp_p += make_pin_header("e_pl", (-12.0, 0.0, esp_z - 1.5), 22, 2.54, 'Y', pin_dir=-1, mats=mats)
+    esp_p += make_pin_header("e_pr", ( 12.0, 0.0, esp_z - 1.5), 22, 2.54, 'Y', pin_dir=-1, mats=mats)
     out["esp32"] = join_parts("INT_RBD2789_ESP32_S3", esp_p)
 
-    # 11) RBD-3456 DRV8833 (textured crimson silkscreen PCB + HTSSOP-16 with gull-wing legs + SMD caps + 2x6 headers)
+    # 11) RBD-3456 DRV8833 seated FLUSH on 05_internal_deck (Z=29.3) via 0.8mm VHB foam pad
     drv_p = [
-        make_box("dv_pcb", (-24.5, 2.0, 30.2), (16.0, 18.5, 1.6), mat=mats["tex_drv"], bevel_mm=0.3, uv_axis='Z'),
+        make_box("dv_pad", (-24.5, 2.0, 29.65), (14.6, 17.0, 0.7), mat=mats["sensor_dark"]),
+        make_box("dv_pcb", (-24.5, 2.0, 30.8),  (16.0, 18.5, 1.6), mat=mats["tex_drv"], bevel_mm=0.3, uv_axis='Z'),
     ]
-    drv_p += make_soic_ic("dv_ic", (-24.5, 2.0, 31.6), (4.6, 6.4, 1.2), pins_per_side=8, axis='Y', mats=mats)
-    drv_p += make_smd_cap("dv_c1", (-24.5, -4.0, 31.5), (3.0, 1.6, 1.3), mats)
-    drv_p += make_smd_cap("dv_c2", (-24.5,  8.0, 31.5), (3.0, 1.6, 1.3), mats)
-    drv_p += make_pin_header("dv_p1", (-31.0, 2.0, 31.2), 6, 2.54, 'Y', pin_dir=1, mats=mats)
-    drv_p += make_pin_header("dv_p2", (-18.0, 2.0, 31.2), 6, 2.54, 'Y', pin_dir=1, mats=mats)
+    drv_p += make_soic_ic("dv_ic", (-24.5, 2.0, 32.2), (4.6, 6.4, 1.2), pins_per_side=8, axis='Y', mats=mats)
+    drv_p += make_smd_cap("dv_c1", (-24.5, -4.0, 32.1), (3.0, 1.6, 1.3), mats)
+    drv_p += make_smd_cap("dv_c2", (-24.5,  8.0, 32.1), (3.0, 1.6, 1.3), mats)
+    drv_p += make_pin_header("dv_p1", (-31.0, 2.0, 31.8), 6, 2.54, 'Y', pin_dir=1, mats=mats)
+    drv_p += make_pin_header("dv_p2", (-18.0, 2.0, 31.8), 6, 2.54, 'Y', pin_dir=1, mats=mats)
     out["drv"] = join_parts("INT_RBD3456_DRV8833", drv_p)
+    for i, nm in enumerate(("AOUT1", "AOUT2", "BOUT2", "BOUT1", "GND", "VM")):
+        pins[f"drv_{nm}"] = (-31.0, 2.0 - 2.5 * 2.54 + i * 2.54, 34.4)
+    for i, nm in enumerate(("AIN1", "AIN2", "EEP", "BIN2", "BIN1", "ULT")):
+        pins[f"drv_{nm}"] = (-18.0, 2.0 - 2.5 * 2.54 + i * 2.54, 34.4)
 
-    # 12) RBD-1769 Mini MP1584EN 5V Buck (textured green silkscreen + 7x7 inductor + brass trimpot + SOIC-8 + SS34 + SMD caps)
+    # 12) RBD-1769 Mini MP1584EN 5V Buck seated FLUSH on 05_internal_deck via VHB foam pad
     mp_p = [
-        make_box("mp_pcb", (24.5, 2.0, 30.2), (17.0, 22.2, 1.6), mat=mats["tex_mp"], bevel_mm=0.3, uv_axis='Z'),
-        make_box("mp_ind", (24.5, 6.8, 32.6), (7.2, 7.2, 3.4), mat=mats["ic_epoxy"], bevel_mm=0.5),
-        make_box("mp_pot", (21.2, -5.0, 32.2), (4.6, 4.6, 2.2), mat=mats["steel"]),
-        make_cyl("mp_scr", (21.2, -5.0, 33.4), 1.4, 0.45, 'Z', 16, mat=mats["brass"]),
-        make_box("mp_dio", (19.6, 1.5, 31.8), (3.4, 5.0, 1.8), mat=mats["ic_epoxy"]),
+        make_box("mp_pad", (24.5, 2.0, 29.65), (15.6, 20.6, 0.7), mat=mats["sensor_dark"]),
+        make_box("mp_pcb", (24.5, 2.0, 30.8),  (17.0, 22.2, 1.6), mat=mats["tex_mp"], bevel_mm=0.3, uv_axis='Z'),
+        make_box("mp_ind", (24.5, 6.8, 33.2),  (7.2, 7.2, 3.4), mat=mats["ic_epoxy"], bevel_mm=0.5),
+        make_box("mp_pot", (21.2, -5.0, 32.8), (4.6, 4.6, 2.2), mat=mats["steel"]),
+        make_cyl("mp_scr", (21.2, -5.0, 34.0), 1.4, 0.45, 'Z', 16, mat=mats["brass"]),
+        make_box("mp_dio", (19.6, 1.5, 32.4),  (3.4, 5.0, 1.8), mat=mats["ic_epoxy"]),
     ]
-    mp_p += make_soic_ic("mp_ic", (28.2, -0.5, 31.6), (3.8, 5.0, 1.2), pins_per_side=4, axis='Y', mats=mats)
-    mp_p += make_smd_cap("mp_c1", (28.2, -7.2, 31.6), (3.0, 1.8, 1.4), mats)
-    mp_p += make_smd_cap("mp_c2", (28.2,  9.4, 31.6), (3.0, 1.8, 1.4), mats)
+    mp_p += make_soic_ic("mp_ic", (28.2, -0.5, 32.2), (3.8, 5.0, 1.2), pins_per_side=4, axis='Y', mats=mats)
+    mp_p += make_smd_cap("mp_c1", (28.2, -7.2, 32.2), (3.0, 1.8, 1.4), mats)
+    mp_p += make_smd_cap("mp_c2", (28.2,  9.4, 32.2), (3.0, 1.8, 1.4), mats)
     for dx_p in (-6.5, 6.5):
         for dy_p in (-9.2, 9.2):
-            mp_p.append(make_cyl(f"mp_pd_{dx_p}_{dy_p}", (24.5 + dx_p, 2.0 + dy_p, 30.3), 1.5, 1.8, 'Z', 14, mat=mats["gold"]))
+            mp_p.append(make_cyl(f"mp_pd_{dx_p}_{dy_p}", (24.5 + dx_p, 2.0 + dy_p, 30.9), 1.5, 1.8, 'Z', 14, mat=mats["gold"]))
     out["mp"] = join_parts("INT_RBD1769_MP1584EN", mp_p)
+    pins["mp_IN+"]  = (31.0,  11.2, 31.8)
+    pins["mp_IN-"]  = (18.0,  11.2, 31.8)
+    pins["mp_OUT+"] = (31.0,  -7.2, 31.8)
+    pins["mp_OUT-"] = (18.0,  -7.2, 31.8)
 
-    # 13) RBD-2919 MAX98357A I2S Amp (textured purple silkscreen + QFN-16 + bright-green 2-pin Phoenix terminal + 7-pin header)
+    # 13) RBD-2919 MAX98357A I2S Amp seated FLUSH on 05_internal_deck via VHB foam pad
     amp_p = [
-        make_box("am_pcb", (-24.5, -19.5, 30.2), (18.0, 19.0, 1.6), mat=mats["tex_amp"], bevel_mm=0.3, uv_axis='Z'),
-        make_box("am_ic",  (-24.5, -19.0, 31.4), (3.6, 3.6, 0.9), mat=mats["ic_epoxy"]),
-        make_box("am_trm", (-24.5, -25.8, 33.4), (8.2, 6.4, 5.2), mat=mats["term_green"], bevel_mm=0.3),
-        make_cyl("am_s1",  (-26.4, -25.8, 36.1), 1.4, 0.5, 'Z', 16, mat=mats["steel"]),
-        make_cyl("am_s2",  (-22.6, -25.8, 36.1), 1.4, 0.5, 'Z', 16, mat=mats["steel"]),
+        make_box("am_pad", (-24.5, -19.5, 29.65), (16.4, 17.4, 0.7), mat=mats["sensor_dark"]),
+        make_box("am_pcb", (-24.5, -19.5, 30.8),  (18.0, 19.0, 1.6), mat=mats["tex_amp"], bevel_mm=0.3, uv_axis='Z'),
+        make_box("am_ic",  (-24.5, -19.0, 32.0),  (3.6, 3.6, 0.9), mat=mats["ic_epoxy"]),
+        make_box("am_trm", (-24.5, -25.8, 34.0),  (8.2, 6.4, 5.2), mat=mats["term_green"], bevel_mm=0.3),
+        make_cyl("am_s1",  (-26.4, -25.8, 36.7),  1.4, 0.5, 'Z', 16, mat=mats["steel"]),
+        make_cyl("am_s2",  (-22.6, -25.8, 36.7),  1.4, 0.5, 'Z', 16, mat=mats["steel"]),
     ]
-    amp_p += make_smd_cap("am_c1", (-19.2, -19.0, 31.4), (2.2, 1.2, 1.0), mats)
-    amp_p += make_smd_cap("am_c2", (-29.8, -19.0, 31.4), (2.2, 1.2, 1.0), mats)
-    amp_p += make_pin_header("am_p", (-24.5, -11.6, 31.2), 7, 2.3, 'X', pin_dir=1, mats=mats)
+    amp_p += make_smd_cap("am_c1", (-19.2, -19.0, 32.0), (2.2, 1.2, 1.0), mats)
+    amp_p += make_smd_cap("am_c2", (-29.8, -19.0, 32.0), (2.2, 1.2, 1.0), mats)
+    amp_p += make_pin_header("am_p", (-24.5, -11.6, 31.8), 7, 2.3, 'X', pin_dir=1, mats=mats)
     out["amp"] = join_parts("INT_RBD2919_MAX98357A", amp_p)
+    for i, nm in enumerate(("LRC", "BCLK", "DIN", "GAIN", "SD", "GND", "VIN")):
+        pins[f"amp_{nm}"] = (-24.5 - 3.0 * 2.3 + i * 2.3, -11.6, 34.4)
+    pins["amp_SPK+"] = (-26.4, -28.8, 34.0)
+    pins["amp_SPK-"] = (-22.6, -28.8, 34.0)
 
-    # 14) RBD-0104 GY-521 MPU-6050 (textured royal-blue silkscreen + QFN-24 + SOT-23 LDO + green LED + SMD caps + foam tape)
+    # 14) RBD-0104 GY-521 MPU-6050 seated FLUSH on 05_internal_deck via 1.5mm vibration-damping foam tape
     imu_p = [
-        make_box("im_foam", (24.5, -21.0, 29.8), (14.5, 19.0, 1.2), mat=mats["sensor_dark"]),
-        make_box("im_pcb",  (24.5, -21.0, 31.2), (16.0, 21.0, 1.6), mat=mats["tex_mpu"], bevel_mm=0.3, uv_axis='Z'),
-        make_box("im_ic",   (24.5, -20.5, 32.4), (4.0, 4.0, 0.9), mat=mats["ic_epoxy"]),
-        make_box("im_ldo",  (21.2, -16.0, 32.4), (2.8, 1.8, 1.0), mat=mats["ic_epoxy"]),
-        make_box("im_led",  (20.0, -26.2, 32.4), (1.8, 1.0, 0.8), mat=mats["chg_led"]),
+        make_box("im_foam", (24.5, -21.0, 30.05), (14.8, 19.4, 1.5), mat=mats["sensor_dark"]),
+        make_box("im_pcb",  (24.5, -21.0, 31.6),  (16.0, 21.0, 1.6), mat=mats["tex_mpu"], bevel_mm=0.3, uv_axis='Z'),
+        make_box("im_ic",   (24.5, -20.5, 32.8),  (4.0, 4.0, 0.9), mat=mats["ic_epoxy"]),
+        make_box("im_ldo",  (21.2, -16.0, 32.8),  (2.8, 1.8, 1.0), mat=mats["ic_epoxy"]),
+        make_box("im_led",  (20.0, -26.2, 32.8),  (1.8, 1.0, 0.8), mat=mats["chg_led"]),
     ]
-    imu_p += make_smd_cap("im_c1", (28.5, -20.5, 32.4), (2.0, 1.1, 0.9), mats)
-    imu_p += make_smd_cap("im_c2", (28.5, -16.5, 32.4), (2.0, 1.1, 0.9), mats)
-    for i in range(8):
-        imu_p.append(make_cyl(f"im_pd{i}", (18.2 + i * 1.8, -11.8, 31.3), 0.75, 1.8, 'Z', 12, mat=mats["gold"]))
+    imu_p += make_smd_cap("im_c1", (28.5, -20.5, 32.8), (2.0, 1.1, 0.9), mats)
+    imu_p += make_smd_cap("im_c2", (28.5, -16.5, 32.8), (2.0, 1.1, 0.9), mats)
+    imu_names = ["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"]
+    for i, nm in enumerate(imu_names):
+        px = 18.2 + i * 1.8
+        imu_p.append(make_cyl(f"im_pd{i}", (px, -11.8, 31.7), 0.75, 1.8, 'Z', 12, mat=mats["gold"]))
+        pins[f"imu_{nm}"] = (px, -11.8, 32.6)
     for sx_i in (-6.0, 6.0):
-        imu_p.append(make_cyl(f"im_mh_{sx_i}", (24.5 + sx_i, -29.0, 31.3), 1.4, 1.8, 'Z', 14, mat=mats["gold"]))
+        imu_p.append(make_cyl(f"im_mh_{sx_i}", (24.5 + sx_i, -29.0, 31.7), 1.4, 1.8, 'Z', 14, mat=mats["gold"]))
     out["imu"] = join_parts("INT_RBD0104_MPU6050", imu_p)
 
-    # 15) RBD-4226 1000uF 50V Electrolytic Capacitor (cylindrical printed `1000uF 50V` sleeve + aluminum top + rubber bung + leads)
+    # 15) RBD-4226 1000uF 50V Electrolytic Capacitor seated inside printed Cap_Saddle on 05_internal_deck
     cap_p = [
         make_cyl("cp_body", (0.0, 31.0, 36.5), 6.5, 20.6, 'X', 40, mat=mats["tex_cap"], uv_axis='CYL_X'),
         make_cyl("cp_top",  (10.35, 31.0, 36.5), 5.6, 0.5, 'X', 32, mat=mats["steel"]),
@@ -655,53 +724,66 @@ def build_all_realistic_hardware(cfg, mats):
         make_cyl("cp_l2",   (-12.2, 31.0, 34.0), 0.45, 4.2, 'X', 12, mat=mats["steel"]),
     ]
     out["cap"] = join_parts("INT_RBD4226_1000uF", cap_p)
+    pins["cap_+"] = (-13.8, 31.0, 39.0)
+    pins["cap_-"] = (-13.8, 31.0, 34.0)
 
-    # 16) RBD-2307 Stereo Enclosed Speaker 3W 8Ω (acoustic box + twin drivers + surrounds + protective ribs + JST header)
+    # 16) RBD-2307 3W 8Ω Enclosed Speaker seated FLUSH against inner roof (Z=71.5) between Spk_Stop_F/R with acoustic gasket
     spk_p = [
-        make_rrect_prism("sp_box", 'Z', (0.0, 23.0, ROOF_IN_Z - 8.6), 70.0, 30.0, 15.2, 3.2, 12, mat=mats["spk_body"]),
+        make_rrect_prism("sp_gsk", 'Z', (0.0, 23.0, ROOF_IN_Z - 0.45), 68.0, 28.6, 0.9, 2.8, 10, mat=mats["sensor_dark"]),
+        make_rrect_prism("sp_box", 'Z', (0.0, 23.0, ROOF_IN_Z - 8.5),  70.0, 30.0, 15.2, 3.2, 12, mat=mats["spk_body"]),
         make_cyl("sp_r1", (-17.5, 23.0, ROOF_IN_Z - 0.8), 11.8, 1.0, 'Z', 40, mat=mats["steel"]),
         make_cyl("sp_c1", (-17.5, 23.0, ROOF_IN_Z - 0.55), 10.2, 1.0, 'Z', 40, mat=mats["spk_cone"]),
         make_cyl("sp_d1", (-17.5, 23.0, ROOF_IN_Z - 0.20), 3.8, 1.0, 'Z', 28, mat=mats["ic_epoxy"]),
         make_cyl("sp_r2", ( 17.5, 23.0, ROOF_IN_Z - 0.8), 11.8, 1.0, 'Z', 40, mat=mats["steel"]),
         make_cyl("sp_c2", ( 17.5, 23.0, ROOF_IN_Z - 0.55), 10.2, 1.0, 'Z', 40, mat=mats["spk_cone"]),
         make_cyl("sp_d2", ( 17.5, 23.0, ROOF_IN_Z - 0.20), 3.8, 1.0, 'Z', 28, mat=mats["ic_epoxy"]),
-        make_box("sp_jst", (-34.0, 16.0, ROOF_IN_Z - 12.0), (4.0, 5.8, 3.6), mat=mats["led_pkg"]),
+        make_box("sp_jst", (-34.2, 16.0, ROOF_IN_Z - 12.0), (4.0, 5.8, 3.6), mat=mats["led_pkg"]),
     ]
     out["spk"] = join_parts("INT_RBD2307_Speaker", spk_p)
+    pins["spk_+"] = (-35.8, 14.5, ROOF_IN_Z - 12.0)
+    pins["spk_-"] = (-35.8, 17.5, ROOF_IN_Z - 12.0)
 
-    # 17) RBD-3973 INMP441 Omnidirectional MEMS Mic
+    # 17) RBD-3973 INMP441 Mic seated FLUSH against inner roof (Z=71.5) via acoustic gasket ring
     mic_p = [
-        make_cyl("mc_pcb",  (0.0, -4.0, ROOF_IN_Z - 2.3), 7.0, 1.6, 'Z', 32, mat=mats["pcb_black"]),
-        make_box("mc_can",  (0.0, -4.0, ROOF_IN_Z - 1.0), (4.7, 3.7, 1.2), mat=mats["gold"]),
-        make_cyl("mc_port", (0.0, -4.0, ROOF_IN_Z - 0.35), 0.72, 0.3, 'Z', 16, mat=mats["sensor_dark"]),
+        make_cyl("mc_gsk",  (0.0, -4.0, ROOF_IN_Z - 0.45), 6.4, 0.9, 'Z', 28, mat=mats["sensor_dark"]),
+        make_cyl("mc_pcb",  (0.0, -4.0, ROOF_IN_Z - 1.7),  7.0, 1.6, 'Z', 32, mat=mats["pcb_black"]),
+        make_box("mc_can",  (0.0, -4.0, ROOF_IN_Z - 0.6),  (4.7, 3.7, 1.1), mat=mats["gold"]),
+        make_cyl("mc_port", (0.0, -4.0, ROOF_IN_Z - 0.1),  0.72, 0.3, 'Z', 16, mat=mats["sensor_dark"]),
     ]
     for sx_m in (-5.2, 5.2):
         for dy_m in (-2.54, 0.0, 2.54):
-            mic_p.append(make_cyl(f"mc_p_{sx_m}_{dy_m}", (sx_m, -4.0 + dy_m, ROOF_IN_Z - 2.3), 0.65, 1.8, 'Z', 12, mat=mats["gold"]))
+            mic_p.append(make_cyl(f"mc_p_{sx_m}_{dy_m}", (sx_m, -4.0 + dy_m, ROOF_IN_Z - 1.7), 0.65, 1.8, 'Z', 12, mat=mats["gold"]))
     out["mic"] = join_parts("INT_RBD3973_INMP441", mic_p)
+    pins["mic_SD"]  = (-5.2, -4.0 + 2.54, ROOF_IN_Z - 2.6)
+    pins["mic_SCK"] = ( 5.2, -4.0 - 2.54, ROOF_IN_Z - 2.6)
+    pins["mic_WS"]  = ( 5.2, -4.0,        ROOF_IN_Z - 2.6)
 
-    # 18) RBD-1347 TTP223 Capacitive Touch
+    # 18) RBD-1347 TTP223 Touch seated FLUSH against inner roof (Z=71.5) via VHB adhesive pad
     ttp_p = [
-        make_box("tt_pcb", (25.0, -8.0, ROOF_IN_Z - 2.0), (15.0, 11.0, 1.6), mat=mats["pcb_red"], bevel_mm=0.3),
-        make_cyl("tt_pad", (25.0, -6.5, ROOF_IN_Z - 1.1), 4.2, 0.3, 'Z', 24, mat=mats["gold"]),
-        make_box("tt_ic",  (25.0, -11.5, ROOF_IN_Z - 2.9), (2.8, 2.8, 1.0), mat=mats["ic_epoxy"]),
+        make_box("tt_pad0", (25.0, -8.0, ROOF_IN_Z - 0.35), (14.0, 10.0, 0.7), mat=mats["sensor_dark"]),
+        make_box("tt_pcb",  (25.0, -8.0, ROOF_IN_Z - 1.5),  (15.0, 11.0, 1.6), mat=mats["pcb_red"], bevel_mm=0.3),
+        make_cyl("tt_pad",  (25.0, -6.5, ROOF_IN_Z - 0.65), 4.2, 0.3, 'Z', 24, mat=mats["gold"]),
+        make_box("tt_ic",   (25.0, -11.5, ROOF_IN_Z - 2.6), (2.8, 2.8, 1.0), mat=mats["ic_epoxy"]),
     ]
     for i in range(3):
-        ttp_p.append(make_cyl(f"tt_p{i}", (22.5 + i * 2.54, -12.6, ROOF_IN_Z - 2.0), 0.65, 1.8, 'Z', 12, mat=mats["gold"]))
+        ttp_p.append(make_cyl(f"tt_p{i}", (22.5 + i * 2.54, -12.6, ROOF_IN_Z - 1.5), 0.65, 1.8, 'Z', 12, mat=mats["gold"]))
     out["ttp"] = join_parts("INT_RBD1347_TTP223", ttp_p)
+    pins["ttp_IO"] = (25.04, -12.6, ROOF_IN_Z - 2.4)
 
-    # 19) 2x RBD-2323 NeoPixel 5050 WS2812B RGB LEDs
+    # 19) 2x RBD-2323 NeoPixel WS2812B LEDs seated FLUSH against diffuser flange under roof (Z=70.9)
     led_p = [
-        make_box("ws_pcb1", (-7.0, -20.0, ROOF_IN_Z - 4.0), (13.4, 11.6, 1.6), mat=mats["pcb_black"], bevel_mm=0.3),
-        make_box("ws_pcb2", ( 7.0, -20.0, ROOF_IN_Z - 4.0), (13.4, 11.6, 1.6), mat=mats["pcb_black"], bevel_mm=0.3),
-        make_box("ws_d1",   (-7.0, -20.0, ROOF_IN_Z - 2.6), (5.0, 5.0, 1.6), mat=mats["led_pkg"]),
-        make_box("ws_d2",   ( 7.0, -20.0, ROOF_IN_Z - 2.6), (5.0, 5.0, 1.6), mat=mats["led_pkg"]),
-        make_cyl("ws_c1",   (-7.0, -20.0, ROOF_IN_Z - 1.75), 1.9, 0.25, 'Z', 20, mat=mats["cyan"]),
-        make_cyl("ws_c2",   ( 7.0, -20.0, ROOF_IN_Z - 1.75), 1.9, 0.25, 'Z', 20, mat=mats["cyan"]),
+        make_box("ws_mnt",  ( 0.0, -20.0, ROOF_IN_Z - 0.8), (27.0, 11.0, 1.6), mat=mats["sensor_dark"]),
+        make_box("ws_pcb1", (-7.0, -20.0, ROOF_IN_Z - 3.6), (13.4, 11.6, 1.6), mat=mats["pcb_black"], bevel_mm=0.3),
+        make_box("ws_pcb2", ( 7.0, -20.0, ROOF_IN_Z - 3.6), (13.4, 11.6, 1.6), mat=mats["pcb_black"], bevel_mm=0.3),
+        make_box("ws_d1",   (-7.0, -20.0, ROOF_IN_Z - 2.2), (5.0, 5.0, 1.6), mat=mats["led_pkg"]),
+        make_box("ws_d2",   ( 7.0, -20.0, ROOF_IN_Z - 2.2), (5.0, 5.0, 1.6), mat=mats["led_pkg"]),
+        make_cyl("ws_c1",   (-7.0, -20.0, ROOF_IN_Z - 1.35), 1.9, 0.25, 'Z', 20, mat=mats["cyan"]),
+        make_cyl("ws_c2",   ( 7.0, -20.0, ROOF_IN_Z - 1.35), 1.9, 0.25, 'Z', 20, mat=mats["cyan"]),
     ]
     out["leds"] = join_parts("INT_2x_RBD2323_LEDs", led_p)
+    pins["led_DIN"] = (12.0, -20.0, ROOF_IN_Z - 4.4)
 
-    # 20-21) 2x RBD-0693 TCRT5000 Cliff IR Trackers (SOIC-8 LM393 with legs + blue 3362 trimmer + TCRT5000 dual optical block)
+    # 20-21) 2x RBD-0693 TCRT5000 Cliff IRs seated FLUSH in bottom 10.8 mm printed channels
     out["cliffs"] = []
     for side in (-1, 1):
         lbl = "L" if side < 0 else "R"
@@ -718,8 +800,9 @@ def build_all_realistic_hardware(cfg, mats):
         cl_p += make_soic_ic(f"cl_ic_{lbl}", (cx, -20.8, 18.2), (3.8, 5.0, 1.3), pins_per_side=4, axis='Y', mats=mats)
         cl_p += make_pin_header(f"cl_hd_{lbl}", (cx, 2.2, 17.6), 3, 2.54, 'X', pin_dir=1, mats=mats)
         out["cliffs"].append((side, join_parts(f"INT_RBD0693_Cliff_{lbl}", cl_p)))
+        pins[f"cliff_{lbl}_DO"] = (cx, 2.2, 20.2)
 
-    # 22) RBD-3162 2S 8.4V Type-C 2A Charger (textured green silkscreen + hollow USB-C + 2R2 inductor + SOIC-8 + SMD caps + LED)
+    # 22) RBD-3162 2S 8.4V Type-C 2A Charger seated between real USBC_Stop_L/R of 02_upper_shell
     usbc_collar = make_rrect_prism("ch_usbc", 'Y', (-26.0, 60.2, 49.5), 9.0, 3.3, 4.2, 1.55, 18, mat=mats["steel"])
     bool_op(usbc_collar, make_rrect_prism("ch_usbc_cav", 'Y', (-26.0, 60.9, 49.5), 8.2, 2.5, 4.4, 1.15, 18), 'DIFFERENCE', True)
     chg_p = [
@@ -734,8 +817,10 @@ def build_all_realistic_hardware(cfg, mats):
     chg_p += make_smd_cap("ch_c1", (-21.0, 48.5, 49.6), (3.0, 1.8, 1.4), mats)
     chg_p += make_smd_cap("ch_c2", (-31.0, 48.5, 49.6), (3.0, 1.8, 1.4), mats)
     out["chg"] = join_parts("INT_RBD3162_Charger", chg_p)
+    pins["chg_B+"] = (-20.0, 22.0, 48.0)
+    pins["chg_B-"] = (-32.0, 22.0, 48.0)
 
-    # 23) RBD-4501 SPDT Mini Slide Switch
+    # 23) RBD-4501 SPDT Slide Switch seated between real SW_Stop_L/R of 02_upper_shell
     sw_knob = make_box("sw_knb", (16.4, 62.0, 49.5), (2.8, 3.4, 2.8), mat=mats["trim"])
     for rx_g in (-0.7, 0.0, 0.7):
         bool_op(sw_knob, make_box(f"sw_g_{rx_g}", (16.4 + rx_g, 63.7, 49.5), (0.28, 0.5, 2.9)), 'DIFFERENCE', True)
@@ -748,13 +833,15 @@ def build_all_realistic_hardware(cfg, mats):
         make_box("sw_p3",  (21.0, 53.8, 49.5), (0.8, 3.2, 1.2), mat=mats["gold"]),
     ]
     out["sw"] = join_parts("INT_RBD4501_Switch", sw_p)
+    pins["sw_IN"]  = (18.0, 52.6, 49.5)
+    pins["sw_OUT"] = (21.0, 52.6, 49.5)
 
-    # 24) 1/4W Axial Resistors (3x 15kΩ VBAT divider + 1x 220Ω WS2812B data)
+    # 24) 1/4W Axial Resistors seated flat on 05_internal_deck (3x 15kΩ VBAT divider + 1x 220Ω WS2812B data)
     res_p = [
-        make_resistor_14w("r_vb1", (13.0, 18.0, 31.2), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb2", (15.8, 18.0, 31.2), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb3", (18.6, 18.0, 31.2), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_led", (-13.0, -18.0, 31.2), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
+        make_resistor_14w("r_vb1", (13.2, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb2", (16.0, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb3", (18.8, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_led", ( 13.2, -14.0, 30.6), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
     ]
     out["resistors"] = join_parts("INT_Resistors_15k_220", res_p)
 
@@ -784,88 +871,109 @@ def build_all_realistic_hardware(cfg, mats):
         axis='Y', sign=1, mat_head=mats["steel"], mat_shank=mats["steel"],
     )
 
+    out["pins"] = pins
     return out
 
 
-def build_morph_wires(cfg, mats, deltas_mm):
-    """Builds ALL routed wires + 20mm Kapton FPC ribbon with Shape Keys so BOTH endpoints stay 100% attached during Explode!"""
+def build_morph_wires(cfg, mats, deltas_mm, pins):
+    """Routes EVERY wire strictly from exact pin A to exact pin B along collision-free corridors with Shape Key morphing!"""
     cam_y, cam_z = cfg["cam_y"], cfg["cam_z"]
     ny, nz = cfg["ny"], cfg["nz"]
-    ROOF_IN_Z = cfg["ROOF_IN_Z"]
     AXLE_F_Y, AXLE_R_Y = cfg["AXLE_F_Y"], cfg["AXLE_R_Y"]
-    WHEEL_OD_R = cfg["WHEEL_OD_R"]
 
     def d(key):
         return Vector(deltas_mm[key])
 
     def exp_path(pts, key_a, key_b):
-        """Interpolates part explode deltas smoothly from key_a (start) to key_b (end) so wire stays 100% plugged in!"""
         da, db = d(key_a), d(key_b)
         n = len(pts)
         res = []
         for i, p in enumerate(pts):
             t = i / max(1, n - 1)
-            # Smooth Hermite blend between start-part delta and end-part delta
             s = t * t * (3.0 - 2.0 * t)
             res.append(tuple(Vector(p) + da.lerp(db, s)))
         return res
 
     wires = []
 
-    # 1) 20 mm Kapton FPC Camera Ribbon: OV2640 Camera -> ESP32-S3-CAM FPC latch
-    fpc_c = [(0.0, cam_y - 6.5 * ny, cam_z - 6.5 * nz), (0.0, -29.0, 56.0), (0.0, -24.5, 48.0), (0.0, -19.5, 45.0)]
-    wires.append(make_morph_flat_ribbon("INT_Wire_OV2640_FPC", fpc_c, exp_path(fpc_c, "cam", "esp32"), 6.6, 0.24, mats["kapton"]))
-
-    # Helper to register a morph wire tube between two named sub-assemblies
     def add_w(name, pts_c, key_a, key_b, r_mm, mkey):
         wires.append(make_morph_wire_tube(name, pts_c, exp_path(pts_c, key_a, key_b), r_mm, mats[mkey]))
 
-    # 2) LiPo <-> BMS 22 AWG power & balance wires
-    add_w("INT_W_LiPo_P",  [(12.2, 48.2, 39.2), (16.5, 48.0, 38.0), (20.2, 47.4, 34.8)], "lipo", "bms", 0.72, "wire_red")
-    add_w("INT_W_LiPo_N",  [(12.2, 52.2, 39.2), (17.5, 52.0, 31.0), (23.8, 53.0, 23.2)], "lipo", "bms", 0.72, "wire_blk")
-    add_w("INT_W_LiPo_BM", [(12.2, 50.2, 39.2), (17.8, 50.2, 33.5), (22.0, 50.2, 29.0)], "lipo", "bms", 0.55, "wire_yel")
+    # 1) 20 mm Kapton FPC Camera Ribbon: OV2640 Camera -> ESP32-S3-CAM FPC latch (clean open front cavity!)
+    fpc_c = [(0.0, cam_y - 6.5 * ny, cam_z - 6.5 * nz), (0.0, -30.5, 56.0), (0.0, -25.5, 48.0), (0.0, -19.5, 44.3)]
+    wires.append(make_morph_flat_ribbon("INT_Wire_OV2640_FPC", fpc_c, exp_path(fpc_c, "cam", "esp32"), 6.6, 0.24, mats["kapton"]))
 
-    # 3) BMS -> Charger & SPDT Switch -> MP1584EN Buck & DRV8833
-    add_w("INT_W_BMS_Chg", [(20.2, 47.4, 34.8), ( 4.0, 46.0, 43.0), (-21.0, 46.0, 48.0)], "bms", "chg", 0.68, "wire_red")
-    add_w("INT_W_BMS_Sw",  [(20.2, 47.4, 34.8), (20.0, 51.0, 42.0), ( 18.0, 53.5, 49.0)], "bms", "sw",  0.72, "wire_red")
-    add_w("INT_W_Sw_Buck", [(18.0, 53.5, 49.0), (24.0, 38.0, 42.0), ( 31.0, 11.2, 31.0)], "sw",  "mp",  0.72, "wire_red")
-    add_w("INT_W_Buck_Drv",[(31.0, 11.2, 31.0), (10.0, 22.0, 31.5), (-18.0, 10.5, 31.5)], "mp",  "drv", 0.72, "wire_red")
+    # 2) LiPo <-> BMS (all inside rear battery bay Y = 46..54, zero wall clash!)
+    add_w("INT_W_LiPo_P",  [pins["lipo_B+"], (17.0, 47.6, 36.5), pins["bms_B+"]], "lipo", "bms", 0.68, "wire_red")
+    add_w("INT_W_LiPo_BM", [pins["lipo_BM"], (17.5, 50.2, 31.5), pins["bms_BM"]], "lipo", "bms", 0.52, "wire_yel")
+    add_w("INT_W_LiPo_N",  [pins["lipo_B-"], (17.5, 52.6, 26.0), pins["bms_B-"]], "lipo", "bms", 0.68, "wire_blk")
 
-    # 4) 5V Buck -> 1000uF Cap -> ESP32-S3, MAX98357A, MPU6050 + Star Ground
-    add_w("INT_W_5V_Cap",  [(18.0, 11.2, 31.0), ( 6.0, 23.0, 34.0), (-12.2, 31.0, 39.0)], "mp",  "cap",   0.70, "wire_red")
-    add_w("INT_W_5V_ESP",  [(-12.2, 31.0, 39.0),(-14.0, 18.0, 42.0),(-12.0, 12.0, 44.5)], "cap", "esp32", 0.62, "wire_red")
-    add_w("INT_W_5V_IMU",  [(18.0, -7.2, 31.0), (20.0, -9.8, 32.0), ( 20.0,-11.8, 32.0)], "mp",  "imu",   0.52, "wire_red")
-    add_w("INT_W_5V_Amp",  [(-12.0,-10.0, 44.5),(-17.5,-11.0, 37.5),(-21.0,-11.6, 32.5)], "esp32","amp",  0.52, "wire_red")
-    add_w("INT_W_GND_Cap", [(31.0, -7.2, 31.0), ( 8.0, 25.0, 32.5), (-12.2, 31.0, 34.0)], "mp",  "cap",   0.70, "wire_blk")
-    add_w("INT_W_GND_Drv", [(-12.2, 31.0, 34.0),(-20.0, 18.0, 32.0),(-31.0, 10.0, 32.0)], "cap", "drv",   0.68, "wire_blk")
+    # 3) BMS P+/P- -> SPDT Switch & USB-C Charger (routed cleanly ABOVE LiPo Z=43.5 & THROUGH Batt_Wire_Notch!)
+    add_w("INT_W_BMS_Sw",   [pins["bms_P+"], (23.0, 50.5, 42.5), (19.0, 52.0, 46.5), pins["sw_IN"]], "bms", "sw", 0.68, "wire_red")
+    add_w("INT_W_BMS_ChgP", [pins["bms_P+"], (20.0, 44.5, 43.2), (-15.0, 44.5, 43.2), (-18.0, 26.0, 45.5), pins["chg_B+"]], "bms", "chg", 0.60, "wire_red")
+    add_w("INT_W_BMS_ChgN", [pins["bms_P-"], (22.0, 42.0, 24.5), (16.0, 39.2, 26.5), (-35.5, 36.0, 34.0), (-35.5, 24.0, 46.0), pins["chg_B-"]], "bms", "chg", 0.60, "wire_blk")
 
-    # 5) Shared I2C (Yellow SCL + Green SDA: ESP32 -> MPU6050 & VL53L0X)
-    add_w("INT_W_I2C_SCL", [(12.0, -8.0, 44.5), (19.0, -11.0, 38.0), (21.8, -11.8, 32.2)], "esp32", "imu", 0.46, "wire_yel")
-    add_w("INT_W_I2C_SDA", [(12.0,-10.5, 44.5), (20.5, -11.5, 38.0), (23.6, -11.8, 32.2)], "esp32", "imu", 0.46, "wire_grn")
-    add_w("INT_W_ToF_I2C", [(12.0,-14.0, 44.5), (12.0, -24.0, 52.0), (10.6, cam_y - 4.6 * ny, (cam_z - 3.6 * nz) - 3.8)], "esp32", "tof", 0.46, "wire_yel")
+    # 4) SPDT Switch OUT -> MP1584EN IN+ -> DRV8833 VM (routed along right wall corridor & behind cap — ZERO clash!)
+    add_w("INT_W_Sw_Buck",  [pins["sw_OUT"], (34.5, 48.0, 46.5), (34.5, 16.0, 36.0), pins["mp_IN+"]], "sw", "mp", 0.68, "wire_red")
+    add_w("INT_W_Buck_Drv", [pins["mp_IN+"], (31.0, 15.0, 33.0), (14.5, 15.0, 33.0), (-14.5, 15.0, 33.0), (-31.0, 15.0, 34.5), pins["drv_VM"]], "mp", "drv", 0.65, "wire_red")
 
-    # 6) SPI Display Bundle (ESP32 -> 1.69" IPS 8-pin header)
-    add_w("INT_W_SPI_1", [(-12.0,-16.0, 44.5), (-8.0,-28.0, 39.0), (-4.0, cfg["ips_y"] - 9.0 * ny, (cfg["ips_z"] - 6.4 * nz) - 12.4)], "esp32", "disp", 0.46, "wire_blu")
-    add_w("INT_W_SPI_2", [(-12.0,-18.5, 44.5), (-5.0,-28.5, 38.5), (-1.5, cfg["ips_y"] - 9.0 * ny, (cfg["ips_z"] - 6.4 * nz) - 12.4)], "esp32", "disp", 0.46, "wire_org")
-    add_w("INT_W_SPI_3", [(-12.0,-21.0, 44.5), (-2.0,-29.0, 38.0), ( 1.5, cfg["ips_y"] - 9.0 * ny, (cfg["ips_z"] - 6.4 * nz) - 12.4)], "esp32", "disp", 0.46, "wire_wht")
+    # 5) 5V Buck OUT+ -> 1000uF Cap+ -> ESP32 5V & MPU6050 VCC & MAX98357A VIN (exact pins!)
+    add_w("INT_W_5V_Cap", [pins["mp_OUT+"], (33.5, -7.2, 34.5), (33.5, 23.0, 38.5), (-13.8, 23.0, 39.0), pins["cap_+"]], "mp", "cap", 0.65, "wire_red")
+    add_w("INT_W_5V_ESP", [pins["cap_+"], (-15.5, 26.0, 40.5), (-15.5, 24.0, 42.6), esp_pin_xyz("5V")], "cap", "esp32", 0.58, "wire_red")
+    add_w("INT_W_5V_IMU", [pins["mp_OUT+"], (24.0, -9.0, 33.2), (18.2, -9.8, 33.2), pins["imu_VCC"]], "mp", "imu", 0.48, "wire_red")
+    add_w("INT_W_5V_Amp", [esp_pin_xyz("5V"), (-15.5, 20.0, 40.0), (-15.5, -9.5, 36.5), pins["amp_VIN"]], "esp32", "amp", 0.48, "wire_red")
 
-    # 7) I2S Audio (ESP32 -> MAX98357A) + Speaker Twisted Pair (MAX98357A -> RBD-2307 Speaker)
-    add_w("INT_W_I2S_1",   [(-12.0, -5.0, 44.5), (-18.0, -8.5, 37.5), (-24.5,-11.6, 32.5)], "esp32", "amp", 0.46, "wire_prp")
-    add_w("INT_W_I2S_2",   [(-12.0, -2.5, 44.5), (-19.5, -8.0, 37.0), (-26.8,-11.6, 32.5)], "esp32", "amp", 0.46, "wire_yel")
-    add_w("INT_W_Spk_R",   [(-26.4,-25.8, 35.5), (-32.0, -6.0, 48.0), (-34.0, 16.0, ROOF_IN_Z - 12.0)], "amp", "spk", 0.55, "wire_red")
-    add_w("INT_W_Spk_B",   [(-22.6,-25.8, 35.5), (-30.5, -5.0, 48.0), (-33.0, 16.0, ROOF_IN_Z - 12.0)], "amp", "spk", 0.55, "wire_blk")
+    # 6) Star Ground (MP1584EN OUT- -> 1000uF Cap- -> DRV8833 GND -> ESP32 GND_L)
+    add_w("INT_W_GND_Cap", [pins["mp_OUT-"], (15.5, 16.0, 32.8), (-13.8, 24.5, 34.0), pins["cap_-"]], "mp", "cap", 0.65, "wire_blk")
+    add_w("INT_W_GND_Drv", [pins["cap_-"], (-16.5, 26.0, 34.5), (-32.5, 16.0, 34.5), pins["drv_GND"]], "cap", "drv", 0.60, "wire_blk")
+    add_w("INT_W_GND_ESP", [pins["cap_-"], (-15.5, 29.0, 37.5), (-15.5, 26.7, 42.6), esp_pin_xyz("GND_L")], "cap", "esp32", 0.58, "wire_blk")
 
-    # 8) Motor Leads (DRV8833 -> all 4 N20 rear tabs)
-    add_w("INT_W_MFL", [(-31.0, -4.0, 32.0), (-19.0,-14.0, 26.5), (-12.5, AXLE_F_Y, WHEEL_OD_R + 1.4)], "drv", "n20_L", 0.50, "wire_red")
-    add_w("INT_W_MRL", [(-31.0,  6.0, 32.0), (-19.0, 18.0, 26.5), (-12.5, AXLE_R_Y, WHEEL_OD_R + 1.4)], "drv", "n20_L", 0.50, "wire_blk")
-    add_w("INT_W_MFR", [(-18.0, -4.0, 32.0), (  2.0,-14.0, 26.5), ( 12.5, AXLE_F_Y, WHEEL_OD_R + 1.4)], "drv", "n20_R", 0.50, "wire_red")
-    add_w("INT_W_MRR", [(-18.0,  6.0, 32.0), (  2.0, 18.0, 26.5), ( 12.5, AXLE_R_Y, WHEEL_OD_R + 1.4)], "drv", "n20_R", 0.50, "wire_blk")
+    # 7) Exact DRV8833 Control Signals from ESP32-S3 (GPIO 45/46 AIN1/AIN2, GPIO 41/42 BIN1/BIN2)
+    add_w("INT_W_AIN1", [esp_pin_xyz("GPIO45"), (14.2, 8.9, 39.0), (-14.8, 8.9, 36.8), pins["drv_AIN1"]], "esp32", "drv", 0.42, "wire_yel")
+    add_w("INT_W_AIN2", [esp_pin_xyz("GPIO46"), (-15.2, 6.4, 38.5), pins["drv_AIN2"]], "esp32", "drv", 0.42, "wire_org")
+    add_w("INT_W_BIN1", [esp_pin_xyz("GPIO41"), (14.2, -11.4, 38.0), (-14.8, -11.4, 36.0), (-16.2, 2.0, 35.8), pins["drv_BIN1"]], "esp32", "drv", 0.42, "wire_blu")
+    add_w("INT_W_BIN2", [esp_pin_xyz("GPIO42"), (14.2, -14.0, 37.2), (-14.8, -14.0, 35.2), (-16.2, 4.5, 35.2), pins["drv_BIN2"]], "esp32", "drv", 0.42, "wire_grn")
 
-    # 9) Roof Sensor Harness (ESP32 -> INMP441, TTP223, 2x WS2812B) + Cliff IR leads
-    add_w("INT_W_Mic", [( 10.0, -6.0, 47.0), (  4.0, -6.0, 58.0), ( 0.0,  -4.0, ROOF_IN_Z - 3.0)], "esp32", "roof", 0.44, "wire_blu")
-    add_w("INT_W_TTP", [( 12.0,-12.0, 47.0), ( 19.0,-12.0, 58.0), (25.0, -12.6, ROOF_IN_Z - 2.8)], "esp32", "roof", 0.44, "wire_org")
-    add_w("INT_W_LED", [(-12.0,-14.0, 47.0), (-10.0,-18.0, 58.0), (-7.0, -20.0, ROOF_IN_Z - 4.4)], "esp32", "roof", 0.46, "wire_grn")
-    add_w("INT_W_CLL", [( -6.2,  2.2, 18.0), ( -6.2,  3.5, 31.0), (-12.0,  2.0, 44.5)], "cliff_L", "esp32", 0.44, "wire_org")
-    add_w("INT_W_CLR", [(  6.2,  2.2, 18.0), (  6.2,  3.5, 31.0), ( 12.0,  2.0, 44.5)], "cliff_R", "esp32", 0.44, "wire_blu")
+    # 8) Shared Wire1 I2C Bus (EXACT GPIO 20 SCL yellow + GPIO 19 SDA green -> MPU6050 & VL53L0X!)
+    p_scl = esp_pin_xyz("GPIO20")
+    p_sda = esp_pin_xyz("GPIO19")
+    add_w("INT_W_I2C_SCL_IMU", [p_scl, (15.5, p_scl[1], 39.5), (21.8, -9.5, 36.0), pins["imu_SCL"]], "esp32", "imu", 0.44, "wire_yel")
+    add_w("INT_W_I2C_SDA_IMU", [p_sda, (16.5, p_sda[1], 38.5), (23.6, -9.5, 35.0), pins["imu_SDA"]], "esp32", "imu", 0.44, "wire_grn")
+    add_w("INT_W_I2C_SCL_ToF", [p_scl, (15.5, p_scl[1], 47.0), (14.5, -24.0, 50.0), pins["tof_SCL"]], "esp32", "tof", 0.44, "wire_yel")
+    add_w("INT_W_I2C_SDA_ToF", [p_sda, (16.5, p_sda[1], 46.2), (15.8, -24.0, 49.2), pins["tof_SDA"]], "esp32", "tof", 0.44, "wire_grn")
+
+    # 9) ST7789V2 IPS Display SPI Bus (EXACT GPIO 39 SCL, GPIO 38 SDA, GPIO 0 DC, RST -> Display 8-pin header!)
+    add_w("INT_W_TFT_SCL", [esp_pin_xyz("GPIO39"), (14.8, -6.3, 41.0), ( 4.0, -29.5, 37.5), pins["tft_SCL"]], "esp32", "disp", 0.42, "wire_blu")
+    add_w("INT_W_TFT_SDA", [esp_pin_xyz("GPIO38"), (14.8, -3.8, 40.2), ( 1.5, -29.5, 36.5), pins["tft_SDA"]], "esp32", "disp", 0.42, "wire_org")
+    add_w("INT_W_TFT_DC",  [esp_pin_xyz("GPIO0"),  (14.8,  6.4, 39.4), ( 6.5, -29.5, 35.5), pins["tft_DC"]],  "esp32", "disp", 0.42, "wire_wht")
+    add_w("INT_W_TFT_RES", [esp_pin_xyz("RST"),   (-14.5, -21.6, 40.5), (-3.8, -29.5, 36.5), pins["tft_RES"]], "esp32", "disp", 0.42, "wire_prp")
+
+    # 10) Full-Duplex I2S Audio (EXACT GPIO 21 LRC, GPIO 47 BCLK, GPIO 40 DIN -> MAX98357A!)
+    add_w("INT_W_I2S_LRC",  [esp_pin_xyz("GPIO21"), (14.5, 16.5, 38.2), (-15.5, -6.0, 38.2), pins["amp_LRC"]],  "esp32", "amp", 0.42, "wire_prp")
+    add_w("INT_W_I2S_BCLK", [esp_pin_xyz("GPIO47"), (14.5, 14.0, 37.4), (-15.5, -7.2, 37.4), pins["amp_BCLK"]], "esp32", "amp", 0.42, "wire_yel")
+    add_w("INT_W_I2S_DIN",  [esp_pin_xyz("GPIO40"), (14.5, -8.9, 36.6), (-15.5, -8.4, 36.6), pins["amp_DIN"]],  "esp32", "amp", 0.42, "wire_blu")
+
+    # 11) Speaker Twisted Pair (MAX98357A green terminal -> outer left wall corridor X=-35.8 -> Speaker JST! ZERO clash!)
+    add_w("INT_W_Spk_R", [pins["amp_SPK+"], (-35.8, -26.5, 35.5), (-35.8, 12.0, 51.0), pins["spk_+"]], "amp", "spk", 0.54, "wire_red")
+    add_w("INT_W_Spk_B", [pins["amp_SPK-"], (-34.6, -27.5, 35.0), (-34.6, 14.0, 50.5), pins["spk_-"]], "amp", "spk", 0.54, "wire_blk")
+
+    # 12) 4x N20 Motor Leads (DRV8833 AOUT/BOUT -> routed STRICTLY THROUGH center Deck_Wire_Slot -> N20 rear tabs!)
+    add_w("INT_W_MFL", [pins["drv_AOUT1"], (-31.0, -4.5, 35.5), (-5.0, -4.5, 31.5), (-5.0, -4.5, 25.0), (-10.0, AXLE_F_Y, 23.4), pins["n20_F_L_+"]], "drv", "n20_L", 0.48, "wire_red")
+    add_w("INT_W_MRL", [pins["drv_AOUT2"], (-31.0, -2.0, 35.5), (-3.5,  6.0, 31.5), (-3.5,  6.0, 25.0), (-10.0, AXLE_R_Y, 23.4), pins["n20_R_L_-"]], "drv", "n20_L", 0.48, "wire_blk")
+    add_w("INT_W_MFR", [pins["drv_BOUT1"], (-31.0,  3.1, 35.5), ( 3.5, -4.5, 31.5), ( 3.5, -4.5, 25.0), ( 10.0, AXLE_F_Y, 23.4), pins["n20_F_R_+"]], "drv", "n20_R", 0.48, "wire_red")
+    add_w("INT_W_MRR", [pins["drv_BOUT2"], (-31.0,  0.5, 35.5), ( 5.0,  6.0, 31.5), ( 5.0,  6.0, 25.0), ( 10.0, AXLE_R_Y, 23.4), pins["n20_R_R_-"]], "drv", "n20_R", 0.48, "wire_blk")
+
+    # 13) Roof Sensor Harness (EXACT GPIO 3 INMP441 SD, GPIO 14 TTP223 I/O, GPIO 48 WS2812B DIN -> open front-upper air bay!)
+    p_g3  = esp_pin_xyz("GPIO3")
+    p_g14 = esp_pin_xyz("GPIO14")
+    p_g48 = esp_pin_xyz("GPIO48")
+    add_w("INT_W_Mic_SD", [p_g3,  (-14.5, p_g3[1], 49.0), (-9.0, -4.0, 61.0), pins["mic_SD"]],  "esp32", "roof", 0.42, "wire_blu")
+    add_w("INT_W_TTP_IO", [p_g14, (-14.5, p_g14[1], 49.5), (18.0, -12.6, 56.0), pins["ttp_IO"]], "esp32", "roof", 0.42, "wire_org")
+    add_w("INT_W_LED_DI", [p_g48, ( 14.5, p_g48[1], 49.5), (14.5, -20.0, 60.0), pins["led_DIN"]], "esp32", "roof", 0.44, "wire_grn")
+
+    # 14) 2x TCRT5000 Cliff IR Ladder (strictly through Deck_Wire_Slot -> EXACT ESP32 GPIO 2!)
+    p_g2 = esp_pin_xyz("GPIO2")
+    add_w("INT_W_CLL", [pins["cliff_L_DO"], (-5.5, 2.2, 24.0), (-2.0, 2.2, 31.0), (14.0, -16.5, 39.5), p_g2], "cliff_L", "esp32", 0.42, "wire_org")
+    add_w("INT_W_CLR", [pins["cliff_R_DO"], ( 5.5, 2.2, 24.0), ( 2.0, 2.2, 31.0), (14.5, -16.5, 39.5), p_g2], "cliff_R", "esp32", 0.42, "wire_blu")
 
     return wires

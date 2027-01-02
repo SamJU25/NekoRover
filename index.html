@@ -428,6 +428,16 @@
       color: var(--ink-secondary);
     }
 
+    .callout-wire {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid var(--hairline);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      line-height: 1.45;
+      color: var(--ink);
+    }
+
     /* Scrollable numbered assembly guide drawer */
     .parts-panel {
       position: fixed;
@@ -552,7 +562,7 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.2 · 24 Parts</div>
+      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.3 · 24 Parts</div>
     </div>
 
     <div class="top-actions">
@@ -603,13 +613,14 @@
     </div>
     <div id="calloutTitle" class="callout-title">Part title</div>
     <div id="calloutNote" class="callout-note">Assembly instruction</div>
+    <div id="calloutWire" class="callout-wire"></div>
   </div>
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=62"
+    src="cad/neko_rover_web.glb?v=63"
     poster="renders/hero.png"
-    alt="NekoRover 4WD v6.2 3D Model with all 24 numbered parts, 13 screws, and connected wiring"
+    alt="NekoRover 4WD v6.3 3D Model with all 24 numbered parts, 13 screws, and exact pin-to-pin wiring"
     camera-controls
     auto-rotate
     auto-rotate-delay="1400"
@@ -678,6 +689,7 @@
     const calloutSku = document.getElementById("calloutSku");
     const calloutTitle = document.getElementById("calloutTitle");
     const calloutNote = document.getElementById("calloutNote");
+    const calloutWire = document.getElementById("calloutWire");
     const isPortraitMobile = () => window.innerWidth < 600;
 
     let calloutData = [];
@@ -698,6 +710,8 @@
         calloutSku.textContent = part.sku;
         calloutTitle.textContent = part.title;
         calloutNote.textContent = part.note;
+        calloutWire.textContent = part.wiring || "";
+        calloutWire.style.display = part.wiring ? "block" : "none";
         calloutCard.classList.add("open");
         if (focusCamera) {
           if (activeMode === "shell") setMode("exploded");
@@ -738,7 +752,7 @@
       }
     }
 
-    fetch("cad/part_callouts.json?v=62")
+    fetch("cad/part_callouts.json?v=63")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !Array.isArray(data.parts)) return;

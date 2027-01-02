@@ -151,6 +151,7 @@ mats = {
     "led_pkg":     make_pbr_mat("LED_5050_White",    (0.88, 0.89, 0.90, 1.0),   rough=0.30, spec=0.35),
     "tft_back":    make_pbr_mat("TFT_Backplate",     (0.58, 0.62, 0.66, 1.0),   rough=0.34, metallic=0.82),
     # Crisp silkscreen & component label textured materials (packed into .glb!)
+    "tex_esp_pcb": make_tex_mat("Tex_ESP32_PCB",     "pcb_esp32_top.png", rough=0.40),
     "tex_esp_rf":  make_tex_mat("Tex_ESP32_RF",      "esp32_rf.png",     rough=0.28, metallic=0.78),
     "tex_lipo":    make_tex_mat("Tex_LiPo_Label",    "lipo_label.png",   rough=0.30, metallic=0.65),
     "tex_cap":     make_tex_mat("Tex_Cap_1000uF",    "cap_sleeve.png",   rough=0.24, coat=0.25),
@@ -251,61 +252,28 @@ s_cam  = s_face + 16.0
 cam_y  = -47.0 + uy_f * s_cam
 cam_z  =  19.5 + uz_f * s_cam
 
-chassis_black = append_from_assembly("01_chassis_base", "Rover_Black_Chassis", mat_charcoal)
-int_deck      = append_from_assembly("05_internal_deck", "INT_Internal_Deck", mats["deck"])
-
-outer_yz = [(-43.5, GROUND_Z), (56.0, GROUND_Z), (62.0, 15.5), (62.0, 65.0), (53.5, ROOF_Z), (-34.0, ROOF_Z), (-47.0, 19.5)]
-inner_yz = [(-40.0, GROUND_Z + 2.6), (53.5, GROUND_Z + 2.6), (59.0, 16.5), (59.0, 63.5), (51.5, ROOF_IN_Z), (-31.8, ROOF_IN_Z), (-43.6, 20.5)]
-shell_white = make_profile_extrude_x("Rover_White_Shell", outer_yz, BODY_W_MM, bevel_mm=4.2, mat=mat_white, taper_top_mm=2.4)
-bool_op(shell_white, make_profile_extrude_x("Inner_Cav", inner_yz, BODY_W_MM - 2 * WALL_MM, bevel_mm=2.0, taper_top_mm=1.8), 'DIFFERENCE', True)
-bool_op(shell_white, make_box("Cut_Lo", (0, 0, SPLIT_Z - 50.0), (200, 200, 100)), 'DIFFERENCE', True)
-
-# ===================== 2. FRONT VISOR BEZEL + NATURAL ROUNDED SQUIRCLE CYAN EYES =====================
-bool_op(shell_white, make_rrect_prism("Visor_Cut", 'Y', (0, face_y - 1.0 * ny, face_z - 1.0 * nz),
-                                      57.0, 45.4, 10.0, 7.6, arc_segs=18, rot=(-FACE_TILT_RAD, 0, 0)), 'DIFFERENCE', True)
-visor_bezel = make_rrect_prism("Front_Visor_Bezel", 'Y', (0, face_y + 0.85 * ny, face_z + 0.85 * nz),
-                               60.2, 48.6, 1.3, 8.6, arc_segs=20, mat=mat_bezel_pla, rot=(-FACE_TILT_RAD, 0, 0))
-bool_op(visor_bezel, make_rrect_prism("Bezel_IPS_Win", 'Y', (0, ips_y + 0.5 * ny, ips_z + 0.5 * nz),
-                                      33.0, 28.4, 8.0, 5.0, arc_segs=20, rot=(-FACE_TILT_RAD, 0, 0)), 'DIFFERENCE', True)
-bool_op(visor_bezel, make_rrect_prism("Bezel_Cam_Win", 'Y', (0, cam_y + 0.5 * ny, cam_z + 0.5 * nz),
-                                      32.0, 7.8, 8.0, 3.6, arc_segs=16, rot=(-FACE_TILT_RAD, 0, 0)), 'DIFFERENCE', True)
-apply_sharp_flats(visor_bezel, angle_deg=30.0)
+# Append ALL 6 REAL 3D-printed STL parts directly from v6.0 assembly (100% 1:1 with printed supports, stops, bosses & ledges!)
+chassis_black = append_from_assembly("01_chassis_base",       "Rover_Black_Chassis", mat_charcoal)
+shell_white   = append_from_assembly("02_upper_shell",        "Rover_White_Shell",   mat_white)
+batt_door     = append_from_assembly("03_battery_door",       "Rear_Battery_Door",   mat_door_pla)
+visor_bezel   = append_from_assembly("04_visor_bezel_frame",  "Front_Visor_Bezel",   mat_bezel_pla)
+int_deck      = append_from_assembly("05_internal_deck",      "INT_Internal_Deck",   mats["deck"])
+top_diffuser  = append_from_assembly("06_top_light_diffuser", "Top_Bar_Diffuser",    mat_led_bar)
 
 visor_glass = make_rrect_prism("IPS_169_Glass", 'Y', (0, ips_y - 0.65 * ny, ips_z - 0.65 * nz),
                                34.6, 30.0, 1.0, 5.2, arc_segs=20, mat=mat_visor, rot=(-FACE_TILT_RAD, 0, 0))
 apply_sharp_flats(visor_glass, angle_deg=30.0)
 
-# Natural / Neutral rounded squircle eyes (matching exact 72x80 firmware proportion, NOT happy arcs!)
+# Natural / Neutral rounded squircle eyes (matching exact 72x80 firmware proportion)
 eye_rig = bpy.data.objects.new("Eye_Rig", None)
 bpy.context.collection.objects.link(eye_rig)
 eye_rig.location = (0, (ips_y + 0.05 * ny) * MM, (ips_z + 0.05 * nz) * MM)
 eye_rig.rotation_euler = (-FACE_TILT_RAD, 0, 0)
 eye_objs = []
 for side in (-1, 1):
-    # 9.6 mm W x 10.6 mm H squircle with 3.2 mm corner radius, 13.8 mm center-to-center IPD
     eo = make_rrect_prism(f"Eye_Arc_{side}", 'Y', (side * 6.9, 0.0, -0.4), 9.6, 10.6, 0.42, 3.2, arc_segs=16, mat=mat_cyan)
     eo.parent = eye_rig
     eye_objs.append(eo)
-
-# ===================== 3. TOP ROOF & REAR PANEL CUTOUTS =====================
-bool_op(shell_white, make_rrect_prism("Top_Bar_Cut", 'Z', (0, -20.0, ROOF_Z - 1.3), 29.0, 4.8, 6.0, 2.2), 'DIFFERENCE', True)
-top_diffuser = make_rrect_prism("Top_Bar_Diffuser", 'Z', (0, -20.0, ROOF_Z - 0.95), 28.5, 4.3, 1.2, 2.0, mat=mat_led_bar)
-apply_sharp_flats(top_diffuser, angle_deg=30.0)
-
-bool_op(shell_white, make_cyl("Mic_Hole", (0, -4.0, ROOF_Z - 1.5), 1.15, 6.0, 'Z', 20), 'DIFFERENCE', True)
-for dy_s in (-10.0, -6.0, -2.0, 2.0, 6.0, 10.0):
-    bool_op(shell_white, make_rrect_prism(f"Roof_Spk_Slot_{dy_s}", 'Z', (0.0, 23.0 + dy_s, ROOF_Z - 1.3), 40.0, 2.0, 6.0, 0.9), 'DIFFERENCE', True)
-
-bool_op(shell_white, make_box("Rear_Batt_Cut", (0, 61.0, 30.0), (60.0, 8.0, 27.0)), 'DIFFERENCE', True)
-bool_op(shell_white, make_box("Rear_Tab_Recess", (0, 61.2, 45.8), (11.0, 3.4, 5.8)), 'DIFFERENCE', True)
-bool_op(shell_white, make_rrect_prism("Rear_USBC_Cut", 'Y', (-26.0, 61.0, 49.5), 14.0, 8.2, 8.0, 2.6), 'DIFFERENCE', True)
-bool_op(shell_white, make_cyl("Rear_Charge_LED_Hole", (-18.5, 61.0, 49.5), 1.15, 8.0, 'Y', 24), 'DIFFERENCE', True)
-bool_op(shell_white, make_rrect_prism("Rear_SW_Cut", 'Y', (18.0, 61.0, 49.5), 11.0, 4.8, 8.0, 1.8), 'DIFFERENCE', True)
-
-batt_door = make_rrect_prism("Rear_Battery_Door", 'Y', (0, 60.8, 30.1), 59.2, 26.4, 2.2, 2.4, mat=mat_door_pla)
-bool_op(batt_door, make_box("Door_Top_Tab", (0, 60.8, 45.2), (10.0, 2.2, 6.0), mat=mat_door_pla), 'UNION', True)
-bool_op(batt_door, make_cyl("Door_M2_Hole", (0, 60.8, 45.8), 1.15, 6.0, 'Y', 18), 'DIFFERENCE', True)
-apply_sharp_flats(batt_door, angle_deg=30.0)
 
 # ===================== 4. 4x REAL 44x18 mm RBD-1069 RUBBER WHEELS =====================
 def make_lathe_x(name, wx_mm, ay_mm, az_mm, profile_xr, segs=96, mat=None):
@@ -335,9 +303,6 @@ def make_lathe_x(name, wx_mm, ay_mm, az_mm, profile_xr, segs=96, mat=None):
 wheel_groups = {}
 for axle_tag, ay in (("F", AXLE_F_Y), ("R", AXLE_R_Y)):
     for side in (-1, 1):
-        relief = make_cyl(f"Wheel_Relief_{axle_tag}_{side}", (side * 42.6, ay, WHEEL_OD_R), WHEEL_OD_R + 2.2, 4.0, 'X', 64)
-        bool_op(shell_white, relief, 'DIFFERENCE', True)
-
         wx = side * WHEEL_X_MM
         s = float(side)
         tire_prof = [(-9.0,14.9),(-9.0,18.6),(-8.6,19.6),(-7.8,20.3),(7.8,20.3),(8.6,19.6),(9.0,18.6),(9.0,14.9)]
@@ -427,8 +392,8 @@ D = {
     "wheel_R":  ( 38.0,   0.0,   0.0),
 }
 
-# Build ALL 29 morph-target animated wires & FPC ribbon (0% detached at any explode factor!)
-morph_wires = hwp.build_morph_wires(cfg, mats, D)
+# Build ALL morph-target animated wires from EXACT pin coordinates along collision-free corridors!
+morph_wires = hwp.build_morph_wires(cfg, mats, D, hw["pins"])
 
 # ===================== 6. FLATTEN HIERARCHY, APPLY TRANSFORMS & PRESERVE SILKSCREEN UVs =====================
 bpy.context.view_layer.update()
@@ -548,45 +513,45 @@ def obj_center_mm(obj):
     return (c.x / MM, c.y / MM, c.z / MM)
 
 callout_specs = [
-    ( 1, "01_chassis_base",    "STL #1",   "Chassis Base (Black PLA+)",         "Mount 4× N20 motors & slide 2× cliff IRs into 10.8 mm channels", chassis_black, "chassis"),
-    ( 2, "02_upper_shell",     "STL #2",   "Upper Shell (White PLA+)",          "Lowers onto chassis; fastened from below with 4× M2.5×8 screws", shell_white,   "shell"),
-    ( 3, "03_battery_door",    "STL #3",   "Rear Battery Door (Black PLA+)",    "Closes rear LiPo bay with 1× M2×6 screw",                        batt_door,     "door"),
-    ( 4, "04_visor_bezel",     "STL #4",   "Front Visor Bezel (Black PLA+)",    "Holds 1.69\" IPS display, OV2640 camera & VL53L0X ToF",          visor_bezel,   "bezel"),
-    ( 5, "05_internal_deck",   "STL #5",   "Internal Deck (Grey PLA+)",         "Clamps N20 cradles with 8× M2×6 screws; carries main boards",    int_deck,      "deck"),
-    ( 6, "06_top_diffuser",    "STL #6",   "Top Light Diffuser (White 10%)",    "Diffuses 2× WS2812B RGB LEDs cleanly through roof slot",         top_diffuser,  "diffuser"),
-    ( 7, "RBD-2789",           "RBD-2789", "ESP32-S3-CAM N16R8",                "Slides lengthwise in deck rails, dual USB-C facing rear",        hw["esp32"],   "esp32"),
-    ( 8, "RBD-3802",           "RBD-3802", "1.69\" ST7789V2 IPS Display",       "Seats into rear bezel guide rails (48.6 mm gap), 8-pin SPI",     hw["disp"],    "disp"),
-    ( 9, "OV2640",             "Bundled",  "OV2640 Camera + 20 mm FPC",         "Centers in upper visor window; Kapton ribbon to ESP32 FPC",      hw["cam"],     "cam"),
-    (10, "RBD-3099",           "RBD-3099", "VL53L0X Laser ToF Sensor",          "Mounts beside OV2640 on shared Wire1 I2C (GPIO 19/20)",          hw["tof"],     "tof"),
-    (11, "RBD-0951",           "RBD-0951", "4× N20 6V 200RPM Motors",           "Drop into chassis cradles; left/right pairs wired in parallel",  hw["n20s"][1][1], "n20_R"),
-    (12, "RBD-1069",           "RBD-1069", "4× 44×18 mm Rubber Wheels",         "Press onto N20 3 mm D-shafts after closing upper shell",         wheel_groups[("F", 1)][1][0], "wheel_R"),
-    (13, "RBD-3456",           "RBD-3456", "DRV8833 Dual Motor Driver",         "Left-rear deck wing; VM powered directly from 2S VBAT+",         hw["drv"],     "drv"),
-    (14, "RBD-1769",           "RBD-1769", "Mini MP1584EN 5V Buck",             "Right-rear deck wing; trim to exact 5.00 V BEFORE wiring ESP32", hw["mp"],      "mp"),
-    (15, "RBD-2919",           "RBD-2919", "MAX98357A I2S 3W Amp",              "Left-front deck wing; green screw terminal to 3W speaker",       hw["amp"],     "amp"),
-    (16, "RBD-0104",           "RBD-0104", "GY-521 MPU-6050 6-DOF IMU",         "Right-front deck wing on 1–2 mm foam tape (no pin headers!)",    hw["imu"],     "imu"),
-    (17, "RBD-4226",           "RBD-4226", "1000µF 50V Buffer Capacitor",       "Horizontal in rear deck saddle across 5V & GND rail",            hw["cap"],     "cap"),
-    (18, "RBD-2307",           "RBD-2307", "3W 8Ω Enclosed Speaker",            "Seats between roof stops under 6-slot acoustic grille",          hw["spk"],     "spk"),
-    (19, "RBD-3973",           "RBD-3973", "INMP441 I2S MEMS Mic",              "Adheres under roof acoustic pinhole (tie L/R to GND)",           hw["mic"],     "roof"),
-    (20, "RBD-1347",           "RBD-1347", "TTP223 Capacitive Touch",           "Adheres under inner roof right side (GPIO 14 active HIGH)",      hw["ttp"],     "roof"),
-    (21, "RBD-2323",           "RBD-2323", "2× WS2812B RGB LEDs",               "Side-by-side under diffuser; GPIO 48 via 220 Ω resistor",        hw["leds"],    "roof"),
-    (22, "RBD-0693",           "RBD-0693", "2× TCRT5000 Cliff IR Sensors",      "Slide into 10.8 mm bottom channels; power from 3.3 V ONLY",      hw["cliffs"][0][1], "cliff_L"),
-    (23, "RBD-1073",           "RBD-1073", "2× 600mAh 25C LiPo + 5A BMS",       "2S pack + RBD-3448 round BMS (55°) in rear battery bay",         hw["lipo"],    "lipo"),
-    (24, "RBD-3162",           "RBD-3162", "2S Type-C Charger + SPDT Switch",   "Rear upper I/O strip (Z=49.5 mm) below speaker, zero clash",     hw["chg"],     "chg"),
+    ( 1, "01_chassis_base",    "STL #1",   "Chassis Base (Black PLA+)",         "Mount 4× N20 motors & slide 2× cliff IRs into 10.8 mm channels",       "Fasteners: 4× M2.5×8 bottom screws to upper shell", chassis_black, "chassis"),
+    ( 2, "02_upper_shell",     "STL #2",   "Upper Shell (White PLA+)",          "Houses speaker stops, rear USB-C/switch stops & M2.5 bosses",         "Fasteners: 4× M2.5×8 from underside", shell_white,   "shell"),
+    ( 3, "03_battery_door",    "STL #3",   "Rear Battery Door (Black PLA+)",    "Closes rear 2S LiPo bay flush with upper shell",                      "Fastener: 1× M2×6 screw into top tab boss", batt_door,     "door"),
+    ( 4, "04_visor_bezel",     "STL #4",   "Front Visor Bezel (Black PLA+)",    "Rear 48.6 mm IPS guide rails + upper OV2640/VL53L0X bay",             "Press-fits flush into front upper shell pocket", visor_bezel,   "bezel"),
+    ( 5, "05_internal_deck",   "STL #5",   "Internal Deck (Grey PLA+)",         "Center 16×24 mm wire slot, ESP32 rails & 1000µF saddle",              "Fasteners: 8× M2×6 screws into N20 cradles", int_deck,      "deck"),
+    ( 6, "06_top_diffuser",    "STL #6",   "Top Light Diffuser (White 10%)",    "Snap-fits into roof slot above 2× WS2812B LEDs",                      "Print in WHITE PLA+ at 10% infill", top_diffuser,  "diffuser"),
+    ( 7, "RBD-2789",           "RBD-2789", "ESP32-S3-CAM N16R8",                "Seats flush in deck rails, dual USB-C facing rear",                   "5V←Buck · GND←Star · Flash via UART USB-C (SW OFF)", hw["esp32"],   "esp32"),
+    ( 8, "RBD-3802",           "RBD-3802", "1.69\" ST7789V2 IPS Display",       "Slides into rear bezel guide rails (48.6 mm gap)",                    "VCC/BLK→3.3V · GND/CS→GND · SCL→G39 · SDA→G38 · DC→G0 · RES→RST", hw["disp"],    "disp"),
+    ( 9, "OV2640",             "Bundled",  "OV2640 Camera + 20 mm FPC",         "Centers in upper visor window behind glass",                          "24-pin Kapton FPC ribbon → ESP32-S3 FPC latch", hw["cam"],     "cam"),
+    (10, "RBD-3099",           "RBD-3099", "VL53L0X Laser ToF Sensor",          "Mounts beside OV2640 in upper optical bay",                           "VIN→3.3V · GND→GND · SCL→GPIO 20 · SDA→GPIO 19 (0x29)", hw["tof"],     "tof"),
+    (11, "RBD-0951",           "RBD-0951", "4× N20 6V 200RPM Motors",           "Seat in chassis cradles; wires route through center deck slot",       "Left pair→DRV AOUT1/2 · Right pair→DRV BOUT1/2", hw["n20s"][1][1], "n20_R"),
+    (12, "RBD-1069",           "RBD-1069", "4× 44×18 mm Rubber Wheels",         "Press onto N20 3 mm D-shafts after closing upper shell",              "3PI miniQ 44×18 mm rubber tires", wheel_groups[("F", 1)][1][0], "wheel_R"),
+    (13, "RBD-3456",           "RBD-3456", "DRV8833 Dual Motor Driver",         "Left-rear deck wing on foam pad",                                     "VM→2S VBAT+ · EEP→3.3V · AIN1/2→G45/46 · BIN1/2→G41/42", hw["drv"],     "drv"),
+    (14, "RBD-1769",           "RBD-1769", "Mini MP1584EN 5V Buck",             "Right-rear deck wing; trim to 5.00 V BEFORE wiring ESP32!",           "IN+←SPDT Switch · OUT+ (5.00V)→1000µF/ESP32/Amp/IMU", hw["mp"],      "mp"),
+    (15, "RBD-2919",           "RBD-2919", "MAX98357A I2S 3W Amp",              "Left-front deck wing on foam pad; GAIN floating (9 dB)",              "VIN→5V · LRC→G21 · BCLK→G47 · DIN→G40 · SPK±→Speaker", hw["amp"],     "amp"),
+    (16, "RBD-0104",           "RBD-0104", "GY-521 MPU-6050 6-DOF IMU",         "Right-front deck wing on 1.5 mm foam tape (no pin headers!)",         "VCC→5V · GND→GND · SCL→GPIO 20 · SDA→GPIO 19 (0x68)", hw["imu"],     "imu"),
+    (17, "RBD-4226",           "RBD-4226", "1000µF 50V Buffer Capacitor",       "Horizontal in rear deck saddle; white stripe = negative (-)",         "+ lead→5V Rail · - lead (stripe)→Star GND", hw["cap"],     "cap"),
+    (18, "RBD-2307",           "RBD-2307", "3W 8Ω Enclosed Speaker",            "Seats flush on inner roof between Spk_Stop_F/R ribs",                 "Red/Black wire along left wall → MAX98357A green terminal", hw["spk"],     "spk"),
+    (19, "RBD-3973",           "RBD-3973", "INMP441 I2S MEMS Mic",              "Adheres flush under roof pinhole with acoustic gasket",               "VDD→3.3V · GND/L/R→GND · SD→G3 · WS→G21 · SCK→G47", hw["mic"],     "roof"),
+    (20, "RBD-1347",           "RBD-1347", "TTP223 Capacitive Touch",           "Adheres flush under inner roof right side",                           "VCC→3.3V · GND→GND · I/O→GPIO 14 (active HIGH)", hw["ttp"],     "roof"),
+    (21, "RBD-2323",           "RBD-2323", "2× WS2812B RGB LEDs",               "Mounted side-by-side under white roof diffuser",                      "5V→5V · GND→GND · DIN→GPIO 48 via 220 Ω resistor", hw["leds"],    "roof"),
+    (22, "RBD-0693",           "RBD-0693", "2× TCRT5000 Cliff IR Sensors",      "Slide into 10.8 mm bottom channels; wires via center deck slot",      "VCC→3.3V ONLY · L DOUT (15kΩ) + R DOUT (30kΩ) → GPIO 2", hw["cliffs"][0][1], "cliff_L"),
+    (23, "RBD-1073",           "RBD-1073", "2× 600mAh 25C LiPo + 5A BMS",       "Seated on rear floor ribs; round BMS at 55° in right pocket",         "Cells→BMS B+/BM/B- · P+/P-→Charger & SPDT Switch", hw["lipo"],    "lipo"),
+    (24, "RBD-3162",           "RBD-3162", "2S Type-C Charger + SPDT Switch",   "Seated between rear shell stops at Z=49.5 mm below speaker",          "Charger B+/B-←BMS P+/P- · Switch inline on VBAT+", hw["chg"],     "chg"),
 ]
 
 callouts = []
-for num, pid, sku, title, note, obj, dkey in callout_specs:
+for num, pid, sku, title, note, wiring, obj, dkey in callout_specs:
     c_mm = obj_center_mm(obj)
     d_mm = D[dkey]
     e_mm = (c_mm[0] + d_mm[0], c_mm[1] + d_mm[1], c_mm[2] + d_mm[2])
     callouts.append({
-        "num": num, "id": pid, "sku": sku, "title": title, "note": note,
+        "num": num, "id": pid, "sku": sku, "title": title, "note": note, "wiring": wiring,
         "closed": bl_to_gltf(c_mm),
         "exploded": bl_to_gltf(e_mm),
     })
 
 with open(os.path.join(CAD_DIR, "part_callouts.json"), "w", encoding="utf-8") as f:
-    json.dump({"version": "v6.2", "parts": callouts}, f, indent=2)
+    json.dump({"version": "v6.3", "parts": callouts}, f, indent=2)
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(CAD_DIR, "neko_rover_showcase.blend"))
 

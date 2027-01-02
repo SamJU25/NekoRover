@@ -383,10 +383,20 @@
     }
     .mount-list strong { font-weight: 600; color: var(--ink); }
     .mount-list .ref {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: rgba(20, 22, 26, 0.08);
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 11px;
-      font-weight: 500;
+      font-size: 10px;
+      font-weight: 600;
       color: var(--ink);
+      vertical-align: 1px;
+      margin: 0 1px;
     }
     .mount-list .spec {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -1229,7 +1239,7 @@
     <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite · 3W Spk</span></div>
     <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">2× 600mAh 25C · 5A BMS</span></div>
     <div class="spec-row"><span class="spec-k">Harness</span><span class="spec-v">57 routed wires · 7 resistors</span></div>
-    <div class="spec-row"><span class="spec-k">Source</span><span class="spec-v"><a href="https://github.com/SamJU25/NekoRover" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">GitHub Repo &rarr;</a></span></div>
+    <div class="spec-row"><span class="spec-k">Source</span><span class="spec-v"><a href="https://github.com/SamJU25/NekoRover" target="_blank" rel="noopener" style="color:var(--ink);text-decoration:underline;text-underline-offset:2px;">GitHub</a></span></div>
   </aside>
 
   <!-- Docked Left Architectural Build Manual (Build mode) -->
@@ -1417,8 +1427,8 @@
         target: "0m 0.024m 0.008m",
         wireFilter: "Motors",
         mount: [
-          "Drop <strong>4× N20 motors</strong> <span class=\"ref\">#11</span> into the Chassis Base <span class=\"ref\">#1</span> cradles with the D-shafts facing out.",
-          "Slide <strong>2× TCRT5000 cliff sensors</strong> <span class=\"ref\">#22</span> into the <span class=\"spec\">10.8 mm</span> front-bottom channels, IR diodes facing down.",
+          "Drop <strong>4× N20 motors</strong> <span class=\"ref\">11</span> into the Chassis Base <span class=\"ref\">1</span> cradles with the D-shafts facing out.",
+          "Slide <strong>2× TCRT5000 cliff sensors</strong> <span class=\"ref\">22</span> into the <span class=\"spec\">10.8 mm</span> front-bottom channels, IR diodes facing down.",
         ],
         wires: [
           { c: "red",    from: "N20 L-Pair",   to: "DRV AOUT1 / AOUT2", tag: "Outer L", part: 11 },
@@ -1437,8 +1447,8 @@
         target: "0m 0.044m -0.052m",
         wireFilter: "All",
         mount: [
-          "Stick <strong>2× 600mAh LiPo cells</strong> <span class=\"ref\">#23</span> onto the rear floor ribs with foam tape; angle the round 5A BMS into the right pocket.",
-          "Fit the <strong>Type-C charger</strong> (left) and <strong>SPDT switch</strong> (right, <span class=\"ref\">#24</span>) into the rear shell pockets and tack from behind with hot glue.",
+          "Stick <strong>2× 600mAh LiPo cells</strong> <span class=\"ref\">23</span> onto the rear floor ribs with foam tape; angle the round 5A BMS into the right pocket.",
+          "Fit the <strong>Type-C charger</strong> (left) and <strong>SPDT switch</strong> (right, <span class=\"ref\">24</span>) into the rear shell pockets and tack from behind with hot glue.",
         ],
         wires: [
           { c: "red",    from: "LiPo 2S (+)",  to: "BMS B+ / BM / B-",      tag: "7.4–8.4V", part: 23 },
@@ -1457,9 +1467,9 @@
         target: "0m 0.056m 0.002m",
         wireFilter: "I2C",
         mount: [
-          "Bolt the <strong>Internal Deck</strong> <span class=\"ref\">#5</span> down onto the 4 motor cradles with <span class=\"spec\">8× M2×6</span> screws.",
-          "Stick <strong>DRV8833</strong> <span class=\"ref\">#13</span>, <strong>MP1584EN</strong> <span class=\"ref\">#14</span>, <strong>MAX98357A</strong> <span class=\"ref\">#15</span>, and <strong>MPU6050</strong> <span class=\"ref\">#16</span> on <span class=\"spec\">1.5 mm</span> foam tape.",
-          "Rest the <strong>1000µF cap</strong> <span class=\"ref\">#17</span> in the rear saddle (white stripe = GND) and tape the 7-resistor strip behind the buck.",
+          "Bolt the <strong>Internal Deck</strong> <span class=\"ref\">5</span> down onto the 4 motor cradles with <span class=\"spec\">8× M2×6</span> screws.",
+          "Stick <strong>DRV8833</strong> <span class=\"ref\">13</span>, <strong>MP1584EN</strong> <span class=\"ref\">14</span>, <strong>MAX98357A</strong> <span class=\"ref\">15</span>, and <strong>MPU6050</strong> <span class=\"ref\">16</span> on <span class=\"spec\">1.5 mm</span> foam tape.",
+          "Rest the <strong>1000µF cap</strong> <span class=\"ref\">17</span> in the rear saddle (white stripe = GND) and tape the 7-resistor strip behind the buck.",
         ],
         wires: [
           { c: "red",    from: "Buck OUT+",    to: "1000µF (+) / 5V Bus",   tag: "5.00 V", part: 14 },
@@ -1478,7 +1488,7 @@
         target: "0m 0.074m 0.000m",
         wireFilter: "All",
         mount: [
-          "Snap <strong>ESP32-S3-CAM</strong> <span class=\"ref\">#7</span> into the top deck rails: antenna forward, dual USB-C rear, gold headers pointing up.",
+          "Snap <strong>ESP32-S3-CAM</strong> <span class=\"ref\">7</span> into the top deck rails: antenna forward, dual USB-C rear, gold headers pointing up.",
           "Looking down with USB-C at the rear: left header is <span class=\"spec\">J3 (G1–G19)</span>, right is <span class=\"spec\">J1 (3V3–5V)</span>.",
         ],
         wires: [
@@ -1506,8 +1516,8 @@
         target: "0m 0.056m 0.050m",
         wireFilter: "SPI",
         mount: [
-          "Slide the <strong>1.69\" IPS display</strong> <span class=\"ref\">#8</span> into the Front Visor Bezel <span class=\"ref\">#4</span> <span class=\"spec\">48.6 mm</span> guide rails.",
-          "Center the <strong>OV2640 camera</strong> <span class=\"ref\">#9</span> and mount <strong>VL53L0X ToF</strong> <span class=\"ref\">#10</span> beside it in the upper optical slot.",
+          "Slide the <strong>1.69\" IPS display</strong> <span class=\"ref\">8</span> into the Front Visor Bezel <span class=\"ref\">4</span> <span class=\"spec\">48.6 mm</span> guide rails.",
+          "Center the <strong>OV2640 camera</strong> <span class=\"ref\">9</span> and mount <strong>VL53L0X ToF</strong> <span class=\"ref\">10</span> beside it in the upper optical slot.",
         ],
         wires: [
           { c: "amber",  from: "OV2640 FPC",    to: "ESP32 24-pin Latch", tag: "Cam",   part: 9 },
@@ -1529,9 +1539,9 @@
         target: "0m 0.155m 0.000m",
         wireFilter: "I2S",
         mount: [
-          "Press the <strong>3W speaker</strong> <span class=\"ref\">#18</span> between the two inner roof ribs with foam tape and a dab of hot glue at the corners.",
-          "Tape the <strong>INMP441 mic</strong> <span class=\"ref\">#19</span> over the roof pinhole and stick <strong>TTP223 touch</strong> <span class=\"ref\">#20</span> flush on the right roof.",
-          "Mount <strong>2× WS2812B LEDs</strong> <span class=\"ref\">#21</span> under the roof slot and snap in the <strong>White Diffuser</strong> <span class=\"ref\">#6</span>.",
+          "Press the <strong>3W speaker</strong> <span class=\"ref\">18</span> between the two inner roof ribs with foam tape and a dab of hot glue at the corners.",
+          "Tape the <strong>INMP441 mic</strong> <span class=\"ref\">19</span> over the roof pinhole and stick <strong>TTP223 touch</strong> <span class=\"ref\">20</span> flush on the right roof.",
+          "Mount <strong>2× WS2812B LEDs</strong> <span class=\"ref\">21</span> under the roof slot and snap in the <strong>White Diffuser</strong> <span class=\"ref\">6</span>.",
         ],
         wires: [
           { c: "red",    from: "Speaker ±",      to: "MAX98357A SPK ±",  tag: "Left",   part: 18 },
@@ -1552,8 +1562,8 @@
         target: "0m 0.036m 0.000m",
         wireFilter: "All",
         mount: [
-          "Bolt the <strong>Upper Shell</strong> <span class=\"ref\">#2</span> to the Chassis <span class=\"ref\">#1</span> with <span class=\"spec\">4× M2.5×8</span> screws from underneath.",
-          "Close the <strong>Battery Door</strong> <span class=\"ref\">#3</span> with <span class=\"spec\">1× M2×6</span> screw, then press all <strong>4× wheels</strong> <span class=\"ref\">#12</span> onto the D-shafts.",
+          "Bolt the <strong>Upper Shell</strong> <span class=\"ref\">2</span> to the Chassis <span class=\"ref\">1</span> with <span class=\"spec\">4× M2.5×8</span> screws from underneath.",
+          "Close the <strong>Battery Door</strong> <span class=\"ref\">3</span> with <span class=\"spec\">1× M2×6</span> screw, then press all <strong>4× wheels</strong> <span class=\"ref\">12</span> onto the D-shafts.",
           "Tune both TCRT5000 pots on your desk (<span class=\"spec\">&lt;0.50 V</span> surface, <span class=\"spec\">3.3 V</span> air) and flash over <span class=\"spec\">UART</span> USB-C.",
         ],
         wires: [
@@ -1587,13 +1597,13 @@
     ];
 
     const PREPOWER_CHECKS = [
-      "SPDT power switch is OFF; measure 0.0 V on MP1584EN IN+ and DRV8833 VM.",
-      "Continuity check: NO short between VBAT+↔GND, 5V↔GND, or 3.3V↔GND.",
-      "With ESP32 disconnected, switch ON and trim MP1584EN OUT+ to 5.00 V ± 0.05 V.",
-      "Verify 1000µF capacitor polarity: white stripe (-) strictly to Star GND.",
-      "Verify both TCRT5000 cliff boards are powered from 3.3 V ONLY (no GND pull-down on GPIO 2).",
-      "Verify INMP441 L/R → GND, ST7789 CS → GND / BLK → 3.3V, and DRV8833 EEP → 3.3V.",
-      "Plug USB-C into ESP32 UART port (NOT OTG) with SPDT OFF to flash firmware + voice models.",
+      "SPDT power switch is off; measure 0.0 V on MP1584EN IN+ and DRV8833 VM.",
+      "Continuity check: no short between VBAT+, 5 V, or 3.3 V and GND.",
+      "With the ESP32 disconnected, switch on and trim MP1584EN OUT+ to 5.00 V ± 0.05 V.",
+      "Confirm 1000µF capacitor polarity: white negative stripe to Star GND.",
+      "Confirm both TCRT5000 cliff sensors run from 3.3 V only, with no GND pull-down on GPIO 2.",
+      "Confirm INMP441 L/R to GND, ST7789 CS to GND / BLK to 3.3 V, and DRV8833 EEP to 3.3 V.",
+      "Connect USB-C to the ESP32 UART port (not OTG) with the SPDT switch off to flash firmware.",
     ];
 
     // ===================== 4. DOM & STATE =====================
@@ -1976,7 +1986,7 @@
           viewer.cameraOrbit = scaledOrbit(smartOrbitForPoint(p));
           viewButtons.forEach((b) => b.classList.remove("active"));
         }
-        calloutNum.textContent = `#${part.num}`;
+        calloutNum.textContent = String(part.num);
         calloutSku.textContent = part.sku;
         calloutTitle.textContent = part.title;
         calloutNote.textContent = part.note;
@@ -2254,33 +2264,33 @@
         wiringBody.innerHTML = `
           <div class="ref-card">
             <h4><span>2S VBAT Rail</span><code>7.4–8.4 V</code></h4>
-            <div>2× 600mAh 25C LiPo → Round 5A BMS (<code>P+/P-</code>) → Type-C Charger + SPDT Switch → DRV8833 <code>VM</code> &amp; MP1584EN <code>IN+</code>.</div>
+            <div>2× 600mAh 25C LiPo cells to round 5A BMS (<code>P+/P-</code>), feeding the Type-C charger and SPDT switch, then DRV8833 <code>VM</code> and MP1584EN <code>IN+</code>.</div>
           </div>
           <div class="ref-card">
             <h4><span>5.00 V Buck Rail</span><code>MP1584EN</code></h4>
-            <div>Trim to <code>5.00 V ± 0.05 V</code> first. Feeds <code>1000µF</code> cap → ESP32 <code>5V</code>, MAX98357A <code>VIN</code>, MPU6050 <code>VCC</code>, 2× WS2812B <code>5V</code>.</div>
+            <div>Trim to <code>5.00 V ± 0.05 V</code> first. Feeds the <code>1000µF</code> cap, ESP32 <code>5V</code>, MAX98357A <code>VIN</code>, MPU6050 <code>VCC</code>, and 2× WS2812B <code>5V</code>.</div>
           </div>
           <div class="ref-card">
             <h4><span>3.3 V LDO Rail</span><code>ESP32 3V3</code></h4>
-            <div>Feeds ST7789V2 <code>VCC/BLK</code>, VL53L0X <code>VIN</code>, INMP441 <code>VDD</code>, TTP223 <code>VCC</code>, DRV8833 <code>EEP</code>, and BOTH TCRT5000 <code>VCC</code>.</div>
+            <div>Feeds ST7789V2 <code>VCC/BLK</code>, VL53L0X <code>VIN</code>, INMP441 <code>VDD</code>, TTP223 <code>VCC</code>, DRV8833 <code>EEP</code>, and both TCRT5000 <code>VCC</code>.</div>
           </div>
           <div class="ref-card">
-            <h4><span>Network 1: VBAT Divider</span><code>3× 15 kΩ → G1</code></h4>
-            <div><code>VBAT+ —[15k]—[15k]—•—[15k]— GND</code> (tap to <code>GPIO 1</code>). Scales 8.40 V → 2.80 V safely inside ESP32 ADC.</div>
+            <h4><span>VBAT Divider</span><code>3× 15 kΩ · G1</code></h4>
+            <div>Two <code>15 kΩ</code> in series from <code>VBAT+</code> to <code>GPIO 1</code>, one <code>15 kΩ</code> from <code>GPIO 1</code> to GND. Scales 8.40 V down to 2.80 V.</div>
           </div>
           <div class="ref-card">
-            <h4><span>Network 2: Cliff IR Ladder</span><code>3× 15 kΩ → G2</code></h4>
-            <div>Left DOUT via <code>15 kΩ</code> + Right DOUT via <code>30 kΩ</code> (2× 15kΩ series) → <code>GPIO 2</code> (NO pull-down to GND):<br/>
-            <code>0.10V</code> Safe · <code>0.97V</code> Right · <code>1.85V</code> Left · <code>3.30V</code> Both / Picked up.</div>
+            <h4><span>Cliff IR Ladder</span><code>3× 15 kΩ · G2</code></h4>
+            <div>Left DOUT via <code>15 kΩ</code> and Right DOUT via <code>30 kΩ</code> (two 15 kΩ in series) into <code>GPIO 2</code>, with no GND pull-down.<br/>
+            <code>0.10 V</code> Safe · <code>0.97 V</code> Right · <code>1.85 V</code> Left · <code>3.30 V</code> Both / lifted.</div>
           </div>
           <div class="ref-card">
-            <h4><span>Network 3: LED Data Guard</span><code>1× 220 Ω → G48</code></h4>
-            <div>Inline <code>220 Ω</code> resistor between <code>GPIO 48</code> and first WS2812B <code>DIN</code> to prevent ringing.</div>
+            <h4><span>LED Data Guard</span><code>1× 220 Ω · G48</code></h4>
+            <div>Series <code>220 Ω</code> resistor between <code>GPIO 48</code> and the first WS2812B <code>DIN</code> pad to damp signal ringing.</div>
           </div>
         `;
       } else {
         wiringBody.innerHTML = `
-          <div class="drawer-sub" style="margin-bottom:8px;">Complete all 7 multimeter checks before flipping SPDT ON.</div>
+          <div class="drawer-sub" style="margin-bottom:8px;">Complete all 7 multimeter checks before switching power on.</div>
           <div class="check-list">
             ${PREPOWER_CHECKS.map((txt, i) => {
               const key = `pp_${i}`;

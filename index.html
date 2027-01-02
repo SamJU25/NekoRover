@@ -1035,13 +1035,12 @@
         gap: 8px;
       }
       .identity { min-width: 0; }
-      .identity h1 { font-size: 16px; white-space: nowrap; }
+      .identity h1 { font-size: 15px; white-space: nowrap; }
       .identity .meta { display: none; }
-      .top-actions { gap: 5px; }
-      .top-btn { height: 34px; padding: 0 10px; font-size: 12px; }
-      .top-btn.icon-only { width: 34px; padding: 0; }
-      /* Hide GitHub icon from cramped mobile topbar (link kept inside Specs popover) */
-      .top-btn.mob-hide { display: none; }
+      .top-actions { gap: 4px; }
+      .top-btn { height: 32px; padding: 0 7px; font-size: 11.5px; }
+      .top-btn.icon-only { width: 32px; padding: 0; }
+      .mob-hide { display: none; }
       .spec-panel { top: 54px; right: 10px; left: 10px; width: auto; max-width: 320px; margin-left: auto; }
 
       /* Split viewport in mobile Build Steps: top 46dvh = unobstructed 3D Rover, bottom = Build Sheet */
@@ -1211,8 +1210,8 @@
     </div>
 
     <div class="top-actions">
-      <button id="wiringBtn" class="top-btn mob-hide" type="button" aria-expanded="false">Wiring</button>
-      <button id="partsBtn" class="top-btn mob-hide" type="button" aria-expanded="false">Parts (24)</button>
+      <button id="wiringBtn" class="top-btn" type="button" aria-expanded="false">Wiring</button>
+      <button id="partsBtn" class="top-btn" type="button" aria-expanded="false">Parts<span class="mob-hide"> (24)</span></button>
       <button id="specsBtn" class="top-btn icon-only" type="button" title="Hardware specs" aria-label="Hardware specs" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="9" />

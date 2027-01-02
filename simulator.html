@@ -880,8 +880,8 @@
 
       <div class="section m-n-voice">
         <div class="sec-head">
-          <span class="sec-title">Offline voice pack</span>
-          <span class="sec-meta">12 Klatt WAV</span>
+          <span class="sec-title">Voice pack</span>
+          <span class="sec-meta">12 clips</span>
         </div>
         <div class="grid-3" id="voicePackBtns"></div>
       </div>
@@ -905,7 +905,7 @@
           <div class="bar-lbl"><span>Battery voltage</span><span id="elVSliderLbl">8.10 V</span></div>
           <input type="range" id="vbatSlider" min="6.35" max="8.40" step="0.05" value="8.10" aria-label="Simulate 2S battery voltage" />
         </div>
-        <button id="btnChg" type="button">USB-C charging: Off</button>
+        <button id="btnChg" type="button">Charging: Off</button>
       </div>
 
       <div class="sep m-r-power m-r-log"></div>
@@ -991,14 +991,10 @@ function updateAudioBtn() {
     lbl.textContent = 'Muted';
     b.classList.remove('active');
     wave.style.opacity = '0.2';
-  } else if (audioUnlocked) {
+  } else {
     lbl.textContent = 'Sound';
     b.classList.add('active');
-    wave.style.opacity = '1';
-  } else {
-    lbl.textContent = 'Enable audio';
-    b.classList.add('active');
-    wave.style.opacity = '0.6';
+    wave.style.opacity = audioUnlocked ? '1' : '0.65';
   }
 }
 
@@ -2052,7 +2048,7 @@ function startHabit(name, dur, now, thought, emo, voiceCue, ledHex = '#00d8f5') 
   if (emo) setEmotion(emo, dur);
   if (voiceCue) playVoice(voiceCue);
   setLed(ledHex, 'BREATH');
-  addLog(`${name}: ${thought}`, 'ev-pet');
+  addLog(thought, 'ev-pet');
 }
 
 function pickNextLivingHabit(now) {
@@ -2634,7 +2630,7 @@ document.getElementById('nChg').onclick = (ev) => {
   ev.target.classList.toggle('active', sim.charging);
   const bc = document.getElementById('btnChg');
   bc.classList.toggle('active', sim.charging);
-  bc.textContent = `USB-C charging: ${sim.charging ? 'On' : 'Off'}`;
+  bc.textContent = `Charging: ${sim.charging ? 'On' : 'Off'}`;
   if (sim.charging) { setEmotion('happy', 1800); playVoice('happy_purr', true); }
 };
 
@@ -2800,7 +2796,7 @@ document.getElementById('vbatSlider').oninput = (ev) => {
 };
 document.getElementById('btnChg').onclick = (ev) => {
   sim.charging = !sim.charging;
-  ev.target.textContent = `USB-C charging: ${sim.charging ? 'On' : 'Off'}`;
+  ev.target.textContent = `Charging: ${sim.charging ? 'On' : 'Off'}`;
   ev.target.classList.toggle('active', sim.charging);
   document.getElementById('nChg').classList.toggle('active', sim.charging);
   if (sim.charging) {

@@ -9,21 +9,24 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #0e1013;
-    --panel: #13161b;
-    --surface: #181c22;
-    --surface-hover: #20252d;
-    --surface-active: #112a31;
-    --hairline: rgba(235, 240, 248, 0.08);
-    --hairline-strong: rgba(235, 240, 248, 0.16);
-    --text: #e8edf4;
-    --text-2: #9ba5b4;
-    --text-3: #687382;
-    --accent: #00d8f5;
-    --accent-line: rgba(0, 216, 245, 0.45);
-    --ok: #38c98a;
-    --warn: #e0a33b;
-    --crit: #e05a65;
+    --bg-center: #dfe3e8;
+    --bg-edge: #c9cfd8;
+    --bg: #d7dce3;
+    --panel: rgba(246, 247, 249, 0.96);
+    --panel-sub: #eef0f4;
+    --surface: #ffffff;
+    --surface-hover: #f4f6f9;
+    --active-bg: #14161a;
+    --active-ink: #f7f8fa;
+    --hairline: rgba(20, 22, 26, 0.11);
+    --hairline-strong: rgba(20, 22, 26, 0.18);
+    --text: #14161a;
+    --text-2: #474e5c;
+    --text-3: #68707f;
+    --accent: #006da8;
+    --ok: #15803d;
+    --warn: #b45309;
+    --crit: #b91c1c;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
@@ -35,23 +38,24 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: var(--bg);
+    background: radial-gradient(circle at 50% 44%, var(--bg-center) 0%, var(--bg-edge) 100%);
     color: var(--text);
     font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
     font-size: 13px;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
 
   #app {
     display: grid;
-    grid-template-columns: 296px minmax(0, 1fr) 356px;
+    grid-template-columns: 288px minmax(0, 1fr) 348px;
     grid-template-rows: 48px minmax(0, 1fr);
     width: 100vw;
     height: 100vh;
     height: 100dvh;
   }
 
-  /* Quiet instrument top bar */
+  /* Quiet architectural top bar — matches index.html */
   header {
     grid-column: 1 / -1;
     display: grid;
@@ -59,34 +63,27 @@
     align-items: center;
     padding: 0 16px;
     background: var(--panel);
-    border-bottom: 1px solid var(--hairline);
-    gap: 12px;
+    border-bottom: 1px solid var(--hairline-strong);
+    gap: 10px;
+    z-index: 12;
   }
 
   .hdr-left {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     min-width: 0;
   }
 
   .brand {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: baseline;
+    gap: 7px;
     font-weight: 600;
-    font-size: 14px;
-    letter-spacing: -0.01em;
+    font-size: 15px;
+    letter-spacing: -0.02em;
     color: var(--text);
     white-space: nowrap;
-  }
-
-  .brand-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    flex-shrink: 0;
   }
 
   .brand-meta {
@@ -97,19 +94,23 @@
   }
 
   .hdr-link {
+    height: 30px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
     font-size: 12px;
     font-weight: 500;
-    color: var(--text-2);
+    color: var(--text);
+    background: var(--surface);
     text-decoration: none;
-    padding: 4px 8px;
-    border-radius: 6px;
-    border: 1px solid transparent;
-    transition: color 0.14s var(--ease), background 0.14s var(--ease);
+    border-radius: 4px;
+    border: 1px solid var(--hairline-strong);
+    transition: background 0.12s var(--ease), border-color 0.12s var(--ease);
     white-space: nowrap;
   }
   .hdr-link:hover {
-    color: var(--text);
-    background: var(--surface);
+    background: #ffffff;
+    border-color: rgba(20, 22, 26, 0.34);
   }
 
   /* Segmented mode switch: Normal | Roam */
@@ -117,16 +118,16 @@
     display: inline-flex;
     align-items: center;
     padding: 3px;
-    border-radius: 8px;
-    background: var(--bg);
+    border-radius: 5px;
+    background: var(--panel-sub);
     border: 1px solid var(--hairline);
     gap: 2px;
   }
 
   .mode-switch button {
-    height: 28px;
+    height: 26px;
     padding: 0 14px;
-    border-radius: 5px;
+    border-radius: 4px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-2);
@@ -135,19 +136,19 @@
   }
   .mode-switch button:hover {
     color: var(--text);
-    background: rgba(235, 240, 248, 0.04);
+    background: rgba(20, 22, 26, 0.04);
   }
   .mode-switch button.active {
-    background: var(--surface-hover);
-    border-color: var(--hairline-strong);
-    color: var(--text);
+    background: var(--active-bg);
+    border-color: var(--active-bg);
+    color: var(--active-ink);
   }
 
   .hdr-right {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
+    gap: 6px;
   }
 
   .hdr-stat {
@@ -156,16 +157,16 @@
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: 4px;
     border: 1px solid var(--hairline);
-    background: var(--bg);
+    background: var(--surface);
     white-space: nowrap;
   }
-  .hdr-stat.warn { color: var(--warn); border-color: rgba(224, 163, 59, 0.3); }
-  .hdr-stat.crit { color: var(--crit); border-color: rgba(224, 90, 101, 0.3); }
-  .hdr-stat.ok   { color: var(--ok);   border-color: rgba(56, 201, 138, 0.28); }
+  .hdr-stat.warn { color: var(--warn); border-color: rgba(180, 83, 9, 0.28); }
+  .hdr-stat.crit { color: var(--crit); border-color: rgba(185, 28, 28, 0.28); }
+  .hdr-stat.ok   { color: var(--ok);   border-color: rgba(21, 128, 61, 0.26); }
 
-  /* Side panels — pinned display on left never scrolls out of view */
+  /* Side panels — architectural vellum */
   aside {
     background: var(--panel);
     display: flex;
@@ -173,8 +174,8 @@
     min-height: 0;
     overflow: hidden;
   }
-  aside.left  { border-right: 1px solid var(--hairline); }
-  aside.right { border-left: 1px solid var(--hairline); }
+  aside.left  { border-right: 1px solid var(--hairline-strong); }
+  aside.right { border-left: 1px solid var(--hairline-strong); }
 
   .pinned-screen {
     flex-shrink: 0;
@@ -182,7 +183,7 @@
     border-bottom: 1px solid var(--hairline);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
   }
 
   .panel-scroll {
@@ -192,21 +193,22 @@
     padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     scrollbar-width: thin;
-    scrollbar-color: rgba(235, 240, 248, 0.14) transparent;
+    scrollbar-color: rgba(20, 22, 26, 0.18) transparent;
   }
 
   .panel-scroll::-webkit-scrollbar { width: 5px; }
+  .panel-scroll::-webkit-scrollbar-track { background: transparent; }
   .panel-scroll::-webkit-scrollbar-thumb {
-    background: rgba(235, 240, 248, 0.14);
+    background: rgba(20, 22, 26, 0.18);
     border-radius: 99px;
   }
 
   .section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
   }
 
   .sec-head {
@@ -217,14 +219,14 @@
   }
 
   .sec-title {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
   }
 
   .sec-meta {
     font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 11px;
+    font-size: 10.5px;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
   }
@@ -235,28 +237,29 @@
     flex-shrink: 0;
   }
 
-  /* Pinned 1.69" ST7789V2 IPS Bezel */
+  /* Pinned 1.69" ST7789V2 IPS Bezel — true physical hardware contrast */
   .eye-bezel {
     display: flex;
     justify-content: center;
     align-items: center;
-    background: #050608;
-    border: 1px solid var(--hairline-strong);
-    border-radius: 16px;
-    padding: 8px;
+    background: #080a0d;
+    border: 1px solid rgba(20, 22, 26, 0.25);
+    border-radius: 12px;
+    padding: 7px;
+    box-shadow: 0 4px 12px rgba(20, 22, 26, 0.10);
   }
 
   #eyeMirror {
     width: 100%;
-    max-width: 248px;
+    max-width: 244px;
     aspect-ratio: 280 / 240;
-    border-radius: 12px;
+    border-radius: 8px;
     display: block;
     background: #000;
   }
 
   #app[data-sim-mode="roam"] #eyeMirror {
-    max-width: 212px;
+    max-width: 210px;
   }
 
   .screen-readout {
@@ -269,94 +272,95 @@
   .ro-item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
   }
 
   .ro-k {
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--text-3);
   }
 
   .ro-v {
     font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 12px;
+    font-size: 11.5px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--text);
   }
 
-  /* Buttons & Grids */
+  /* Buttons & Grids — exact 4px architectural radii matching index.html */
   button {
     font-family: inherit;
     font-size: 12px;
     font-weight: 500;
-    color: var(--text-2);
+    color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 7px;
-    height: 32px;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 4px;
+    height: 30px;
     padding: 0 8px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     white-space: nowrap;
-    transition: background 0.12s var(--ease), border-color 0.12s var(--ease), color 0.12s var(--ease), transform 0.08s var(--ease);
+    transition: background 0.12s var(--ease), border-color 0.12s var(--ease), color 0.12s var(--ease);
   }
 
   button:hover {
-    background: var(--surface-hover);
-    border-color: var(--hairline-strong);
+    background: #ffffff;
+    border-color: rgba(20, 22, 26, 0.34);
     color: var(--text);
   }
 
-  button:active {
-    transform: scale(0.98);
-  }
-
   button:focus-visible {
-    outline: 2px solid var(--accent-line);
+    outline: 2px solid rgba(0, 109, 168, 0.45);
     outline-offset: 1px;
   }
 
   button.active {
-    background: var(--surface-active);
-    border-color: var(--accent-line);
-    color: var(--accent);
+    background: var(--active-bg);
+    border-color: var(--active-bg);
+    color: var(--active-ink);
+  }
+  button.active:hover {
+    background: #232730;
+    border-color: #232730;
+    color: var(--active-ink);
   }
 
   button.danger {
-    color: #e88b93;
-    border-color: rgba(224, 90, 101, 0.25);
+    color: var(--crit);
+    border-color: rgba(185, 28, 28, 0.28);
   }
   button.danger:hover {
-    background: rgba(224, 90, 101, 0.12);
-    border-color: rgba(224, 90, 101, 0.45);
-    color: #ffadb4;
+    background: rgba(185, 28, 28, 0.06);
+    border-color: rgba(185, 28, 28, 0.48);
+    color: #991b1b;
   }
 
-  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 
   .emo-grid button {
-    height: 36px;
+    height: 32px;
     font-size: 11.5px;
     color: var(--text);
     justify-content: center;
     padding: 0 3px;
   }
   .emo-grid button.active {
-    background: var(--surface-active);
-    border-color: var(--accent-line);
-    color: var(--accent);
+    background: var(--active-bg);
+    border-color: var(--active-bg);
+    color: var(--active-ink);
   }
 
   .btn-audio {
     height: 30px;
     padding: 0 10px;
     font-size: 12px;
-    color: var(--text);
   }
   .btn-audio svg {
     width: 14px;
@@ -371,32 +375,32 @@
     gap: 8px;
   }
   .led-swatch {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     border-radius: 50%;
-    border: 2px solid transparent;
+    border: 1.5px solid rgba(20, 22, 26, 0.22);
     background: var(--swatch, #00d8f5);
   }
   .led-swatch.active {
-    border-color: var(--text);
-    box-shadow: 0 0 0 2px var(--bg);
+    border-color: var(--active-bg);
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--active-bg);
     background: var(--swatch, #00d8f5);
   }
   .led-swatch:hover {
     background: var(--swatch, #00d8f5);
-    border-color: rgba(235, 240, 248, 0.55);
+    border-color: var(--active-bg);
   }
 
   /* Compact D-pad */
   .dpad {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 6px;
+    gap: 5px;
+    margin-top: 5px;
   }
   .dpad button {
-    height: 32px;
+    height: 30px;
     font-family: "IBM Plex Mono", ui-monospace, monospace;
     font-size: 11px;
   }
@@ -412,7 +416,7 @@
     align-items: center;
     height: 24px;
     font-size: 12px;
-    border-bottom: 1px solid rgba(235, 240, 248, 0.05);
+    border-bottom: 1px solid rgba(20, 22, 26, 0.065);
   }
   .kv:last-child { border-bottom: none; }
   .kv span:first-child { color: var(--text-2); }
@@ -442,26 +446,26 @@
     color: var(--text);
   }
   .bar-track {
-    height: 4px;
-    background: var(--bg);
+    height: 3px;
+    background: rgba(20, 22, 26, 0.10);
     border-radius: 99px;
     overflow: hidden;
   }
   .bar-fill {
     height: 100%;
-    background: var(--accent);
+    background: var(--active-bg);
     border-radius: 99px;
     transition: width 0.1s linear;
   }
-  .bar-fill.muted { background: #7f8ea3; }
+  .bar-fill.muted { background: var(--text-3); }
 
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
-    height: 3px;
-    border-radius: 99px;
-    background: rgba(235, 240, 248, 0.16);
+    height: 2px;
+    border-radius: 2px;
+    background: rgba(20, 22, 26, 0.18);
     outline: none;
     cursor: pointer;
     margin: 6px 0 4px;
@@ -469,46 +473,47 @@
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 12px;
-    height: 12px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
-    background: var(--text);
-    border: 2px solid var(--bg);
+    background: var(--active-bg);
+    border: none;
   }
   input[type="range"]::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
-    background: var(--text);
-    border: 2px solid var(--bg);
+    background: var(--active-bg);
+    border: none;
   }
 
   /* Compact Event Log */
   .log-box {
     font-family: "IBM Plex Mono", ui-monospace, monospace;
     font-size: 10.5px;
-    line-height: 1.45;
-    height: 92px;
+    line-height: 1.5;
+    height: 102px;
     overflow-y: auto;
     color: var(--text-2);
-    background: var(--bg);
-    border-radius: 7px;
-    padding: 8px;
+    background: var(--surface);
+    border-radius: 4px;
+    padding: 7px 9px;
     border: 1px solid var(--hairline);
+    scrollbar-width: thin;
   }
   .log-box .ev-safe { color: var(--warn); }
   .log-box .ev-ok   { color: var(--ok); }
   .log-box .ev-crit { color: var(--crit); }
-  .log-box .ev-pet  { color: #8fdff0; }
+  .log-box .ev-pet  { color: var(--accent); }
 
-  /* Center 3D Viewport */
+  /* Center 3D Studio Viewport */
   #viewport {
     position: relative;
     width: 100%;
     height: 100%;
     min-width: 0;
     min-height: 0;
-    background: var(--bg);
+    background: radial-gradient(circle at 50% 44%, var(--bg-center) 0%, var(--bg-edge) 100%);
     overflow: hidden;
   }
   #viewport canvas {
@@ -531,19 +536,17 @@
 
   .vp-tag {
     font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 11px;
+    font-size: 10.5px;
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
-    background: rgba(14, 16, 19, 0.78);
-    border: 1px solid var(--hairline);
-    padding: 5px 10px;
-    border-radius: 6px;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(246, 247, 249, 0.90);
+    border: 1px solid var(--hairline-strong);
+    padding: 4px 9px;
+    border-radius: 4px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 55%;
+    max-width: 58%;
   }
   .vp-tag.accent { color: var(--text); }
   .vp-tag.ok     { color: var(--ok); }
@@ -555,58 +558,166 @@
     bottom: 12px;
     transform: translateX(-50%);
     font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--text-3);
-    background: rgba(14, 16, 19, 0.72);
+    background: rgba(246, 247, 249, 0.88);
     border: 1px solid var(--hairline);
-    padding: 5px 12px;
-    border-radius: 6px;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    padding: 4px 10px;
+    border-radius: 4px;
     white-space: nowrap;
     pointer-events: none;
   }
+
+  /* Mobile-only PiP IPS mirror & segmented sheet tabs (hidden on desktop) */
+  .mob-pip { display: none; }
+  .mob-tabs { display: none; }
 
   /* Declarative mode visibility */
   #app[data-sim-mode="normal"] .only-roam { display: none !important; }
   #app[data-sim-mode="roam"]   .only-normal { display: none !important; }
 
   @media (max-width: 1120px) {
-    #app { grid-template-columns: 268px minmax(0, 1fr) 320px; }
+    #app { grid-template-columns: 262px minmax(0, 1fr) 316px; }
     .emo-grid button { font-size: 11px; }
-    .brand-meta, .hdr-link { display: none; }
+    .brand-meta { display: none; }
   }
+
+  /* ===================== NATIVE MOBILE-FIRST LAYOUT (<= 860px) ===================== */
   @media (max-width: 860px) {
-    html, body { overflow-y: auto; height: auto; }
+    html, body {
+      overflow: hidden;
+      height: 100dvh;
+    }
     #app {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto auto auto auto;
-      height: auto;
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
     }
     header {
-      grid-template-columns: 1fr auto;
-      padding: 8px 12px;
-      height: auto;
-      flex-wrap: wrap;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      height: 48px;
+      flex-shrink: 0;
+      gap: 6px;
     }
-    .hdr-right { display: none; }
-    #viewport { height: 48vh; min-height: 280px; order: 2; }
-    aside.left  { order: 1; border-right: none; border-bottom: 1px solid var(--hairline); }
-    aside.right { order: 3; border-left: none; }
-    aside { overflow: visible; }
+    .hdr-left { gap: 6px; }
+    .brand { font-size: 14px; }
+    .brand-meta { display: none; }
+    .hdr-link { height: 30px; padding: 0 8px; font-size: 11.5px; }
+    .mode-switch { padding: 2px; }
+    .mode-switch button { height: 26px; padding: 0 10px; font-size: 11.5px; }
+    .hdr-stat { display: none !important; }
+    .hdr-right { gap: 5px; }
+    .btn-audio { height: 30px; padding: 0 8px; font-size: 11.5px; }
+    #audioLbl { display: none; }
+
+    /* Upper 42dvh: Live 3D NekoRover + Floating PiP 1.69" IPS Display */
+    #viewport {
+      height: 42dvh;
+      min-height: 220px;
+      flex-shrink: 0;
+      order: 1;
+      border-bottom: 1px solid var(--hairline-strong);
+    }
+    .vp-top { top: 8px; left: 8px; right: 8px; }
+    .vp-tag { font-size: 10px; padding: 3px 7px; max-width: 48%; }
+    #vpPos, .vp-bottom { display: none; }
+
+    .mob-pip {
+      display: block;
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      width: 114px;
+      background: #080a0d;
+      border: 1px solid rgba(20, 22, 26, 0.32);
+      border-radius: 10px;
+      padding: 4px;
+      box-shadow: 0 4px 14px rgba(20, 22, 26, 0.18);
+      z-index: 6;
+      pointer-events: none;
+    }
+    .mob-pip canvas {
+      width: 100%;
+      aspect-ratio: 280 / 240;
+      border-radius: 6px;
+      display: block;
+      background: #000;
+    }
+
+    /* Mobile segmented control sheet tabs */
+    .mob-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      padding: 6px 10px;
+      background: var(--panel-sub);
+      border-bottom: 1px solid var(--hairline);
+      flex-shrink: 0;
+      order: 2;
+    }
+    .mob-tabs button {
+      height: 30px;
+      font-size: 11.5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-2);
+    }
+    .mob-tabs button.active {
+      background: #ffffff;
+      border-color: var(--hairline-strong);
+      color: var(--text);
+    }
+
+    /* Lower scrollable control sheet (100% width, ZERO right-edge clipping) */
+    aside {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      border: none !important;
+      order: 3;
+      display: none;
+    }
+    aside .pinned-screen { display: none; }
+    aside .panel-scroll {
+      padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+      gap: 10px;
+    }
+
+    /* Declarative mobile tab visibility */
+    #app[data-sim-mode="normal"][data-mob-tab="0"] aside.right,
+    #app[data-sim-mode="normal"][data-mob-tab="1"] aside.right,
+    #app[data-sim-mode="normal"][data-mob-tab="2"] aside.left,
+    #app[data-sim-mode="roam"][data-mob-tab="0"] aside.left,
+    #app[data-sim-mode="roam"][data-mob-tab="1"] aside.right,
+    #app[data-sim-mode="roam"][data-mob-tab="2"] aside.right {
+      display: flex;
+    }
+    #app[data-sim-mode="normal"][data-mob-tab="0"] .m-n-voice { display: none; }
+    #app[data-sim-mode="normal"][data-mob-tab="1"] .m-n-expr  { display: none; }
+    #app[data-sim-mode="roam"][data-mob-tab="1"]   .m-r-power { display: none; }
+    #app[data-sim-mode="roam"][data-mob-tab="2"]   .m-r-brain { display: none; }
+
+    /* Roomy 3-col expression grid on narrow phones so "Embarrassed" never cramps */
+    .emo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .emo-grid button { height: 34px; font-size: 11.5px; padding: 0 4px; }
+    button { height: 34px; }
   }
 </style>
 </head>
 <body>
-<div id="app" data-sim-mode="normal">
+<div id="app" data-sim-mode="normal" data-mob-tab="0">
   <header>
     <div class="hdr-left">
       <div class="brand">
-        <span class="brand-dot" id="hdrDot"></span>
         <span>NekoRover</span>
-        <span class="brand-meta">v1.4</span>
+        <span class="brand-meta">Sim</span>
       </div>
-      <a class="hdr-link" href="index.html">3D model</a>
+      <a class="hdr-link" href="index.html">Model</a>
     </div>
 
     <div class="mode-switch" role="tablist" aria-label="Simulator mode">
@@ -740,20 +851,30 @@
   <!-- CENTER: 3D NekoRover Viewport -->
   <main id="viewport">
     <div class="vp-top">
-      <div class="vp-tag accent only-normal" id="vpNormalLabel">Expression bench · wheels locked</div>
+      <div class="vp-tag accent only-normal" id="vpNormalLabel">Expression bench</div>
       <div class="vp-tag ok only-roam" id="vpReflex">Safety armed · desk clear</div>
       <div class="vp-tag only-roam" id="vpThought">Waking up on the desk</div>
       <div class="vp-tag only-normal" id="vpVoiceState">Voice idle</div>
       <div class="vp-tag only-roam" id="vpPos">X 0 · Z 0 · 0°</div>
     </div>
+    <div class="mob-pip" aria-hidden="true">
+      <canvas id="eyePip" width="280" height="240"></canvas>
+    </div>
     <div class="vp-bottom" id="vpHint">Drag to orbit · Scroll to zoom · Expressions stay held</div>
   </main>
 
+  <!-- MOBILE-ONLY 3-TAB BAR FOR LOWER SHEET -->
+  <div class="mob-tabs" id="mobTabs" role="tablist">
+    <button class="active" type="button" data-mt="0" id="mobTab0">Expressions</button>
+    <button type="button" data-mt="1" id="mobTab1">Voice</button>
+    <button type="button" data-mt="2" id="mobTab2">Display</button>
+  </div>
+
   <!-- RIGHT PANEL -->
   <aside class="right">
-    <!-- NORMAL MODE RIGHT: ALL 16 expressions + reactions + 12 offline voice clips (zero scroll!) -->
+    <!-- NORMAL MODE RIGHT: ALL 16 expressions + reactions + 12 offline voice clips -->
     <div class="panel-scroll only-normal">
-      <div class="section">
+      <div class="section m-n-expr">
         <div class="sec-head">
           <span class="sec-title">Expressions</span>
           <span class="sec-meta" id="emoModeMeta">16 core</span>
@@ -761,9 +882,9 @@
         <div class="grid-4 emo-grid" id="emoBtns"></div>
       </div>
 
-      <div class="sep"></div>
+      <div class="sep m-n-expr"></div>
 
-      <div class="section">
+      <div class="section m-n-expr">
         <div class="sec-head">
           <span class="sec-title">Pet reactions</span>
           <span class="sec-meta">Held in place</span>
@@ -780,9 +901,9 @@
         </div>
       </div>
 
-      <div class="sep"></div>
+      <div class="sep m-n-expr m-n-voice"></div>
 
-      <div class="section">
+      <div class="section m-n-voice">
         <div class="sec-head">
           <span class="sec-title">Offline voice pack</span>
           <span class="sec-meta">12 Klatt WAV</span>
@@ -793,7 +914,7 @@
 
     <!-- ROAM MODE RIGHT: Only essential status, brain, voice cmds, log -->
     <div class="panel-scroll only-roam">
-      <div class="section">
+      <div class="section m-r-power">
         <div class="sec-head">
           <span class="sec-title">Power &amp; safety</span>
           <span class="sec-meta" id="elStateTag">Active</span>
@@ -816,9 +937,9 @@
         </div>
       </div>
 
-      <div class="sep"></div>
+      <div class="sep m-r-power m-r-brain"></div>
 
-      <div class="section">
+      <div class="section m-r-brain">
         <div class="sec-head">
           <span class="sec-title">Pet brain</span>
           <span class="sec-meta" id="trSummary">Balanced</span>
@@ -836,9 +957,9 @@
         </div>
       </div>
 
-      <div class="sep"></div>
+      <div class="sep m-r-brain"></div>
 
-      <div class="section">
+      <div class="section m-r-brain">
         <div class="sec-head">
           <span class="sec-title">Voice commands</span>
           <span class="sec-meta">"Hi ESP"</span>
@@ -853,9 +974,9 @@
         </div>
       </div>
 
-      <div class="sep"></div>
+      <div class="sep m-r-power"></div>
 
-      <div class="section">
+      <div class="section m-r-power">
         <div class="sec-head">
           <span class="sec-title">Event log</span>
         </div>
@@ -1261,12 +1382,12 @@ function renderEyeCanvas(dt, nowMs, state) {
 }
 
 // =============================================================================
-// 3. Three.js Stage: Studio Bench (Normal) & Full Desk (Roam)
+// 3. Three.js Stage: Light Studio Bench (Normal) & Full Desk (Roam) — matches index.html!
 // =============================================================================
 const vp = document.getElementById('viewport');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0e1013);
-scene.fog = new THREE.Fog(0x0e1013, 1.35, 3.0);
+scene.background = new THREE.Color(0xd7dce3);
+scene.fog = new THREE.Fog(0xd7dce3, 1.55, 3.4);
 
 const camera = new THREE.PerspectiveCamera(38, vp.clientWidth / vp.clientHeight, 0.01, 10);
 camera.position.set(0.085, 0.125, 0.255);
@@ -1276,6 +1397,8 @@ renderer.setSize(vp.clientWidth, vp.clientHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 vp.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -1284,11 +1407,17 @@ controls.target.set(0, 0.044, 0.012);
 controls.minDistance = 0.16;
 controls.maxDistance = 1.25;
 
-scene.add(new THREE.HemisphereLight(0xe4eaf4, 0x1a1e24, 1.0));
+scene.add(new THREE.HemisphereLight(0xf6f8fc, 0x9aa4b2, 1.15));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
-dirLight.position.set(0.7, 1.2, 0.8);
+dirLight.position.set(0.65, 1.25, 0.85);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.bias = -0.0005;
+dirLight.shadow.normalBias = 0.018;
+dirLight.shadow.camera.left = -0.55;
+dirLight.shadow.camera.right = 0.55;
+dirLight.shadow.camera.top = 0.55;
+dirLight.shadow.camera.bottom = -0.55;
 scene.add(dirLight);
 
 const DESK_W = 0.90, DESK_D = 0.64;
@@ -1296,29 +1425,29 @@ const roamProps = new THREE.Group();
 roamProps.visible = false;
 scene.add(roamProps);
 
-// Subtle neutral studio floor (always visible)
+// Clean matte studio floor (always visible)
 const floor = new THREE.Mesh(
   new THREE.BoxGeometry(DESK_W, 0.024, DESK_D),
-  new THREE.MeshStandardMaterial({ color: 0x191d24, roughness: 0.82, metalness: 0.04 })
+  new THREE.MeshStandardMaterial({ color: 0xe6e9ee, roughness: 0.88, metalness: 0.02 })
 );
 floor.position.y = -0.012;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const grid = new THREE.GridHelper(0.90, 18, 0x2a313c, 0x1b1f26);
+const grid = new THREE.GridHelper(0.90, 18, 0xc3cad4, 0xd4dae2);
 grid.position.y = 0.0006;
 roamProps.add(grid);
 
 const borderLines = new THREE.LineSegments(
   new THREE.EdgesGeometry(new THREE.BoxGeometry(DESK_W, 0.002, DESK_D)),
-  new THREE.LineBasicMaterial({ color: 0xe05a65, transparent: true, opacity: 0.55 })
+  new THREE.LineBasicMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.52 })
 );
 borderLines.position.y = 0.001;
 roamProps.add(borderLines);
 
 const obstacles = [
-  { x: 0.23, z: -0.13, r: 0.036, h: 0.075, color: 0x343d4c },
-  { x: -0.24, z: 0.13, r: 0.032, h: 0.065, color: 0x3b4454 }
+  { x: 0.23, z: -0.13, r: 0.036, h: 0.075, color: 0x8e99a8 },
+  { x: -0.24, z: 0.13, r: 0.032, h: 0.065, color: 0x9aa4b2 }
 ];
 obstacles.forEach(o => {
   const m = new THREE.Mesh(
@@ -1360,11 +1489,12 @@ const screenMesh = new THREE.Mesh(
 );
 screenMesh.position.set(0, 0.04196, 0.04162);
 screenMesh.rotation.x = -0.23210;
+screenMesh.visible = false; // Show together with GLB body so screen never floats alone during load!
 rover.add(screenMesh);
 
 const wheelsL = [], wheelsR = [];
 const gltfLoader = new GLTFLoader();
-gltfLoader.load('cad/neko_rover_web.glb?v=64', (gltf) => {
+gltfLoader.load('cad/neko_rover_web.glb?v=68', (gltf) => {
   const model = gltf.scene;
   const wheelBuckets = {
     'F_1':  { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsL, parts: [] },
@@ -1382,7 +1512,7 @@ gltfLoader.load('cad/neko_rover_web.glb?v=64', (gltf) => {
     }
     obj.castShadow = true;
     obj.receiveShadow = true;
-    if (obj.name === 'Eye_Arc_1' || obj.name === 'Eye_Arc_-1') {
+    if (obj.name === 'Eye_Arc_1' || obj.name === 'Eye_Arc_-1' || obj.name === 'IPS_169_Glass') {
       obj.visible = false;
     } else if (obj.name === 'Top_Bar_Diffuser') {
       obj.material = matLed;
@@ -1396,6 +1526,7 @@ gltfLoader.load('cad/neko_rover_web.glb?v=64', (gltf) => {
     }
   });
   rover.add(model);
+  screenMesh.visible = true;
   for (const b of Object.values(wheelBuckets)) {
     b.piv.position.set(0, b.cy, b.cz);
     rover.add(b.piv);
@@ -1505,10 +1636,30 @@ function setEmotion(e, durMs = 2400) {
   syncBenchReadouts();
 }
 
+function syncMobTabLabels(mode) {
+  const labels = mode === 'roam'
+    ? ['Drive & Desk', 'Brain & Voice', 'Power & Log']
+    : ['Expressions', 'Voice', 'Display'];
+  document.getElementById('mobTab0').textContent = labels[0];
+  document.getElementById('mobTab1').textContent = labels[1];
+  document.getElementById('mobTab2').textContent = labels[2];
+  appEl.setAttribute('data-mob-tab', '0');
+  document.querySelectorAll('#mobTabs button').forEach((b, i) => b.classList.toggle('active', i === 0));
+}
+
+document.querySelectorAll('#mobTabs button').forEach((btn) => {
+  btn.onclick = () => {
+    const idx = btn.dataset.mt;
+    appEl.setAttribute('data-mob-tab', idx);
+    document.querySelectorAll('#mobTabs button').forEach((b) => b.classList.toggle('active', b === btn));
+  };
+});
+
 function switchSimMode(target) {
   if (sim.simMode === target) return;
   sim.simMode = target;
   appEl.setAttribute('data-sim-mode', target);
+  syncMobTabLabels(target);
   document.getElementById('tabNormal').classList.toggle('active', target === 'normal');
   document.getElementById('tabNormal').setAttribute('aria-selected', String(target === 'normal'));
   document.getElementById('tabRoam').classList.toggle('active', target === 'roam');
@@ -1999,6 +2150,7 @@ function stepSimulation(now) {
   }
 
   renderEyeCanvas(dt, now, sim);
+  if (eyePipCtx && window.innerWidth <= 860) eyePipCtx.drawImage(eyeCanvas, 0, 0);
   eyeTex.needsUpdate = true;
   controls.update();
   renderer.render(scene, camera);
@@ -2008,6 +2160,8 @@ function stepSimulation(now) {
 // =============================================================================
 // 6. Wire Controls — Normal Expression Bench & Roam Simulator
 // =============================================================================
+const eyePipEl = document.getElementById('eyePip');
+const eyePipCtx = eyePipEl ? eyePipEl.getContext('2d') : null;
 const emoWrap = document.getElementById('emoBtns');
 EMOTIONS.forEach(e => {
   const b = document.createElement('button');

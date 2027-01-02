@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models/robot_models.dart';
 import '../../../data/repositories/robot_repository.dart';
+import '../../core/neko_controls.dart';
 import '../../core/neko_eye_painter.dart';
 import '../../core/neko_theme.dart';
 import 'expression_mirror_bar.dart';
@@ -50,7 +51,22 @@ class _DriveScreenState extends State<DriveScreen> {
           .timeout(const Duration(seconds: 6));
       if (!mounted) return;
       if (resp.statusCode == 200 && resp.bodyBytes.isNotEmpty) {
-        await _showPhotoDialog(resp.bodyBytes);
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Snapshot'),
+            content: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image.memory(resp.bodyBytes, fit: BoxFit.contain),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Snapshot failed (HTTP ${resp.statusCode})')),
@@ -67,25 +83,6 @@ class _DriveScreenState extends State<DriveScreen> {
     }
   }
 
-  Future<void> _showPhotoDialog(Uint8List bytes) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('NekoRover Snapshot'),
-        content: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.memory(bytes, fit: BoxFit.contain),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _openLandscapeFpv() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -99,15 +96,16 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   String? _safetyWarning(Telemetry t) {
-    if (t.isFlipped) return 'Rover flipped — right NekoRover to resume';
+    if (t.isFlipped) return 'Rover flipped — set upright to resume';
     if (t.cliffTriggered) return 'Table edge detected — cliff guard active';
     if (t.obstacleClose) return 'Obstacle close (${t.tofMm} mm)';
-    if (t.lowBattery) return 'Low battery (${t.batteryPct}%) — plug in USB-C';
+    if (t.lowBattery) return 'Low battery (${t.batteryPct}%) — connect USB-C';
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = NekoTheme.of(context);
     return ListenableBuilder(
       listenable: widget.repo,
       builder: (context, _) {
@@ -118,39 +116,41 @@ class _DriveScreenState extends State<DriveScreen> {
         final showMjpeg = widget.repo.fpvEnabled && wifi != null;
 
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          child: Container(
+            color: p.canvas,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (warning != null) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 10,
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: NekoTheme.danger.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: NekoTheme.danger.withValues(alpha: 0.35),
-                      ),
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(color: p.crit, width: 1),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          size: 16,
-                          color: NekoTheme.danger,
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: p.crit,
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             warning,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: NekoTheme.danger,
+                              fontWeight: FontWeight.w500,
+                              color: p.crit,
                             ),
                           ),
                         ),
@@ -160,10 +160,15 @@ class _DriveScreenState extends State<DriveScreen> {
                   const SizedBox(height: 8),
                 ],
 
-                // Adaptive FPV Camera / Live Eye Viewport (zero overflow on any screen height!)
+                // Framed 1.69" IPS / FPV Camera Viewport (the one rich visual moment)
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: NekoTheme.ipsBlack,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: p.hairlineStrong, width: 1),
+                    ),
+                    clipBehavior: Clip.antiAlias,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -176,43 +181,45 @@ class _DriveScreenState extends State<DriveScreen> {
                             gazeY: -_joyY,
                           ),
                         Positioned(
-                          top: 10,
-                          left: 10,
+                          top: 8,
+                          left: 8,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.56),
-                              borderRadius: BorderRadius.circular(8),
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.14),
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Container(
-                                  width: 7,
-                                  height: 7,
+                                  width: 6,
+                                  height: 6,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: showMjpeg
-                                        ? NekoTheme.danger
+                                        ? p.crit
                                         : (widget.repo.isConnected
-                                              ? NekoTheme.cyan
+                                              ? NekoTheme.ipsCyan
                                               : Colors.white38),
                                   ),
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
                                   showMjpeg
-                                      ? 'FPV LIVE'
+                                      ? 'FPV Live'
                                       : (widget.repo.isConnected
-                                            ? 'FACE MIRROR'
-                                            : 'OFFLINE'),
+                                            ? 'Face Mirror'
+                                            : 'Offline'),
                                   style: NekoTheme.mono(
                                     context,
-                                    size: 10,
-                                    weight: FontWeight.w600,
+                                    size: 10.5,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -226,11 +233,11 @@ class _DriveScreenState extends State<DriveScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _ViewportPillBtn(
+                              _ViewportBtn(
                                 icon: widget.repo.fpvEnabled
                                     ? Icons.videocam_rounded
                                     : Icons.videocam_off_outlined,
-                                label: widget.repo.fpvEnabled ? 'FPV' : 'Cam',
+                                label: 'FPV',
                                 active: widget.repo.fpvEnabled,
                                 onTap: kind.supportsMedia
                                     ? () => widget.repo.setFpvEnabled(
@@ -239,7 +246,7 @@ class _DriveScreenState extends State<DriveScreen> {
                                     : null,
                               ),
                               const SizedBox(width: 6),
-                              _ViewportPillBtn(
+                              _ViewportBtn(
                                 icon: _capturing
                                     ? Icons.hourglass_top_rounded
                                     : Icons.camera_alt_outlined,
@@ -247,7 +254,7 @@ class _DriveScreenState extends State<DriveScreen> {
                                 onTap: _capturing ? null : _capturePhoto,
                               ),
                               const SizedBox(width: 6),
-                              _ViewportPillBtn(
+                              _ViewportBtn(
                                 icon: Icons.fullscreen_rounded,
                                 label: '',
                                 onTap: _openLandscapeFpv,
@@ -271,129 +278,91 @@ class _DriveScreenState extends State<DriveScreen> {
                   onTapEmotion: widget.onOpenPetTab,
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
-                // Lower Control Deck: Mode + Speed + Stop (Left) | Virtual Joystick (Right)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'MODE',
-                            style: NekoTheme.mono(
-                              context,
-                              size: 10,
-                              weight: FontWeight.w600,
-                              color: Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? NekoTheme.darkMuted
-                                  : NekoTheme.lightMuted,
+                // Lower Control Deck Panel
+                NekoPanel(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            NekoSegmented<PetMode>(
+                              items: const [
+                                (PetMode.auto, 'Auto'),
+                                (PetMode.follow, 'Follow'),
+                                (PetMode.manual, 'Drive'),
+                              ],
+                              selected: tel.mode == PetMode.follow
+                                  ? PetMode.follow
+                                  : tel.mode == PetMode.manual
+                                  ? PetMode.manual
+                                  : PetMode.auto,
+                              onChanged: widget.repo.setMode,
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final m in const [
-                                PetMode.auto,
-                                PetMode.follow,
-                                PetMode.manual,
-                                PetMode.sleep,
-                              ])
-                                ChoiceChip(
-                                  label: Text(
-                                    m.label,
-                                    style: const TextStyle(fontSize: 12),
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Speed cap',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: p.text2,
                                   ),
-                                  selected: tel.mode == m,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) => widget.repo.setMode(m),
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'SPEED CAP',
-                                style: NekoTheme.mono(
-                                  context,
-                                  size: 10,
-                                  weight: FontWeight.w600,
+                                Text(
+                                  '${(_speedCap * 100).round()}%',
+                                  style: NekoTheme.mono(
+                                    context,
+                                    size: 11.5,
+                                    weight: FontWeight.w500,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                '${(_speedCap * 100).round()}%',
-                                style: NekoTheme.mono(
-                                  context,
-                                  size: 11,
-                                  weight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 7,
-                              ),
-                              overlayShape: const RoundSliderOverlayShape(
-                                overlayRadius: 14,
-                              ),
+                              ],
                             ),
-                            child: Slider(
+                            Slider(
                               value: _speedCap,
                               min: 0.30,
                               max: 1.0,
                               onChanged: (v) => setState(() => _speedCap = v),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: NekoTheme.danger,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(44),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                            const SizedBox(height: 4),
+                            NekoButton(
+                              label: 'STOP',
+                              icon: Icons.stop_rounded,
+                              variant: NekoButtonVariant.danger,
+                              height: 40,
+                              expand: true,
+                              onTap: () {
+                                HapticFeedback.heavyImpact();
+                                widget.repo.sendStop();
+                              },
                             ),
-                            onPressed: () {
-                              HapticFeedback.heavyImpact();
-                              widget.repo.sendStop();
-                            },
-                            icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                            label: const Text(
-                              'STOP',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    VirtualJoystick(
-                      size: 164,
-                      onMove: (x, y) {
-                        _joyX = x;
-                        _joyY = y;
-                        widget.repo.sendMove(x, y, _speedCap);
-                      },
-                      onRelease: () {
-                        setState(() {
-                          _joyX = 0.0;
-                          _joyY = 0.0;
-                        });
-                      },
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      VirtualJoystick(
+                        size: 152,
+                        onMove: (x, y) {
+                          _joyX = x;
+                          _joyY = y;
+                          widget.repo.sendMove(x, y, _speedCap);
+                        },
+                        onRelease: () {
+                          setState(() {
+                            _joyX = 0.0;
+                            _joyY = 0.0;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -404,8 +373,8 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 }
 
-class _ViewportPillBtn extends StatelessWidget {
-  const _ViewportPillBtn({
+class _ViewportBtn extends StatelessWidget {
+  const _ViewportBtn({
     required this.icon,
     required this.label,
     this.active = false,
@@ -420,34 +389,39 @@ class _ViewportPillBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: active
-          ? NekoTheme.cyan.withValues(alpha: 0.9)
-          : Colors.black.withValues(alpha: 0.56),
-      borderRadius: BorderRadius.circular(8),
+      color: active ? Colors.white : Colors.black.withValues(alpha: 0.62),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(4),
+        side: BorderSide(
+          color: active
+              ? Colors.white
+              : Colors.white.withValues(alpha: 0.16),
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(4),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: label.isEmpty ? 7 : 9,
-            vertical: 6,
+            vertical: 5,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 icon,
-                size: 15,
-                color: active ? const Color(0xFF071014) : Colors.white,
+                size: 14,
+                color: active ? const Color(0xFF14161A) : Colors.white,
               ),
               if (label.isNotEmpty) ...[
                 const SizedBox(width: 4),
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: active ? const Color(0xFF071014) : Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: active ? const Color(0xFF14161A) : Colors.white,
                   ),
                 ),
               ],
@@ -512,23 +486,26 @@ class _LandscapeFpvScreenState extends State<_LandscapeFpvScreen> {
               else
                 NekoEyeDisplay(emotion: tel.emotion),
               Positioned(
-                top: 14,
-                left: 14,
+                top: 12,
+                left: 12,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 8,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
-                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.black.withValues(alpha: 0.68),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 40,
-                        height: 30,
+                        width: 38,
+                        height: 28,
                         child: NekoEyeDisplay(
                           emotion: tel.emotion,
                           compact: true,
@@ -548,42 +525,39 @@ class _LandscapeFpvScreenState extends State<_LandscapeFpvScreen> {
                 ),
               ),
               Positioned(
-                top: 14,
-                right: 14,
-                child: _ViewportPillBtn(
+                top: 12,
+                right: 12,
+                child: _ViewportBtn(
                   icon: Icons.fullscreen_exit_rounded,
                   label: 'Exit',
                   onTap: () => Navigator.of(context).pop(),
                 ),
               ),
               Positioned(
-                left: 20,
-                bottom: 20,
+                left: 18,
+                bottom: 18,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _ViewportPillBtn(
+                    _ViewportBtn(
                       icon: Icons.camera_alt_outlined,
                       label: 'Snap',
                       onTap: widget.onCapture,
                     ),
-                    const SizedBox(height: 10),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: NekoTheme.danger,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: widget.repo.sendStop,
-                      child: const Text('STOP'),
+                    const SizedBox(height: 8),
+                    NekoButton(
+                      label: 'STOP',
+                      variant: NekoButtonVariant.danger,
+                      onTap: widget.repo.sendStop,
                     ),
                   ],
                 ),
               ),
               Positioned(
-                right: 24,
-                bottom: 16,
+                right: 22,
+                bottom: 14,
                 child: VirtualJoystick(
-                  size: 156,
+                  size: 148,
                   translucent: true,
                   onMove: (x, y) => widget.repo.sendMove(x, y, widget.speedCap),
                   onRelease: () {},

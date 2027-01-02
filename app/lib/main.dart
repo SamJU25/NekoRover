@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'data/models/robot_models.dart';
 import 'data/repositories/robot_repository.dart';
 import 'data/services/audio_cast_service.dart';
+import 'ui/core/neko_controls.dart';
 import 'ui/core/neko_theme.dart';
 import 'ui/features/drive/drive_screen.dart';
 import 'ui/features/pet/pet_screen.dart';
@@ -57,64 +57,109 @@ class _NekoRoverAppState extends State<NekoRoverApp> {
           theme: NekoTheme.light(),
           darkTheme: NekoTheme.dark(),
           themeMode: _repo.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-          home: Scaffold(
-            appBar: AppBar(
-              title: const Text('NekoRover'),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: ActionChip(
-                    avatar: Icon(
-                      _repo.isConnected
-                          ? (_repo.transportKind == TransportKind.ble
-                                ? Icons.bluetooth_connected_rounded
-                                : Icons.wifi_rounded)
-                          : Icons.link_off_rounded,
-                      size: 15,
-                      color: _repo.isConnected ? NekoTheme.ok : null,
+          home: Builder(
+            builder: (ctx) {
+              final p = NekoTheme.of(ctx);
+              return Scaffold(
+                backgroundColor: p.canvas,
+                appBar: PreferredSize(
+                  preferredSize: const Size.fromHeight(48),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: p.panel,
+                      border: Border(
+                        bottom: BorderSide(color: p.hairlineStrong, width: 1),
+                      ),
                     ),
-                    label: Text(
-                      _repo.transportKind.label,
-                      style: const TextStyle(fontSize: 12),
+                    child: SafeArea(
+                      bottom: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          children: [
+                            Text(
+                              'NekoRover',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.25,
+                                color: p.text,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              '4WD',
+                              style: NekoTheme.mono(
+                                ctx,
+                                size: 11,
+                                color: p.text3,
+                              ),
+                            ),
+                            const Spacer(),
+                            Material(
+                              color: p.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                                side: BorderSide(color: p.hairlineStrong),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(4),
+                                onTap: () => setState(() => _tabIndex = 2),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: _repo.isConnected
+                                              ? p.ok
+                                              : p.text3,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        _repo.transportKind.label,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: p.text,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => _tabIndex = 2),
                   ),
                 ),
-              ],
-            ),
-            body: IndexedStack(
-              index: _tabIndex,
-              children: [
-                DriveScreen(
-                  repo: _repo,
-                  onOpenPetTab: () => setState(() => _tabIndex = 1),
+                body: IndexedStack(
+                  index: _tabIndex,
+                  children: [
+                    DriveScreen(
+                      repo: _repo,
+                      onOpenPetTab: () => setState(() => _tabIndex = 1),
+                    ),
+                    PetScreen(repo: _repo, audioCast: _audioCast),
+                    SystemScreen(repo: _repo),
+                  ],
                 ),
-                PetScreen(repo: _repo, audioCast: _audioCast),
-                SystemScreen(repo: _repo),
-              ],
-            ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: _tabIndex,
-              onDestinationSelected: (i) => setState(() => _tabIndex = i),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.gamepad_outlined),
-                  selectedIcon: Icon(Icons.gamepad_rounded),
-                  label: 'Drive',
+                bottomNavigationBar: NekoBottomBar(
+                  selectedIndex: _tabIndex,
+                  onSelected: (i) => setState(() => _tabIndex = i),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.pets_outlined),
-                  selectedIcon: Icon(Icons.pets_rounded),
-                  label: 'Pet',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.tune_outlined),
-                  selectedIcon: Icon(Icons.tune_rounded),
-                  label: 'System',
-                ),
-              ],
-            ),
+              );
+            },
           ),
         );
       },

@@ -122,7 +122,7 @@ class _MjpegViewportState extends State<MjpegViewport> {
               height: 22,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: NekoTheme.cyan,
+                color: NekoTheme.ipsCyan,
               ),
             )
           else

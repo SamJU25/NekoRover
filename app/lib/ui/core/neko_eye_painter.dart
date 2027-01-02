@@ -46,9 +46,9 @@ class _NekoEyeDisplayState extends State<NekoEyeDisplay>
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(widget.compact ? 10 : 16),
+      borderRadius: BorderRadius.circular(widget.compact ? 4 : 6),
       child: Container(
-        color: const Color(0xFF07090B),
+        color: NekoTheme.ipsBlack,
         child: AnimatedBuilder(
           animation: _ctrl,
           builder: (context, _) {
@@ -102,12 +102,12 @@ class _NekoEyePainter extends CustomPainter {
     final gy = gazeY.clamp(-1.0, 1.0) * h * 0.06;
 
     final fill = Paint()
-      ..color = NekoTheme.cyan
+      ..color = NekoTheme.ipsCyan
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
 
     final stroke = Paint()
-      ..color = NekoTheme.cyan
+      ..color = NekoTheme.ipsCyan
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(2.5, h * 0.085)
       ..strokeCap = StrokeCap.round

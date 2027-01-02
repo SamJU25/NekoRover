@@ -67,7 +67,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('STOP'), findsOneWidget);
-    expect(find.text('FACE MIRROR'), findsOneWidget);
+    expect(find.text('Face Mirror'), findsOneWidget);
 
     await tester.runAsync(() => repo.disconnect());
   });

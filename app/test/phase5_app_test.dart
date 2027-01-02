@@ -30,12 +30,12 @@ void main() {
     // Tab 2: Pet
     await tester.tap(find.text('Pet'));
     await tester.pump();
-    expect(find.text('EXPRESSIONS (16)'), findsOneWidget);
+    expect(find.text('Expressions'), findsOneWidget);
 
     // Tab 3: System
     await tester.tap(find.text('System'));
     await tester.pump();
-    expect(find.text('FIRMWARE & APP UPDATES'), findsOneWidget);
+    expect(find.text('Firmware & app updates'), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -300));
     await tester.pump();
     expect(find.text('Self-Test'), findsOneWidget);

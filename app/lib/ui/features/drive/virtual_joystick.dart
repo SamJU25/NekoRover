@@ -6,13 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/neko_theme.dart';
 
-/// Thumb-ergonomic 20 Hz virtual joystick with guaranteed zero-send on release.
+/// Machined concentric 20 Hz thumbstick matching NekoRover's architectural UI.
 class VirtualJoystick extends StatefulWidget {
   const VirtualJoystick({
     super.key,
     required this.onMove,
     required this.onRelease,
-    this.size = 164,
+    this.size = 160,
     this.translucent = false,
   });
 
@@ -26,7 +26,7 @@ class VirtualJoystick extends StatefulWidget {
 }
 
 class _VirtualJoystickState extends State<VirtualJoystick> {
-  Offset _knob = Offset.zero; // normalized [-1, 1] x [-1, 1]
+  Offset _knob = Offset.zero;
   bool _active = false;
   Timer? _txTimer;
 
@@ -34,7 +34,6 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
     _txTimer?.cancel();
     _txTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (_active) {
-        // Invert dy so dragging up = positive forward throttle (+y)
         widget.onMove(_knob.dx, -_knob.dy);
       }
     });
@@ -52,7 +51,6 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
     final nx = (clamped.dx / maxTravel).clamp(-1.0, 1.0);
     final ny = (clamped.dy / maxTravel).clamp(-1.0, 1.0);
 
-    // Small 6% center deadband for clean straight driving
     final mag = math.sqrt(nx * nx + ny * ny);
     final norm = mag < 0.06 ? Offset.zero : Offset(nx, ny);
 
@@ -84,18 +82,19 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final p = NekoTheme.of(context);
     final baseBg = widget.translucent
-        ? Colors.black.withValues(alpha: 0.36)
-        : (isDark ? NekoTheme.darkSurface : NekoTheme.lightSurface);
+        ? Colors.black.withValues(alpha: 0.44)
+        : p.surface;
     final ringColor = widget.translucent
         ? Colors.white.withValues(alpha: 0.28)
-        : Theme.of(context).dividerColor;
-    final knobBg = _active
-        ? NekoTheme.cyan
-        : (widget.translucent
-              ? Colors.white.withValues(alpha: 0.85)
-              : Theme.of(context).colorScheme.primary);
+        : p.hairlineStrong;
+    final knobBg = widget.translucent
+        ? Colors.white.withValues(alpha: _active ? 0.96 : 0.78)
+        : p.activeBg;
+    final dotColor = _active
+        ? NekoTheme.ipsCyan
+        : (widget.translucent ? Colors.black54 : p.activeInk.withValues(alpha: 0.45));
 
     final radius = widget.size * 0.5;
     final maxTravel = radius * 0.62;
@@ -124,7 +123,7 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
                 shape: BoxShape.circle,
                 color: baseBg,
                 border: Border.all(
-                  color: _active ? NekoTheme.cyan : ringColor,
+                  color: _active ? p.activeBg : ringColor,
                   width: _active ? 1.5 : 1.0,
                 ),
               ),
@@ -137,14 +136,17 @@ class _VirtualJoystickState extends State<VirtualJoystick> {
               child: Container(
                 width: knobSize,
                 height: knobSize,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: knobBg,
-                  border: Border.all(
-                    color: _active
-                        ? Colors.white.withValues(alpha: 0.65)
-                        : Colors.transparent,
-                    width: 2,
+                ),
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dotColor,
                   ),
                 ),
               ),
@@ -164,28 +166,28 @@ class _JoystickGuidePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
     final p = Paint()
-      ..color = color.withValues(alpha: 0.55)
+      ..color = color.withValues(alpha: 0.65)
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
 
     canvas.drawCircle(c, size.width * 0.28, p);
     canvas.drawLine(
       Offset(c.dx, size.height * 0.14),
-      Offset(c.dx, size.height * 0.26),
+      Offset(c.dx, size.height * 0.24),
       p,
     );
     canvas.drawLine(
-      Offset(c.dx, size.height * 0.74),
+      Offset(c.dx, size.height * 0.76),
       Offset(c.dx, size.height * 0.86),
       p,
     );
     canvas.drawLine(
       Offset(size.width * 0.14, c.dy),
-      Offset(size.width * 0.26, c.dy),
+      Offset(size.width * 0.24, c.dy),
       p,
     );
     canvas.drawLine(
-      Offset(size.width * 0.74, c.dy),
+      Offset(size.width * 0.76, c.dy),
       Offset(size.width * 0.86, c.dy),
       p,
     );

@@ -33,14 +33,17 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('COMMANDS'), findsOneWidget);
-    expect(find.text('EXPRESSIONS (16)'), findsOneWidget);
+    expect(find.text('Commands'), findsOneWidget);
+    expect(find.text('Expressions'), findsOneWidget);
     expect(find.text('Happy'), findsOneWidget);
-    expect(find.text('Cast Phone Audio'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
     await tester.pump();
-    expect(find.text('PERSONALITY & MEMORY'), findsOneWidget);
+    expect(find.text('Cast phone audio'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -450));
+    await tester.pump();
+    expect(find.text('Personality & memory'), findsOneWidget);
 
     await tester.runAsync(() async {
       await audio.stop();

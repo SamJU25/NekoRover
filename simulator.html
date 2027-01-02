@@ -699,8 +699,8 @@
     }
     #app[data-sim-mode="normal"][data-mob-tab="0"] .m-n-voice { display: none; }
     #app[data-sim-mode="normal"][data-mob-tab="1"] .m-n-expr  { display: none; }
-    #app[data-sim-mode="roam"][data-mob-tab="1"]   .m-r-power { display: none; }
-    #app[data-sim-mode="roam"][data-mob-tab="2"]   .m-r-brain { display: none; }
+    #app[data-sim-mode="roam"][data-mob-tab="1"]   .m-r-log   { display: none; }
+    #app[data-sim-mode="roam"][data-mob-tab="2"]   .m-r-power { display: none; }
 
     /* Roomy 3-col expression grid on narrow phones so "Embarrassed" never cramps */
     .emo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -779,13 +779,11 @@
 
       <div class="section">
         <div class="sec-head">
-          <span class="sec-title">Display overlay</span>
+          <span class="sec-title">Quick actions</span>
         </div>
         <div class="grid-2">
-          <button id="nBlink" type="button">Blink now</button>
-          <button id="nChg" type="button">Charging icon</button>
-          <button id="nFpv" type="button">Live dot</button>
-          <button id="nLowBatt" type="button">Low batt screen</button>
+          <button id="nBlink" type="button">Blink</button>
+          <button id="nChg" type="button">Charging</button>
         </div>
       </div>
 
@@ -807,7 +805,7 @@
       </div>
     </div>
 
-    <!-- ROAM MODE LEFT CONTROLS (minimal necessary drive & desk triggers) -->
+    <!-- ROAM MODE LEFT CONTROLS (essential-only drive & 4 desk triggers) -->
     <div class="panel-scroll only-roam">
       <div class="section">
         <div class="sec-head">
@@ -824,7 +822,7 @@
         <div class="dpad">
           <div></div><button id="btnFwd" type="button">W</button><div></div>
           <button id="btnLeft" type="button">A</button><button id="btnStop" class="danger" type="button">Stop</button><button id="btnRight" type="button">D</button>
-          <button id="btnTurn180" type="button">180°</button><button id="btnBack" type="button">S</button><div></div>
+          <div></div><button id="btnBack" type="button">S</button><div></div>
         </div>
       </div>
 
@@ -832,17 +830,13 @@
 
       <div class="section">
         <div class="sec-head">
-          <span class="sec-title">Desk triggers</span>
+          <span class="sec-title">Desk tests</span>
         </div>
         <div class="grid-2">
           <button id="tCliffTest" type="button">Cliff edge</button>
           <button id="tPickUp" type="button">Pick up</button>
           <button id="tHand" type="button">Human hand</button>
-          <button id="tMug" type="button">Static mug</button>
-          <button id="tDizzy" type="button">Shake / dizzy</button>
-          <button id="tStartle" type="button">Loud noise</button>
-          <button id="tPet" type="button">Pet roof</button>
-          <button id="tClap" type="button">Double clap</button>
+          <button id="tMug" type="button">Place mug</button>
         </div>
       </div>
     </div>
@@ -860,7 +854,7 @@
     <div class="mob-pip" aria-hidden="true">
       <canvas id="eyePip" width="280" height="240"></canvas>
     </div>
-    <div class="vp-bottom" id="vpHint">Drag to orbit · Scroll to zoom · Expressions stay held</div>
+    <div class="vp-bottom" id="vpHint">Drag to orbit · Scroll to zoom</div>
   </main>
 
   <!-- MOBILE-ONLY 3-TAB BAR FOR LOWER SHEET -->
@@ -872,7 +866,7 @@
 
   <!-- RIGHT PANEL -->
   <aside class="right">
-    <!-- NORMAL MODE RIGHT: ALL 16 expressions + reactions + 12 offline voice clips -->
+    <!-- NORMAL MODE RIGHT: 16 expressions + 12 offline voice clips (zero bloat) -->
     <div class="panel-scroll only-normal">
       <div class="section m-n-expr">
         <div class="sec-head">
@@ -880,25 +874,6 @@
           <span class="sec-meta" id="emoModeMeta">16 core</span>
         </div>
         <div class="grid-4 emo-grid" id="emoBtns"></div>
-      </div>
-
-      <div class="sep m-n-expr"></div>
-
-      <div class="section m-n-expr">
-        <div class="sec-head">
-          <span class="sec-title">Pet reactions</span>
-          <span class="sec-meta">Held in place</span>
-        </div>
-        <div class="grid-4">
-          <button id="nTap" type="button">Tap</button>
-          <button id="nPet" type="button">Pet</button>
-          <button id="nCuddle" type="button">Cuddle</button>
-          <button id="nPoke" type="button">Poke</button>
-          <button id="nClap" type="button">Clap</button>
-          <button id="nStartle" type="button">Startle</button>
-          <button id="nDizzy" type="button">Dizzy</button>
-          <button id="nLift" type="button">Lift</button>
-        </div>
       </div>
 
       <div class="sep m-n-expr m-n-voice"></div>
@@ -912,71 +887,44 @@
       </div>
     </div>
 
-    <!-- ROAM MODE RIGHT: Only essential status, brain, voice cmds, log -->
+    <!-- ROAM MODE RIGHT: Essential telemetry, 4 voice commands, event log -->
     <div class="panel-scroll only-roam">
       <div class="section m-r-power">
         <div class="sec-head">
-          <span class="sec-title">Power &amp; safety</span>
+          <span class="sec-title">Sensors &amp; power</span>
           <span class="sec-meta" id="elStateTag">Active</span>
         </div>
         <div class="kv-list">
           <div class="kv"><span>Battery (2S)</span><span id="elVbat">8.10 V · 85%</span></div>
-          <div class="kv"><span>Load / sag</span><span id="elCurr">210 mA · -0.07 V</span></div>
-          <div class="kv"><span>Cliff IR ADC</span><span id="elCliff">300 mV · Desk</span></div>
+          <div class="kv"><span>Cliff IR</span><span id="elCliff">300 mV · Desk</span></div>
           <div class="kv"><span>ToF range</span><span id="elTof">640 mm</span></div>
-          <div class="kv"><span>Motor bridge</span><span id="elBridge">Coast</span></div>
-          <div class="kv"><span>Vision / AI</span><span id="elVision">Idle</span></div>
+          <div class="kv"><span>Vision</span><span id="elVision">Idle</span></div>
         </div>
         <div>
-          <div class="bar-lbl"><span>Simulate 2S voltage</span><span id="elVSliderLbl">8.10 V</span></div>
+          <div class="bar-lbl"><span>Battery voltage</span><span id="elVSliderLbl">8.10 V</span></div>
           <input type="range" id="vbatSlider" min="6.35" max="8.40" step="0.05" value="8.10" aria-label="Simulate 2S battery voltage" />
         </div>
-        <div class="grid-2">
-          <button id="btnChg" type="button">USB-C: Off</button>
-          <button id="btnFpv" type="button">FPV: Off</button>
-        </div>
+        <button id="btnChg" type="button">USB-C charging: Off</button>
       </div>
 
-      <div class="sep m-r-power m-r-brain"></div>
+      <div class="sep m-r-power m-r-log"></div>
 
-      <div class="section m-r-brain">
-        <div class="sec-head">
-          <span class="sec-title">Pet brain</span>
-          <span class="sec-meta" id="trSummary">Balanced</span>
-        </div>
-        <div class="meter-grid">
-          <div class="bar-row"><div class="bar-lbl"><span>Energy</span><span id="dEn">85%</span></div><div class="bar-track"><div class="bar-fill" id="bEn" style="width:85%"></div></div></div>
-          <div class="bar-row"><div class="bar-lbl"><span>Curiosity</span><span id="dCu">65%</span></div><div class="bar-track"><div class="bar-fill" id="bCu" style="width:65%"></div></div></div>
-          <div class="bar-row"><div class="bar-lbl"><span>Affection</span><span id="dAf">55%</span></div><div class="bar-track"><div class="bar-fill" id="bAf" style="width:55%"></div></div></div>
-          <div class="bar-row"><div class="bar-lbl"><span>Boredom</span><span id="dBo">15%</span></div><div class="bar-track"><div class="bar-fill" id="bBo" style="width:15%"></div></div></div>
-        </div>
-        <div class="grid-3" style="margin-top:2px;">
-          <div class="bar-row"><div class="bar-lbl"><span>Playful</span><span id="dTrP">50%</span></div><div class="bar-track"><div class="bar-fill muted" id="bTrP" style="width:50%"></div></div></div>
-          <div class="bar-row"><div class="bar-lbl"><span>Cuddly</span><span id="dTrC">50%</span></div><div class="bar-track"><div class="bar-fill muted" id="bTrC" style="width:50%"></div></div></div>
-          <div class="bar-row"><div class="bar-lbl"><span>Bold</span><span id="dTrB">50%</span></div><div class="bar-track"><div class="bar-fill muted" id="bTrB" style="width:50%"></div></div></div>
-        </div>
-      </div>
-
-      <div class="sep m-r-brain"></div>
-
-      <div class="section m-r-brain">
+      <div class="section m-r-power">
         <div class="sec-head">
           <span class="sec-title">Voice commands</span>
           <span class="sec-meta">"Hi ESP"</span>
         </div>
-        <div class="grid-3">
+        <div class="grid-2">
           <button id="vWake" type="button">Hi ESP</button>
           <button id="vCome" type="button">Come here</button>
           <button id="vDance" type="button">Dance</button>
-          <button id="vSpin" type="button">Spin</button>
-          <button id="vGood" type="button">Good boy</button>
           <button id="vSleep" type="button">Sleep</button>
         </div>
       </div>
 
-      <div class="sep m-r-power"></div>
+      <div class="sep m-r-log"></div>
 
-      <div class="section m-r-power">
+      <div class="section m-r-log">
         <div class="sec-head">
           <span class="sec-title">Event log</span>
         </div>
@@ -1382,14 +1330,14 @@ function renderEyeCanvas(dt, nowMs, state) {
 }
 
 // =============================================================================
-// 3. Three.js Stage: Light Studio Bench (Normal) & Full Desk (Roam) — matches index.html!
+// 3. Three.js Stage: Studio Bench (Normal) & Elevated Architect's Desk (Roam)
 // =============================================================================
 const vp = document.getElementById('viewport');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xd7dce3);
-scene.fog = new THREE.Fog(0xd7dce3, 1.55, 3.4);
+scene.fog = new THREE.Fog(0xd7dce3, 2.2, 5.2);
 
-const camera = new THREE.PerspectiveCamera(38, vp.clientWidth / vp.clientHeight, 0.01, 10);
+const camera = new THREE.PerspectiveCamera(38, vp.clientWidth / vp.clientHeight, 0.01, 14);
 camera.position.set(0.085, 0.125, 0.255);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1398,82 +1346,258 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.04;
 vp.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 0.044, 0.012);
 controls.minDistance = 0.16;
-controls.maxDistance = 1.25;
+controls.maxDistance = 2.4;
 
 scene.add(new THREE.HemisphereLight(0xf6f8fc, 0x9aa4b2, 1.15));
 const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
-dirLight.position.set(0.65, 1.25, 0.85);
+dirLight.position.set(0.85, 1.55, 1.05);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(2048, 2048);
 dirLight.shadow.bias = -0.0005;
 dirLight.shadow.normalBias = 0.018;
-dirLight.shadow.camera.left = -0.55;
-dirLight.shadow.camera.right = 0.55;
-dirLight.shadow.camera.top = 0.55;
-dirLight.shadow.camera.bottom = -0.55;
+dirLight.shadow.camera.left = -0.95;
+dirLight.shadow.camera.right = 0.95;
+dirLight.shadow.camera.top = 0.95;
+dirLight.shadow.camera.bottom = -0.95;
+dirLight.shadow.camera.far = 4.2;
 scene.add(dirLight);
 
-const DESK_W = 0.90, DESK_D = 0.64;
+const DESK_W = 1.50, DESK_D = 1.05;
+const ROVER_R = 0.068; // 68 mm physical bounding radius (matches 84×109 mm / 123 mm wheel track)
+
+// Clean matte studio plinth (Normal expression bench only)
+const normalFloor = new THREE.Mesh(
+  new THREE.BoxGeometry(0.56, 0.018, 0.56),
+  new THREE.MeshStandardMaterial({ color: 0xe6e9ee, roughness: 0.88, metalness: 0.02 })
+);
+normalFloor.position.y = -0.009;
+normalFloor.receiveShadow = true;
+scene.add(normalFloor);
+
+// Roam mode: Elevated birch/ash architect's desk + room floor + desk mat + 4 solid props
 const roamProps = new THREE.Group();
 roamProps.visible = false;
 scene.add(roamProps);
 
-// Clean matte studio floor (always visible)
-const floor = new THREE.Mesh(
-  new THREE.BoxGeometry(DESK_W, 0.024, DESK_D),
-  new THREE.MeshStandardMaterial({ color: 0xe6e9ee, roughness: 0.88, metalness: 0.02 })
+function makeWoodTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ddd2c1';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 120; i++) {
+    const y = (i / 120) * 512;
+    g.fillStyle = (i % 2 === 0) ? 'rgba(170,148,118,0.09)' : 'rgba(255,250,242,0.07)';
+    g.fillRect(0, y, 512, 2 + (i % 4));
+  }
+  for (let i = 0; i < 42; i++) {
+    g.strokeStyle = 'rgba(148,125,96,0.11)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    const sy = (i * 13) % 512;
+    g.moveTo(0, sy);
+    g.bezierCurveTo(170, sy + ((i % 3) - 1) * 6, 340, sy - ((i % 3) - 1) * 5, 512, sy);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1.4);
+  return tex;
+}
+
+const deskTop = new THREE.Mesh(
+  new THREE.BoxGeometry(DESK_W, 0.036, DESK_D),
+  new THREE.MeshStandardMaterial({ map: makeWoodTexture(), roughness: 0.72, metalness: 0.02 })
 );
-floor.position.y = -0.012;
-floor.receiveShadow = true;
-scene.add(floor);
+deskTop.position.y = -0.018;
+deskTop.receiveShadow = true;
+deskTop.castShadow = true;
+roamProps.add(deskTop);
 
-const grid = new THREE.GridHelper(0.90, 18, 0xc3cad4, 0xd4dae2);
-grid.position.y = 0.0006;
-roamProps.add(grid);
-
-const borderLines = new THREE.LineSegments(
-  new THREE.EdgesGeometry(new THREE.BoxGeometry(DESK_W, 0.002, DESK_D)),
-  new THREE.LineBasicMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.52 })
-);
-borderLines.position.y = 0.001;
-roamProps.add(borderLines);
-
-const obstacles = [
-  { x: 0.23, z: -0.13, r: 0.036, h: 0.075, color: 0x8e99a8 },
-  { x: -0.24, z: 0.13, r: 0.032, h: 0.065, color: 0x9aa4b2 }
-];
-obstacles.forEach(o => {
-  const m = new THREE.Mesh(
-    new THREE.CylinderGeometry(o.r, o.r, o.h, 28),
-    new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.58 })
-  );
-  m.position.set(o.x, o.h / 2, o.z);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  roamProps.add(m);
+// 4 matte dark-steel desk legs dropping to the studio room floor below
+const legMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.48, metalness: 0.35 });
+const legGeo = new THREE.BoxGeometry(0.038, 0.54, 0.038);
+[[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+  const leg = new THREE.Mesh(legGeo, legMat);
+  leg.position.set(sx * (DESK_W / 2 - 0.07), -0.036 - 0.27, sz * (DESK_D / 2 - 0.07));
+  leg.castShadow = true;
+  leg.receiveShadow = true;
+  roamProps.add(leg);
 });
 
-const handMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(0.055, 0.075, 0.018),
-  new THREE.MeshStandardMaterial({ color: 0xd9a27c, roughness: 0.7 })
+// Soft studio room floor below the desk so cliff height feels real
+const roomFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(6.0, 6.0),
+  new THREE.MeshStandardMaterial({ color: 0xc9d0da, roughness: 0.94, metalness: 0.0 })
 );
+roomFloor.rotation.x = -Math.PI / 2;
+roomFloor.position.y = -0.576;
+roomFloor.receiveShadow = true;
+roamProps.add(roomFloor);
+
+// Subtle slate felt desk mat (rover drives over it smoothly)
+const deskMat = new THREE.Mesh(
+  new THREE.BoxGeometry(0.58, 0.002, 0.36),
+  new THREE.MeshStandardMaterial({ color: 0x56606e, roughness: 0.92, metalness: 0.0 })
+);
+deskMat.position.set(0, 0.001, -0.02);
+deskMat.receiveShadow = true;
+roamProps.add(deskMat);
+
+// Subtle edge safety perimeter line
+const borderLines = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(DESK_W - 0.004, 0.002, DESK_D - 0.004)),
+  new THREE.LineBasicMaterial({ color: 0xb91c1c, transparent: true, opacity: 0.38 })
+);
+borderLines.position.y = 0.0012;
+roamProps.add(borderLines);
+
+// Static solid desk props (all resolved by hard collision + ToF raycast)
+const obstacles = [
+  { type: 'circle', name: 'Coffee mug', x:  0.40, z: -0.22, r: 0.045 },
+  { type: 'box',    name: 'Notebook',   x: -0.42, z: -0.24, hx: 0.078, hz: 0.105 },
+  { type: 'circle', name: 'Pen cup',    x:  0.44, z:  0.24, r: 0.042 },
+  { type: 'circle', name: 'Planter',    x: -0.40, z:  0.24, r: 0.048 },
+];
+
+// 1. Ceramic Coffee Mug with handle & espresso interior
+{
+  const g = new THREE.Group();
+  const ceramic = new THREE.MeshStandardMaterial({ color: 0xf0ece3, roughness: 0.32, metalness: 0.02 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.038, 0.092, 32), ceramic);
+  body.position.y = 0.046; body.castShadow = true; body.receiveShadow = true; g.add(body);
+  const coffee = new THREE.Mesh(
+    new THREE.CircleGeometry(0.036, 28),
+    new THREE.MeshStandardMaterial({ color: 0x2c1b12, roughness: 0.18 })
+  );
+  coffee.rotation.x = -Math.PI / 2; coffee.position.y = 0.088; g.add(coffee);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 12, 24, Math.PI), ceramic);
+  handle.position.set(0.038, 0.048, 0); handle.rotation.z = -Math.PI / 2;
+  handle.castShadow = true; g.add(handle);
+  g.position.set(0.40, 0, -0.22);
+  g.rotation.y = -0.5;
+  roamProps.add(g);
+}
+
+// 2. Matte Hardcover Notebook (AABB)
+{
+  const g = new THREE.Group();
+  const coverMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.78 });
+  const pagesMat = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.88 });
+  const bot = new THREE.Mesh(new THREE.BoxGeometry(0.156, 0.003, 0.210), coverMat);
+  bot.position.y = 0.0015; bot.castShadow = true; bot.receiveShadow = true; g.add(bot);
+  const pages = new THREE.Mesh(new THREE.BoxGeometry(0.148, 0.016, 0.202), pagesMat);
+  pages.position.set(0.002, 0.011, 0); pages.castShadow = true; pages.receiveShadow = true; g.add(pages);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.156, 0.003, 0.210), coverMat);
+  top.position.y = 0.0205; top.castShadow = true; top.receiveShadow = true; g.add(top);
+  const band = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, 0.023, 0.212),
+    new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.7 })
+  );
+  band.position.set(0.052, 0.0115, 0); g.add(band);
+  g.position.set(-0.42, 0, -0.24);
+  roamProps.add(g);
+}
+
+// 3. Anodized Pen Cup + 3 Pencils
+{
+  const g = new THREE.Group();
+  const cup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.040, 0.038, 0.095, 28),
+    new THREE.MeshStandardMaterial({ color: 0x3b434f, roughness: 0.42, metalness: 0.45 })
+  );
+  cup.position.y = 0.0475; cup.castShadow = true; cup.receiveShadow = true; g.add(cup);
+  const inner = new THREE.Mesh(
+    new THREE.CircleGeometry(0.035, 24),
+    new THREE.MeshStandardMaterial({ color: 0x1b1f26, roughness: 0.9 })
+  );
+  inner.rotation.x = -Math.PI / 2; inner.position.y = 0.0955; g.add(inner);
+  [
+    { x: -0.012, z: -0.008, rx: 0.14, rz: 0.12, col: 0xd9a036 },
+    { x:  0.014, z:  0.006, rx: -0.11, rz: -0.15, col: 0x2f6ea8 },
+    { x:  0.002, z: -0.014, rx: 0.18, rz: -0.06, col: 0x2a2e35 },
+  ].forEach(p => {
+    const pen = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0042, 0.0042, 0.145, 10),
+      new THREE.MeshStandardMaterial({ color: p.col, roughness: 0.5 })
+    );
+    pen.position.set(p.x, 0.092, p.z);
+    pen.rotation.set(p.rx, 0, p.rz);
+    pen.castShadow = true;
+    g.add(pen);
+  });
+  g.position.set(0.44, 0, 0.24);
+  roamProps.add(g);
+}
+
+// 4. Terracotta Succulent Planter
+{
+  const g = new THREE.Group();
+  const potMat = new THREE.MeshStandardMaterial({ color: 0xb96c4c, roughness: 0.78 });
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.034, 0.076, 28), potMat);
+  pot.position.y = 0.038; pot.castShadow = true; pot.receiveShadow = true; g.add(pot);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.047, 0.014, 28), potMat);
+  rim.position.y = 0.071; rim.castShadow = true; g.add(rim);
+  const soil = new THREE.Mesh(
+    new THREE.CircleGeometry(0.043, 24),
+    new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.96 })
+  );
+  soil.rotation.x = -Math.PI / 2; soil.position.y = 0.076; g.add(soil);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x5c8c62, roughness: 0.62 });
+  for (let ring = 0; ring < 2; ring++) {
+    const cnt = ring === 0 ? 7 : 5;
+    for (let i = 0; i < cnt; i++) {
+      const a = (i / cnt) * Math.PI * 2 + ring * 0.45;
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.012 - ring * 0.003, 0.032 - ring * 0.006, 7), leafMat);
+      leaf.position.set(Math.cos(a) * (0.020 - ring * 0.009), 0.086 + ring * 0.008, Math.sin(a) * (0.020 - ring * 0.009));
+      leaf.rotation.set(Math.sin(a) * (0.65 - ring * 0.25), 0, -Math.cos(a) * (0.65 - ring * 0.25));
+      leaf.castShadow = true;
+      g.add(leaf);
+    }
+  }
+  g.position.set(-0.40, 0, 0.24);
+  roamProps.add(g);
+}
+
+// Dynamic "Human hand" prop
+const handMesh = new THREE.Group();
+{
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a27c, roughness: 0.68 });
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.018), skinMat);
+  palm.position.y = 0.032; palm.castShadow = true; handMesh.add(palm);
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.034, 10), skinMat);
+    f.position.set(-0.019 + i * 0.0125, 0.070, 0);
+    f.castShadow = true;
+    handMesh.add(f);
+  }
+}
 handMesh.visible = false;
-handMesh.castShadow = true;
 roamProps.add(handMesh);
 
-const mugMesh = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.032, 0.030, 0.078, 24),
-  new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.35 })
-);
+// Dynamic "Place mug" prop (ceramic cobalt cup + handle)
+const mugMesh = new THREE.Group();
+{
+  const blueMat = new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.32 });
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.032, 0.080, 28), blueMat);
+  cup.position.y = 0.040; cup.castShadow = true; cup.receiveShadow = true; mugMesh.add(cup);
+  const top = new THREE.Mesh(
+    new THREE.CircleGeometry(0.030, 24),
+    new THREE.MeshStandardMaterial({ color: 0x291a12, roughness: 0.2 })
+  );
+  top.rotation.x = -Math.PI / 2; top.position.y = 0.078; mugMesh.add(top);
+  const h = new THREE.Mesh(new THREE.TorusGeometry(0.020, 0.005, 10, 20, Math.PI), blueMat);
+  h.position.set(0.032, 0.042, 0); h.rotation.z = -Math.PI / 2; h.castShadow = true; mugMesh.add(h);
+}
 mugMesh.visible = false;
-mugMesh.castShadow = true;
 roamProps.add(mugMesh);
 
 const rover = new THREE.Group();
@@ -1638,7 +1762,7 @@ function setEmotion(e, durMs = 2400) {
 
 function syncMobTabLabels(mode) {
   const labels = mode === 'roam'
-    ? ['Drive & Desk', 'Brain & Voice', 'Power & Log']
+    ? ['Drive & Desk', 'Power & Voice', 'Event Log']
     : ['Expressions', 'Voice', 'Display'];
   document.getElementById('mobTab0').textContent = labels[0];
   document.getElementById('mobTab1').textContent = labels[1];
@@ -1666,6 +1790,7 @@ function switchSimMode(target) {
   document.getElementById('tabRoam').setAttribute('aria-selected', String(target === 'roam'));
 
   const isRoam = (target === 'roam');
+  normalFloor.visible = !isRoam;
   roamProps.visible = isRoam;
   tofRayLine.visible = isRoam;
   cliffLCone.visible = isRoam;
@@ -1686,8 +1811,8 @@ function switchSimMode(target) {
     sim.lowBattHalt = (sim.soc < 5 && !sim.charging);
     sim.emoHoldUntil = performance.now() + 1800;
     sim.nextHabitAt = performance.now() + 1400;
-    camera.position.set(0.42, 0.36, 0.50);
-    controls.target.set(0, 0.04, 0);
+    camera.position.set(0.62, 0.54, 0.88);
+    controls.target.set(0, 0.03, 0);
     document.getElementById('vpHint').textContent = 'Drag to orbit · Scroll to zoom · W/A/S/D manual drive';
     addLog('Switched to Roam mode', 'ev-ok');
   } else {
@@ -1697,7 +1822,7 @@ function switchSimMode(target) {
     sim.gazeY = sim.benchGazeY;
     camera.position.set(0.085, 0.125, 0.255);
     controls.target.set(0, 0.044, 0.012);
-    document.getElementById('vpHint').textContent = 'Drag to orbit · Scroll to zoom · Expressions stay held';
+    document.getElementById('vpHint').textContent = 'Drag to orbit · Scroll to zoom';
     document.getElementById('vpVoiceState').textContent = 'Voice idle';
   }
   syncBenchReadouts();
@@ -1780,22 +1905,115 @@ function isOffDesk(lx, lz) {
   const wz = sim.z - lx * Math.sin(sim.hdg) + lz * Math.cos(sim.hdg);
   return (Math.abs(wx) > DESK_W / 2 - 0.008) || (Math.abs(wz) > DESK_D / 2 - 0.008);
 }
+function getActiveColliders() {
+  const list = [...obstacles];
+  if (sim.handActive) list.push({ type: 'circle', name: 'Hand', x: handMesh.position.x, z: handMesh.position.z, r: 0.036 });
+  if (sim.mugActive)  list.push({ type: 'circle', name: 'Mug',  x: mugMesh.position.x,  z: mugMesh.position.z,  r: 0.038 });
+  return list;
+}
+
 function measureTofMm() {
   const fx = Math.sin(sim.hdg), fz = Math.cos(sim.hdg);
   const ox = sim.x + fx * 0.0362, oz = sim.z + fz * 0.0362;
   let best = 0.80;
-  const targets = [...obstacles];
-  if (sim.handActive) targets.push({ x: handMesh.position.x, z: handMesh.position.z, r: 0.032 });
-  if (sim.mugActive)  targets.push({ x: mugMesh.position.x,  z: mugMesh.position.z,  r: 0.032 });
-  for (const o of targets) {
-    const dx = o.x - ox, dz = o.z - oz;
-    const proj = dx * fx + dz * fz;
-    if (proj > 0 && proj < best) {
-      const perp = Math.abs(dx * fz - dz * fx);
-      if (perp < o.r + 0.014) best = Math.max(0.035, proj - o.r);
+  for (const o of getActiveColliders()) {
+    if (o.type === 'box') {
+      // Exact 2D ray-vs-AABB slab intersection
+      const minX = o.x - o.hx, maxX = o.x + o.hx;
+      const minZ = o.z - o.hz, maxZ = o.z + o.hz;
+      let tmin = -Infinity, tmax = Infinity;
+      if (Math.abs(fx) > 1e-6) {
+        const tx1 = (minX - ox) / fx, tx2 = (maxX - ox) / fx;
+        tmin = Math.max(tmin, Math.min(tx1, tx2));
+        tmax = Math.min(tmax, Math.max(tx1, tx2));
+      } else if (ox < minX || ox > maxX) continue;
+      if (Math.abs(fz) > 1e-6) {
+        const tz1 = (minZ - oz) / fz, tz2 = (maxZ - oz) / fz;
+        tmin = Math.max(tmin, Math.min(tz1, tz2));
+        tmax = Math.min(tmax, Math.max(tz1, tz2));
+      } else if (oz < minZ || oz > maxZ) continue;
+      if (tmax >= Math.max(0, tmin) && tmin > 0 && tmin < best) {
+        best = Math.max(0.030, tmin);
+      }
+    } else {
+      const dx = o.x - ox, dz = o.z - oz;
+      const proj = dx * fx + dz * fz;
+      if (proj > 0 && proj < best) {
+        const perp = Math.abs(dx * fz - dz * fx);
+        if (perp < o.r + 0.014) best = Math.max(0.030, proj - o.r);
+      }
     }
   }
   return Math.round(best * 1000);
+}
+
+let lastBumpLogMs = 0;
+function resolveSolidCollisions(now) {
+  if (sim.pickedUp) return;
+  const cols = getActiveColliders();
+  let hitName = null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const o of cols) {
+      if (o.type === 'box') {
+        const cx = Math.max(o.x - o.hx, Math.min(o.x + o.hx, sim.x));
+        const cz = Math.max(o.z - o.hz, Math.min(o.z + o.hz, sim.z));
+        let dx = sim.x - cx, dz = sim.z - cz;
+        const dist = Math.hypot(dx, dz);
+        if (dist < ROVER_R) {
+          if (dist > 1e-5) {
+            const push = ROVER_R - dist;
+            sim.x += (dx / dist) * push;
+            sim.z += (dz / dist) * push;
+          } else {
+            // Center inside AABB: push out along shallowest axis
+            const penX = (o.hx + ROVER_R) - Math.abs(sim.x - o.x);
+            const penZ = (o.hz + ROVER_R) - Math.abs(sim.z - o.z);
+            if (penX < penZ) sim.x = o.x + (sim.x >= o.x ? 1 : -1) * (o.hx + ROVER_R);
+            else sim.z = o.z + (sim.z >= o.z ? 1 : -1) * (o.hz + ROVER_R);
+          }
+          hitName = o.name;
+        }
+      } else {
+        const dx = sim.x - o.x, dz = sim.z - o.z;
+        const dist = Math.hypot(dx, dz);
+        const minD = ROVER_R + o.r;
+        if (dist < minD) {
+          const nx = dist > 1e-5 ? dx / dist : Math.sin(sim.hdg + Math.PI);
+          const nz = dist > 1e-5 ? dz / dist : Math.cos(sim.hdg + Math.PI);
+          sim.x = o.x + nx * minD;
+          sim.z = o.z + nz * minD;
+          hitName = o.name;
+        }
+      }
+    }
+  }
+  // Keep strictly within desk surface after push-out
+  sim.x = Math.max(-DESK_W / 2 + 0.042, Math.min(DESK_W / 2 - 0.042, sim.x));
+  sim.z = Math.max(-DESK_D / 2 + 0.042, Math.min(DESK_D / 2 - 0.042, sim.z));
+
+  if (hitName) {
+    // Damp velocity on solid contact so rover never jitters through obstacles
+    sim.velL *= 0.25;
+    sim.velR *= 0.25;
+    if (sim.mode !== 'manual' && sim.reflex === 'none' && !sim.charging && !sim.lowBattHalt) {
+      sim.reflex = 'obs_back';
+      sim.reflexUntil = now + 260;
+      sim.reflexDir = Math.random() > 0.5 ? 1 : -1;
+      sim.reflexCause = 'obstacle';
+      sim.habit = 'none';
+      setEmotion('confused', 1600);
+      setLed('#e0a33b', 'ALERT');
+      playVoice('gasp');
+      setThought(`Bumped ${hitName.toLowerCase()}, backing up`);
+      if (now - lastBumpLogMs > 900) {
+        lastBumpLogMs = now;
+        addLog(`Contact · ${hitName} (stopped)`, 'ev-safe');
+      }
+    } else if (now - lastBumpLogMs > 1200) {
+      lastBumpLogMs = now;
+      addLog(`Blocked by ${hitName}`, 'ev-safe');
+    }
+  }
 }
 
 let lastT = performance.now();
@@ -2104,8 +2322,9 @@ function stepSimulation(now) {
       sim.gazeX = Math.max(-1, Math.min(1, vAng * 0.45));
     }
     sim.hdg += vAng * dt;
-    sim.x = Math.max(-DESK_W / 2 + 0.040, Math.min(DESK_W / 2 - 0.040, sim.x + Math.sin(sim.hdg) * vLin * dt));
-    sim.z = Math.max(-DESK_D / 2 + 0.040, Math.min(DESK_D / 2 - 0.040, sim.z + Math.cos(sim.hdg) * vLin * dt));
+    sim.x = Math.max(-DESK_W / 2 + 0.042, Math.min(DESK_W / 2 - 0.042, sim.x + Math.sin(sim.hdg) * vLin * dt));
+    sim.z = Math.max(-DESK_D / 2 + 0.042, Math.min(DESK_D / 2 - 0.042, sim.z + Math.cos(sim.hdg) * vLin * dt));
+    resolveSolidCollisions(now);
 
     const targetLiftY = sim.pickedUp ? (0.135 + Math.sin(now * 0.005) * 0.006) : 0.0;
     sim.liftY += (targetLiftY - sim.liftY) * Math.min(1, dt * 8);
@@ -2129,22 +2348,9 @@ function stepSimulation(now) {
 
     document.getElementById('elStateTag').textContent = sim.charging ? 'Charging' : (sim.lowBattHalt ? 'Halt' : 'Active');
     document.getElementById('elVbat').textContent = `${sim.vbatLoad.toFixed(2)} V · ${sim.soc}%`;
-    document.getElementById('elCurr').textContent = `${sim.currMa} mA · -${sim.sagV.toFixed(2)} V`;
     document.getElementById('elCliff').textContent = `${sim.cliffMv} mV · ${(sim.cliffL || sim.cliffR) ? 'Drop' : 'Desk'}`;
     document.getElementById('elTof').textContent = `${sim.tofMm} mm`;
-    document.getElementById('elBridge').textContent = sim.bridgeState;
     document.getElementById('elVision').textContent = sim.visLabel;
-
-    const setBar = (idT, idB, val) => {
-      const p = Math.round(val * 100);
-      document.getElementById(idT).textContent = `${p}%`;
-      document.getElementById(idB).style.width = `${p}%`;
-    };
-    setBar('dEn','bEn',sim.energy); setBar('dCu','bCu',sim.curiosity);
-    setBar('dAf','bAf',sim.affection); setBar('dBo','bBo',sim.boredom);
-    setBar('dTrP','bTrP',sim.traitPlayful); setBar('dTrC','bTrC',sim.traitCuddly); setBar('dTrB','bTrB',sim.traitBold);
-    const mx = Math.max(sim.traitPlayful, sim.traitCuddly, sim.traitBold);
-    document.getElementById('trSummary').textContent = mx < 0.58 ? 'Balanced' : (mx === sim.traitCuddly ? 'Cuddly' : (mx === sim.traitPlayful ? 'Playful' : 'Bold'));
     document.getElementById('roEmo').textContent = titleCase(sim.emotion);
     document.getElementById('roMetaV').textContent = titleCase(sim.mode);
   }
@@ -2171,7 +2377,6 @@ EMOTIONS.forEach(e => {
   if (e === sim.emotion) b.classList.add('active');
   b.onclick = () => {
     sim.lowBattHalt = false;
-    document.getElementById('nLowBatt').classList.remove('active');
     setEmotion(e, Infinity);
     playVoice(EMO_VOICE[e], true);
   };
@@ -2204,7 +2409,7 @@ document.querySelectorAll('[data-gaze]').forEach(btn => {
   };
 });
 
-// Normal mode display overlay toggles
+// Normal mode quick actions
 document.getElementById('nBlink').onclick = () => {
   if (animCurEmo === 'neutral') {
     neutralBlinking = true;
@@ -2218,72 +2423,16 @@ document.getElementById('nBlink').onclick = () => {
 document.getElementById('nChg').onclick = (ev) => {
   sim.charging = !sim.charging;
   ev.target.classList.toggle('active', sim.charging);
-  document.getElementById('btnChg').classList.toggle('active', sim.charging);
-  document.getElementById('btnChg').textContent = `USB-C: ${sim.charging ? 'On' : 'Off'}`;
+  const bc = document.getElementById('btnChg');
+  bc.classList.toggle('active', sim.charging);
+  bc.textContent = `USB-C charging: ${sim.charging ? 'On' : 'Off'}`;
   if (sim.charging) { setEmotion('happy', 1800); playVoice('happy_purr', true); }
-};
-document.getElementById('nFpv').onclick = (ev) => {
-  sim.fpvLive = !sim.fpvLive;
-  ev.target.classList.toggle('active', sim.fpvLive);
-  document.getElementById('btnFpv').classList.toggle('active', sim.fpvLive);
-  document.getElementById('btnFpv').textContent = `FPV: ${sim.fpvLive ? 'Live' : 'Off'}`;
-};
-document.getElementById('nLowBatt').onclick = (ev) => {
-  sim.lowBattHalt = !sim.lowBattHalt;
-  ev.target.classList.toggle('active', sim.lowBattHalt);
-  if (sim.lowBattHalt) { setLed('#e05a65', 'HALT'); playVoice('low_batt', true); }
-  else { setLed('#00d8f5', 'BREATH'); }
 };
 
 // Top LED color swatches
 document.querySelectorAll('.led-swatch').forEach(btn => {
   btn.onclick = () => setLed(btn.dataset.led, btn.dataset.led === '#101318' ? 'OFF' : 'BREATH');
 });
-
-// Normal mode reactions (pure expression/sound/LED — zero roaming!)
-let cuddleTimer = null;
-document.getElementById('nTap').onclick = () => {
-  setEmotion('happy', Infinity); setLed('#00d8f5'); playVoice('curious', true);
-};
-document.getElementById('nPet').onclick = () => {
-  pokeStreak = 0;
-  setEmotion(Math.random() > 0.45 ? 'happy' : 'laughing', Infinity);
-  setLed('#38c98a'); playVoice('happy_purr', true);
-};
-document.getElementById('nCuddle').onclick = () => {
-  pokeStreak = 0;
-  if (cuddleTimer) clearTimeout(cuddleTimer);
-  setEmotion('loving', Infinity); setLed('#00d8f5'); playVoice('affection', true);
-  cuddleTimer = setTimeout(() => {
-    cuddleTimer = null;
-    if (sim.simMode === 'normal' && sim.emotion === 'loving') {
-      setEmotion('kissy', Infinity); playVoice('affection');
-    }
-  }, 2400);
-};
-document.getElementById('nPoke').onclick = () => {
-  const now = performance.now();
-  if (now - lastPokeMs > 18000) pokeStreak = 0;
-  lastPokeMs = now; pokeStreak++;
-  if (pokeStreak === 1)      { setEmotion('confused', Infinity); setLed('#00d8f5'); playVoice('curious', true); }
-  else if (pokeStreak === 2) { setEmotion('angry', Infinity);    setLed('#e05a65'); playVoice('grumpy', true); }
-  else                       { setEmotion('sad', Infinity);      setLed('#3b7dff'); playVoice('low_batt', true); }
-};
-document.getElementById('nClap').onclick = () => {
-  setEmotion('laughing', Infinity); setLed('#38c98a'); playVoice('excited', true);
-};
-document.getElementById('nStartle').onclick = () => {
-  setEmotion('shocked', Infinity); setLed('#e0a33b'); playVoice('gasp', true);
-};
-document.getElementById('nDizzy').onclick = () => {
-  setEmotion('dizzy', Infinity); setLed('#00d8f5'); playVoice('dizzy', true);
-};
-document.getElementById('nLift').onclick = (ev) => {
-  sim.pickedUp = !sim.pickedUp;
-  ev.target.classList.toggle('active', sim.pickedUp);
-  if (sim.pickedUp) { setEmotion('shocked', 1400); setLed('#e0a33b'); playVoice('gasp', true); }
-  else { setEmotion('happy', Infinity); setLed('#38c98a'); playVoice('happy_purr', true); }
-};
 
 // Roam mode controls
 function setRoamMode(m) {
@@ -2330,9 +2479,9 @@ document.getElementById('tHand').onclick = (ev) => {
   sim.handActive = !sim.handActive;
   ev.target.classList.toggle('active', sim.handActive);
   if (sim.handActive) {
-    const hx = Math.max(-DESK_W / 2 + 0.05, Math.min(DESK_W / 2 - 0.05, sim.x + Math.sin(sim.hdg) * 0.28));
-    const hz = Math.max(-DESK_D / 2 + 0.05, Math.min(DESK_D / 2 - 0.05, sim.z + Math.cos(sim.hdg) * 0.28));
-    handMesh.position.set(hx, 0.042, hz);
+    const hx = Math.max(-DESK_W / 2 + 0.08, Math.min(DESK_W / 2 - 0.08, sim.x + Math.sin(sim.hdg) * 0.30));
+    const hz = Math.max(-DESK_D / 2 + 0.08, Math.min(DESK_D / 2 - 0.08, sim.z + Math.cos(sim.hdg) * 0.30));
+    handMesh.position.set(hx, 0, hz);
     handMesh.rotation.y = sim.hdg;
     playVoice('curious', true);
     addLog('Human hand placed', 'ev-ok');
@@ -2342,33 +2491,11 @@ document.getElementById('tMug').onclick = (ev) => {
   sim.mugActive = !sim.mugActive;
   ev.target.classList.toggle('active', sim.mugActive);
   if (sim.mugActive) {
-    const mx = Math.max(-DESK_W / 2 + 0.05, Math.min(DESK_W / 2 - 0.05, sim.x + Math.sin(sim.hdg) * 0.26));
-    const mz = Math.max(-DESK_D / 2 + 0.05, Math.min(DESK_D / 2 - 0.05, sim.z + Math.cos(sim.hdg) * 0.26));
-    mugMesh.position.set(mx, 0.039, mz);
+    const mx = Math.max(-DESK_W / 2 + 0.08, Math.min(DESK_W / 2 - 0.08, sim.x + Math.sin(sim.hdg) * 0.28));
+    const mz = Math.max(-DESK_D / 2 + 0.08, Math.min(DESK_D / 2 - 0.08, sim.z + Math.cos(sim.hdg) * 0.28));
+    mugMesh.position.set(mx, 0, mz);
     addLog('Static mug placed', 'ev-pet');
   }
-};
-document.getElementById('tDizzy').onclick = () => {
-  if (sim.mode === 'sleep') setRoamMode('auto');
-  startHabit('shake', 1200, performance.now(), 'Dizzy wobble', 'dizzy', 'dizzy', '#00d8f5');
-};
-document.getElementById('tStartle').onclick = () => {
-  if (sim.mode === 'sleep') setRoamMode('auto');
-  sim.driveToCliff = false;
-  sim.traitBold = Math.max(0, sim.traitBold - 0.025);
-  startHabit('shake', 700, performance.now(), 'Loud noise startle', 'shocked', 'gasp', '#e0a33b');
-};
-document.getElementById('tPet').onclick = () => {
-  pokeStreak = 0;
-  sim.affection = Math.min(1, sim.affection + 0.18); sim.boredom = 0;
-  sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.03);
-  if (sim.mode === 'sleep') { setEmotion('relaxed', 2400); playVoice('happy_purr', true); setThought('Sleepy purr'); }
-  else { startHabit('happy_wiggle', 1800, performance.now(), 'Happy purr', sim.affection > 0.78 ? 'laughing' : 'happy', 'happy_purr', '#38c98a'); }
-};
-document.getElementById('tClap').onclick = () => {
-  if (sim.mode === 'sleep') setRoamMode('auto');
-  sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.04);
-  startHabit('happy_wiggle', 950, performance.now(), 'Double clap wiggle', 'laughing', 'excited', '#38c98a');
 };
 
 document.getElementById('vbatSlider').oninput = (ev) => {
@@ -2377,7 +2504,7 @@ document.getElementById('vbatSlider').oninput = (ev) => {
 };
 document.getElementById('btnChg').onclick = (ev) => {
   sim.charging = !sim.charging;
-  ev.target.textContent = `USB-C: ${sim.charging ? 'On' : 'Off'}`;
+  ev.target.textContent = `USB-C charging: ${sim.charging ? 'On' : 'Off'}`;
   ev.target.classList.toggle('active', sim.charging);
   document.getElementById('nChg').classList.toggle('active', sim.charging);
   if (sim.charging) {
@@ -2389,12 +2516,6 @@ document.getElementById('btnChg').onclick = (ev) => {
     setEmotion('happy', 1500); setLed('#00d8f5', 'BREATH'); playVoice('wake', true);
     setThought('Unplugged');
   }
-};
-document.getElementById('btnFpv').onclick = (ev) => {
-  sim.fpvLive = !sim.fpvLive;
-  ev.target.textContent = `FPV: ${sim.fpvLive ? 'Live' : 'Off'}`;
-  ev.target.classList.toggle('active', sim.fpvLive);
-  document.getElementById('nFpv').classList.toggle('active', sim.fpvLive);
 };
 document.getElementById('btnAudio').onclick = () => {
   if (!audioUnlocked) {
@@ -2415,10 +2536,6 @@ const bindHold = (id, key) => {
   b.ontouchstart = (e) => { e.preventDefault(); dn(); }; b.ontouchend = up; b.ontouchcancel = up;
 };
 bindHold('btnFwd','w'); bindHold('btnBack','s'); bindHold('btnLeft','a'); bindHold('btnRight','d');
-document.getElementById('btnTurn180').onclick = () => {
-  setRoamMode('auto'); sim.driveToCliff = false;
-  startHabit('turn180', 840, performance.now(), '180° turn', 'cool', 'wake', '#00d8f5');
-};
 document.getElementById('btnStop').onclick = () => {
   setRoamMode('manual'); sim.keys = {w:false,a:false,s:false,d:false}; sim.driveToCliff = false; sim.habit = 'none';
 };
@@ -2445,21 +2562,6 @@ document.getElementById('vDance').onclick = () => {
   sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06);
   if (canVoiceMove()) { setRoamMode('dance'); startHabit('happy_wiggle', 1200, performance.now(), 'Dancing', 'laughing', 'excited', '#00d8f5'); }
   else { setEmotion(sim.soc <= 10 ? 'crying' : 'laughing', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'excited', true); }
-};
-document.getElementById('vSpin').onclick = () => {
-  if (!canVoiceAct()) return;
-  sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.06); sim.traitBold = Math.min(1, sim.traitBold + 0.04);
-  if (canVoiceMove()) { setRoamMode('auto'); startHabit('zoomie', 1500, performance.now(), 'Spin', 'cool', 'excited', '#38c98a'); }
-  else { setEmotion(sim.soc <= 10 ? 'crying' : 'cool', 2200); playVoice(sim.soc <= 10 ? 'low_batt' : 'excited', true); }
-};
-document.getElementById('vGood').onclick = () => {
-  if (!canVoiceAct()) return;
-  pokeStreak = 0;
-  if (sim.mode === 'sleep') setRoamMode('auto');
-  sim.affection = Math.min(1, sim.affection + 0.16); sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.07);
-  const em = sim.affection > 0.78 ? 'kissy' : 'loving';
-  if (canVoiceMove()) startHabit('happy_wiggle', 1000, performance.now(), 'Good boy reaction', em, 'happy_purr', '#00d8f5');
-  else { setEmotion(em, 2800); playVoice('happy_purr', true); }
 };
 document.getElementById('vSleep').onclick = () => {
   if (!canVoiceAct() || sim.pickedUp) return;

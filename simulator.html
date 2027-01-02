@@ -619,39 +619,40 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 10px 7px;
+      padding: 8px 12px 8px;
       height: auto;
       flex-shrink: 0;
-      gap: 6px;
+      gap: 7px;
     }
     .hdr-left { gap: 6px; }
-    .brand { font-size: 15px; }
+    .brand { font-size: 15.5px; }
     .brand-meta { display: none; }
-    .hdr-link { height: 30px; padding: 0 9px; font-size: 11.5px; }
+    .hdr-link { height: 34px; padding: 0 11px; font-size: 12.5px; }
     .mode-switch {
       order: 3;
       width: 100%;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      padding: 2px;
+      padding: 3px;
+      border-radius: 8px;
     }
-    .mode-switch button { height: 28px; padding: 0 10px; font-size: 12px; }
+    .mode-switch button { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 6px; }
     .hdr-stat { display: none !important; }
-    .hdr-right { gap: 5px; }
-    .btn-audio { height: 30px; padding: 0 8px; font-size: 11.5px; }
-    .hdr-icon { width: 30px; height: 30px; }
+    .hdr-right { gap: 6px; }
+    .btn-audio { height: 34px; padding: 0 10px; font-size: 12px; }
+    .hdr-icon { width: 34px; height: 34px; }
     #audioLbl { display: none; }
 
-    /* Upper 40dvh: Live 3D NekoRover + Floating PiP 1.69" IPS Display */
+    /* Upper 35dvh: Live 3D NekoRover + Floating PiP 1.69" IPS Display */
     #viewport {
-      height: 40dvh;
-      min-height: 210px;
+      height: 35dvh;
+      min-height: 192px;
       flex-shrink: 0;
       order: 1;
       border-bottom: 1px solid var(--hairline-strong);
     }
-    .vp-top { top: 8px; left: 8px; right: 8px; }
-    .vp-tag { font-size: 10px; padding: 3px 7px; max-width: 48%; }
+    .vp-top { top: 8px; left: 8px; right: 8px; gap: 6px; }
+    .vp-tag { font-size: 9.5px; padding: 3px 6px; max-width: 56%; }
     #vpPos, .vp-bottom { display: none; }
 
     .mob-pip {
@@ -659,7 +660,7 @@
       position: absolute;
       right: 10px;
       bottom: 10px;
-      width: 114px;
+      width: 100px;
       background: #080a0d;
       border: 1px solid rgba(20, 22, 26, 0.32);
       border-radius: 10px;
@@ -676,20 +677,21 @@
       background: #000;
     }
 
-    /* Mobile segmented control sheet tabs */
+    /* Mobile segmented control sheet tabs (thumb-sized) */
     .mob-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 3px;
-      padding: 6px 10px;
+      gap: 4px;
+      padding: 7px 12px;
       background: var(--panel-sub);
       border-bottom: 1px solid var(--hairline);
       flex-shrink: 0;
       order: 2;
     }
     .mob-tabs button {
-      height: 30px;
-      font-size: 11.5px;
+      height: 38px;
+      font-size: 12.5px;
+      border-radius: 6px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--text-2);
@@ -700,7 +702,7 @@
       color: var(--text);
     }
 
-    /* Lower scrollable control sheet (100% width, ZERO right-edge clipping) */
+    /* Lower scrollable control sheet (100% width, native 44px+ touch ergonomics) */
     aside {
       flex: 1 1 auto;
       min-height: 0;
@@ -711,9 +713,17 @@
     }
     aside .pinned-screen { display: none; }
     aside .panel-scroll {
-      padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px));
-      gap: 10px;
+      padding: 14px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+      gap: 14px;
+      -webkit-overflow-scrolling: touch;
     }
+    .section { gap: 10px; }
+    .sec-title { font-size: 12.5px; }
+    .sec-meta { font-size: 11px; }
+    .grid-2, .grid-3, .grid-4 { gap: 8px; }
+    .kv { font-size: 13px; padding: 3px 0; }
+    .bar-lbl { font-size: 12px; margin-bottom: 6px; }
+    .log-box { font-size: 11.5px; height: 220px; padding: 10px; }
 
     /* Declarative mobile tab visibility */
     #app[data-sim-mode="normal"][data-mob-tab="0"] aside.right,
@@ -729,10 +739,43 @@
     #app[data-sim-mode="roam"][data-mob-tab="1"]   .m-r-log   { display: none; }
     #app[data-sim-mode="roam"][data-mob-tab="2"]   .m-r-power { display: none; }
 
-    /* Roomy 3-col expression grid on narrow phones so "Embarrassed" never cramps */
-    .emo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .emo-grid button { height: 34px; font-size: 11.5px; padding: 0 4px; }
-    button { height: 34px; }
+    /* Native 44-50px touch targets for all controls */
+    button {
+      height: 44px;
+      font-size: 13px;
+      border-radius: 7px;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active { transform: scale(0.97); }
+    .emo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .emo-grid button { height: 44px; font-size: 12.5px; padding: 0 6px; }
+    .dpad {
+      max-width: 256px;
+      gap: 8px;
+      margin: 10px auto 4px;
+    }
+    .dpad button {
+      height: 50px;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: 9px;
+      touch-action: none;
+    }
+    .led-row { gap: 10px; }
+    .led-swatch { width: 36px; height: 36px; }
+    input[type="range"] { height: 28px; background: transparent; }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 2px;
+      background: #cfd5df;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      width: 22px;
+      height: 22px;
+      margin-top: -9px;
+      border-radius: 50%;
+    }
   }
 </style>
 </head>

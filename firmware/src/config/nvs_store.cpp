@@ -341,6 +341,10 @@ void requestImmediateFlush() {
     }
 }
 
+bool isDirty() {
+    return g_nvs_dirty;
+}
+
 bool factoryReset() {
     NekoConfig cfg = makeDefaultConfig();
     generateRandomPin(cfg);

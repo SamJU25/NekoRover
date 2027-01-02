@@ -22,6 +22,9 @@ bool flushIfDirty(uint32_t now_ms, bool stationary_safe);
 // Bypasses the 1000 ms debounce so LowBattery10/Halt flushes personality memory on the next loop() tick.
 void requestImmediateFlush();
 
+// Returns true if deferred NVS changes have not yet been flushed to flash.
+bool isDirty();
+
 // Wipes NVS calibration + Wi-Fi slots, regenerates a fresh 6-digit PIN, and publishes defaults.
 bool factoryReset();
 

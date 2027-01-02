@@ -1086,8 +1086,9 @@ function stepSimulation(now) {
       setThought('Hey! Put me back down on the desk! (Looking down)');
     }
   } else if (sim.charging) {
-    // Cozy USB-C charging: motors locked, recharges energy, Happy -> Relaxed (or Sleepy if put to Sleep)!
-    sim.energy = Math.min(1, sim.energy + dt * 0.03);
+    // Cozy USB-C charging: motors locked, recharges faster than sleep, clears boredom!
+    sim.energy = Math.min(1, sim.energy + dt * 0.055);
+    sim.boredom = Math.max(0, sim.boredom - dt * 0.025);
     sim.reflex = 'none'; sim.driveToCliff = false; sim.habit = 'none';
     if (now > sim.emoHoldUntil) {
       sim.emotion = (sim.mode === 'sleep') ? 'sleepy' : 'relaxed';
@@ -1140,6 +1141,7 @@ function stepSimulation(now) {
   } else if (!sim.lowBattHalt && !sim.charging && !sim.pickedUp) {
     if (sim.mode === 'sleep') {
       sim.energy = Math.min(1, sim.energy + dt * 0.04);
+      sim.boredom = Math.max(0, sim.boredom - dt * 0.03);
       if (sim.autoSlept && sim.energy >= 0.85) {
         sim.autoSlept = false;
         setMode('auto');
@@ -1151,8 +1153,9 @@ function stepSimulation(now) {
         setThought('Zzz... deeply asleep & recharging energy');
       }
     } else {
+      const activePlay = (sim.mode === 'manual' || sim.mode === 'follow' || sim.mode === 'dance');
       sim.energy = Math.max(0.05, sim.energy - dt * 0.004);
-      sim.boredom = Math.min(1, sim.boredom + dt * 0.015);
+      sim.boredom = Math.max(0, Math.min(1, sim.boredom + dt * (activePlay ? -0.020 : 0.015)));
       if (sim.driveToCliff) {
         cmdLin = 0.66; sim.emotion = 'neutral'; setThought('Driving toward the cliff edge...');
       } else if (sim.mode === 'manual') {
@@ -1255,7 +1258,14 @@ function stepSimulation(now) {
           else cmdLin = -0.35;
         }
       } else if (sim.mode === 'auto') {
-        if (sim.soc <= 10 || sim.soc <= 20 || sim.energy < 0.28) {
+        if (sim.energy < 0.16) {
+          // Auto-sleep triggers BEFORE drowsy guard so it is always reachable (matches firmware!)
+          sim.autoSlept = true;
+          setMode('sleep');
+          setEmotion('sleepy', 0); setLed('#0055aa', 'BREATH'); playVoice('yawn');
+          setThought('Yawn... Energy < 16%, going to sleep until 85%...');
+          addLog('Auto-Sleep triggered (Energy < 16%) — stays asleep until 85%!', 'ev-pet');
+        } else if (sim.soc <= 10 || sim.soc <= 20 || sim.energy < 0.28) {
           // Pause active habits when low-battery or drowsy (matches firmware BehaviorBrain!)
           if (now > sim.emoHoldUntil) {
             sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : 'relaxed');

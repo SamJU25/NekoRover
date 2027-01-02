@@ -1,4 +1,5 @@
 #include "safety/safety_task.h"
+#include "config/nvs_store.h"
 #include "safety/imu_reflex.h"
 #include "config/pins.h"
 #include "core/event_queues.h"
@@ -37,9 +38,12 @@ void triggerDeepSleepHalt() {
     esp_task_wdt_delete(nullptr);
     g_low_batt_halt_overlay.store(true);
 
-    // Give EyeRenderTask + BehaviorBrain 220 ms to render low-batt overlay & flush NVS personality memory
+    // Give EyeRenderTask + BehaviorBrain + loopTask up to 600 ms to render low-batt overlay & finish NVS flush
     MotorDrive::coast();
-    vTaskDelay(pdMS_TO_TICKS(220));
+    vTaskDelay(pdMS_TO_TICKS(120));
+    for (int wait_i = 0; wait_i < 24 && NvsStore::isDirty(); ++wait_i) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
 
     // Latch all 4 motor pins LOW across deep sleep and halt ESP32-S3
     MotorDrive::latchOffForDeepSleep();

@@ -59,14 +59,23 @@ std::atomic<bool> g_wants_autocv{false};
 std::atomic<bool> g_stationary_safe{true};
 
 inline float clamp01(float v) {
+    if (!isfinite(v)) return 0.5f;
     return (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
 }
 
-inline float randJitter(uint32_t& rng) {
+// Asymptotic diminishing returns so traits evolve genuinely over days/weeks (never peg to 1.0 in 5 min!)
+inline void evolveTrait(float& trait, float delta) {
+    if (!isfinite(trait)) trait = 0.5f;
+    const float room = (delta > 0.0f) ? (1.0f - trait) : trait;
+    trait = clamp01(trait + delta * (0.25f + 1.50f * room));
+}
+
+inline float randJitter(uint32_t& rng, float trait_playful = 0.5f) {
     rng ^= rng << 13;
     rng ^= rng >> 17;
     rng ^= rng << 5;
-    return 0.94f + 0.12f * (static_cast<float>(rng & 0xFFu) / 255.0f);
+    const float playful_bias = (trait_playful - 0.5f) * 0.06f;
+    return 0.94f + playful_bias + 0.12f * (static_cast<float>(rng & 0xFFu) / 255.0f);
 }
 
 void behaviorBrainTask(void* /*param*/) {
@@ -143,7 +152,11 @@ void behaviorBrainTask(void* /*param*/) {
         return false;
     };
 
-    bool          voice_listening = false;
+    bool          voice_listening  = false;
+    uint8_t       dark_peek_streak = 0;
+    bool          dark_peek_counted = false;
+    uint8_t       last_habit       = 255u;
+    bool          prev_moving      = false;
 
     // Wake-up greeting smile + chirp
     setEmoHold(EmotionId::Happy, 2000u, millis());
@@ -170,6 +183,7 @@ void behaviorBrainTask(void* /*param*/) {
                 is_sleeping     = true;
                 slept_from_dark = false;
                 emo_hold_active = false;
+                force_mem_flush = true;
                 SafetySensors::setTofSleepMode(true);
                 mood.emotion = EmotionId::Sleepy;
                 LedBar::setPattern(LedPattern::Breath, 0, 80, 180, 24);
@@ -178,7 +192,7 @@ void behaviorBrainTask(void* /*param*/) {
                 slept_from_dark = false;
                 SafetySensors::setTofSleepMode(false);
                 setEmoHold(EmotionId::Happy, 2200u, now_ms);
-                AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
+                AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng, mood.trait_playful));
                 LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
             }
         }
@@ -190,24 +204,40 @@ void behaviorBrainTask(void* /*param*/) {
         }
 
         // 2. Integrate 5 Organic Drives at 50 Hz (dt = 0.02s -> per-min / 3000)
+        //    - USB-C charging recharges faster (+0.080/min) than unplugged sleep (+0.055/min)
+        //    - Active play (Manual/Follow/Dance) reduces boredom instead of increasing it
+        //    - Affection decays gently (-0.0008/min ~ 20 hr) toward a bond floor (0.30 * trait_cuddly)
+        //    - Traits gently mean-revert toward 0.50 (-0.0015/hr) so personality reflects recent weeks
         constexpr float kPerMinStep = 0.02f / 60.0f;
+        const bool active_play = (mood.mode == PetMode::Manual || mood.mode == PetMode::Follow ||
+                                  mood.mode == PetMode::Dance);
         if (is_sleeping || sens.charging) {
-            mood.energy  = clamp01(mood.energy + (sens.charging ? 0.045f : 0.060f) * kPerMinStep);
+            mood.energy  = clamp01(mood.energy + (sens.charging ? 0.080f : 0.055f) * kPerMinStep);
+            mood.boredom = clamp01(mood.boredom - 0.050f * kPerMinStep);
             mood.arousal = clamp01(mood.arousal * 0.996f);
         } else {
-            const bool driving = (prim.type != PrimitiveType::None);
-            mood.energy    = clamp01(mood.energy - (driving ? 0.030f : 0.015f) * kPerMinStep);
-            mood.curiosity = clamp01(mood.curiosity + ((mood.energy > 0.35f) ? 0.025f : -0.010f) * kPerMinStep);
-            mood.affection = clamp01(mood.affection - 0.003f * kPerMinStep);
-            mood.boredom   = clamp01(mood.boredom + 0.030f * kPerMinStep);
+            const bool driving = (prim.type != PrimitiveType::None) || prev_moving;
+            mood.energy    = clamp01(mood.energy - (driving ? 0.028f : 0.014f) * kPerMinStep);
+            mood.curiosity = clamp01(mood.curiosity + ((mood.energy > 0.35f) ? 0.020f : -0.008f) * kPerMinStep);
+            const float bond_floor = 0.30f * mood.trait_cuddly;
+            if (mood.affection > bond_floor) {
+                mood.affection = clamp01(mood.affection - 0.0008f * kPerMinStep);
+            }
+            mood.boredom   = clamp01(mood.boredom + (active_play ? -0.040f : 0.025f) * kPerMinStep);
             mood.arousal   = clamp01(mood.arousal + (0.25f - mood.arousal) * 0.0008f);
+            // Gentle homeostatic drift toward 0.50 (~0.0015/hr) prevents lifetime saturation
+            const float drift = 0.000025f * kPerMinStep;
+            mood.trait_playful += (0.5f - mood.trait_playful) * drift;
+            mood.trait_cuddly  += (0.5f - mood.trait_cuddly) * drift;
+            mood.trait_bold    += (0.5f - mood.trait_bold) * drift;
         }
 
-        // Rising-edge USB-C Charging plug-in -> joyful Happy greeting, then cozy Relaxed!
+        // Rising-edge USB-C Charging plug-in -> joyful Happy greeting, save memory, then cozy Relaxed!
         if (sens.charging && !was_charging) {
             voice_listening = false;
             prim.type       = PrimitiveType::None;
             is_sleeping     = false;
+            force_mem_flush = true;
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
             setEmoHold(EmotionId::Happy, 3200u, now_ms);
@@ -242,6 +272,7 @@ void behaviorBrainTask(void* /*param*/) {
                 case SafetyEventType::CliffLeft:
                 case SafetyEventType::CliffRight:
                 case SafetyEventType::CliffBoth:
+                    evolveTrait(mood.trait_bold, -0.003f);
                     setEmoHold(EmotionId::Shocked, 1800u, now_ms);
                     last_gasp_ms      = now_ms;
                     last_reflex_cause = ReflexCause::Cliff;
@@ -278,6 +309,7 @@ void behaviorBrainTask(void* /*param*/) {
                     is_flipped        = true;
                     last_reflex_cause = ReflexCause::None;
                     cuddling          = false;
+                    evolveTrait(mood.trait_bold, -0.005f);
                     setEmoHold(EmotionId::Crying, 3200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::DizzyWhimper, randJitter(rng));
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 50, 30, 80);
@@ -362,18 +394,20 @@ void behaviorBrainTask(void* /*param*/) {
                 case TouchEventType::Pet:
                     ++pending_pet_count;
                     poke_streak        = 0;  // Petting forgives any sulking grudge!
-                    mood.affection     = clamp01(mood.affection + 0.18f);
-                    mood.trait_cuddly  = clamp01(mood.trait_cuddly + 0.018f);
+                    mood.affection     = clamp01(mood.affection + 0.14f);
+                    evolveTrait(mood.trait_cuddly, +0.005f);
+                    evolveTrait(mood.trait_playful, -0.001f);
                     mood.arousal       = clamp01(mood.arousal - 0.10f);
                     if (is_sleeping) {
                         setEmoHold(EmotionId::Relaxed, 2500u, now_ms);
-                        AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                        AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng, mood.trait_playful));
                     } else {
-                        setEmoHold((mood.affection > 0.78f) ? EmotionId::Laughing : EmotionId::Happy, 3200u, now_ms);
-                        AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                        const float love_thr = 0.84f - 0.24f * mood.trait_cuddly;
+                        setEmoHold((mood.affection > love_thr) ? EmotionId::Laughing : EmotionId::Happy, 3200u, now_ms);
+                        AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng, mood.trait_playful));
                         LedBar::setPattern(LedPattern::Breath, 0, 255, 200, 76);
                         if (!in_air_lifted && !sens.charging) {
-                            prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.45f};
+                            prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.38f + 0.16f * mood.trait_playful};
                         }
                     }
                     break;
@@ -381,10 +415,11 @@ void behaviorBrainTask(void* /*param*/) {
                     ++pending_pet_count;
                     poke_streak       = 0;
                     cuddling          = true;
-                    mood.affection    = clamp01(mood.affection + 0.22f);
-                    mood.trait_cuddly = clamp01(mood.trait_cuddly + 0.025f);
+                    mood.affection    = clamp01(mood.affection + 0.18f);
+                    evolveTrait(mood.trait_cuddly, +0.007f);
+                    evolveTrait(mood.trait_playful, -0.002f);
                     setEmoHold(is_sleeping ? EmotionId::Relaxed : EmotionId::Loving, 4000u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 120, 220, 255, 56);
                     break;
                 case TouchEventType::CuddleEnd:
@@ -396,9 +431,9 @@ void behaviorBrainTask(void* /*param*/) {
                     if ((now_ms - last_poke_ms) > 25000u) poke_streak = 0;
                     last_poke_ms = now_ms;
                     if (poke_streak < 5u) ++poke_streak;
-                    mood.affection    = clamp01(mood.affection - 0.12f);
-                    mood.trait_cuddly = clamp01(mood.trait_cuddly - 0.012f);
-                    mood.trait_bold   = clamp01(mood.trait_bold - 0.015f);
+                    mood.affection    = clamp01(mood.affection - 0.10f);
+                    evolveTrait(mood.trait_cuddly, -0.005f);
+                    evolveTrait(mood.trait_bold, -0.004f);
                     if (poke_streak == 1u) {
                         setEmoHold(EmotionId::Confused, 2200u, now_ms);
                         AudioFullDuplex::playCue(AudioCueId::CuriousWarble, 0.90f);
@@ -554,11 +589,11 @@ void behaviorBrainTask(void* /*param*/) {
             switch (vev.cmd) {
                 case VoiceCmdId::ComeHere:
                     mood.mode         = PetMode::Auto;
-                    mood.trait_cuddly = clamp01(mood.trait_cuddly + 0.015f);
-                    mood.trait_bold   = clamp01(mood.trait_bold + 0.010f);
+                    evolveTrait(mood.trait_cuddly, +0.004f);
+                    evolveTrait(mood.trait_bold, +0.003f);
                     come_acquired     = false;
                     setEmoHold(EmotionId::Happy, 4200u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 0, 255, 210, 80);
                     if (CameraOv2640::getRequestedMode() == CameraMode::Off) {
                         CameraOv2640::setMode(CameraMode::AutoCv);
@@ -569,16 +604,16 @@ void behaviorBrainTask(void* /*param*/) {
                     break;
                 case VoiceCmdId::Dance:
                     mood.mode          = PetMode::Dance;
-                    mood.trait_playful = clamp01(mood.trait_playful + 0.025f);
+                    evolveTrait(mood.trait_playful, +0.006f);
                     setEmoHold(EmotionId::Laughing, 3200u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Chase, 0, 240, 255, 88);
-                    if (can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.50f};
+                    if (can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.44f + 0.16f * mood.trait_playful};
                     break;
                 case VoiceCmdId::WakeUp:
                     mood.mode = PetMode::Auto;
                     setEmoHold(EmotionId::Happy, 2800u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 72);
                     if (can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.45f};
                     break;
@@ -593,27 +628,30 @@ void behaviorBrainTask(void* /*param*/) {
                     break;
                 case VoiceCmdId::Spin:
                     mood.mode          = PetMode::Auto;
-                    mood.trait_playful = clamp01(mood.trait_playful + 0.025f);
-                    mood.trait_bold    = clamp01(mood.trait_bold + 0.015f);
+                    evolveTrait(mood.trait_playful, +0.006f);
+                    evolveTrait(mood.trait_bold, +0.004f);
                     setEmoHold(EmotionId::Cool, 2600u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Chase, 0, 255, 210, 86);
-                    if (can_move) prim = {PrimitiveType::PlayfulZoomie, now_ms, 1500u, 1, 0.72f};
+                    if (can_move) prim = {PrimitiveType::PlayfulZoomie, now_ms, 1500u, 1, 0.56f + 0.24f * mood.trait_playful};
                     break;
-                case VoiceCmdId::GoodBoy:
-                    poke_streak       = 0;
-                    mood.affection    = clamp01(mood.affection + 0.16f);
-                    mood.trait_cuddly = clamp01(mood.trait_cuddly + 0.030f);
-                    setEmoHold((mood.affection > 0.78f) ? EmotionId::Kissy : EmotionId::Loving, 3200u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+                case VoiceCmdId::GoodBoy: {
+                    poke_streak    = 0;
+                    mood.affection = clamp01(mood.affection + 0.14f);
+                    evolveTrait(mood.trait_cuddly, +0.007f);
+                    evolveTrait(mood.trait_playful, -0.001f);
+                    const float kiss_thr = 0.84f - 0.24f * mood.trait_cuddly;
+                    setEmoHold((mood.affection > kiss_thr) ? EmotionId::Kissy : EmotionId::Loving, 3200u, now_ms);
+                    AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 110, 230, 255, 76);
                     if (can_move && mood.mode != PetMode::Manual) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, 1, 0.45f};
                     break;
+                }
                 case VoiceCmdId::FollowMe:
-                    mood.mode         = PetMode::Follow;
-                    mood.trait_cuddly = clamp01(mood.trait_cuddly + 0.015f);
+                    mood.mode = PetMode::Follow;
+                    evolveTrait(mood.trait_cuddly, +0.004f);
                     setEmoHold(EmotionId::Happy, 2200u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 70);
                     if (!sens.charging && !low_batt_10 &&
                         CameraOv2640::getRequestedMode() == CameraMode::Off) {
@@ -623,18 +661,18 @@ void behaviorBrainTask(void* /*param*/) {
                     }
                     break;
                 case VoiceCmdId::BeCool:
-                    mood.trait_playful = clamp01(mood.trait_playful + 0.015f);
-                    mood.trait_bold    = clamp01(mood.trait_bold + 0.020f);
+                    evolveTrait(mood.trait_playful, +0.004f);
+                    evolveTrait(mood.trait_bold, +0.005f);
                     setEmoHold(EmotionId::Cool, 3200u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Chase, 0, 229, 255, 84);
                     if (can_move && mood.mode != PetMode::Manual) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, -1, 0.48f};
                     break;
                 case VoiceCmdId::Explore:
-                    mood.mode       = PetMode::Auto;
-                    mood.trait_bold = clamp01(mood.trait_bold + 0.025f);
+                    mood.mode = PetMode::Auto;
+                    evolveTrait(mood.trait_bold, +0.006f);
                     setEmoHold(EmotionId::Winking, 2400u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 72);
                     if (can_move) prim = {PrimitiveType::ScanDesk, now_ms, 2200u, 1, 0.45f};
                     break;
@@ -653,11 +691,11 @@ void behaviorBrainTask(void* /*param*/) {
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
             mood.arousal     = clamp01(mood.arousal + 0.65f);
-            mood.trait_bold  = clamp01(mood.trait_bold - 0.012f);
+            evolveTrait(mood.trait_bold, -0.004f);
             setEmoHold(EmotionId::Shocked, 2000u, now_ms);
-            AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
+            AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng, mood.trait_playful));
             LedBar::setPattern(LedPattern::Solid, 220, 250, 255, 92);
-            if (audio_can_move) prim = {PrimitiveType::StartledRecoil, now_ms, 520u, 1, 0.68f};
+            if (audio_can_move) prim = {PrimitiveType::StartledRecoil, now_ms, 520u, 1, 0.72f - 0.22f * mood.trait_bold};
         } else if (aud.clap_seq != last_clap_seq) {
             last_clap_seq = aud.clap_seq;
             if (!is_flipped && mood.mode != PetMode::Dance) {
@@ -665,9 +703,9 @@ void behaviorBrainTask(void* /*param*/) {
                 is_sleeping     = false;
                 if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
                 SafetySensors::setTofSleepMode(false);
-                mood.arousal       = clamp01(mood.arousal + 0.35f);
-                mood.boredom       = clamp01(mood.boredom - 0.50f);
-                mood.trait_playful = clamp01(mood.trait_playful + 0.020f);
+                mood.arousal = clamp01(mood.arousal + 0.35f);
+                mood.boredom = clamp01(mood.boredom - 0.50f);
+                evolveTrait(mood.trait_playful, +0.005f);
                 setEmoHold(EmotionId::Laughing, 3000u, now_ms);
                 AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
                 LedBar::setPattern(LedPattern::Chase, 0, 229, 255, 84);
@@ -731,13 +769,21 @@ void behaviorBrainTask(void* /*param*/) {
             cam_auto_off_ms    = 0u;
         }
 
-        // Track ambient darkness ONLY on real processed frames (vis.luma_valid == true; warmup frames ignored!)
+        // Track ambient darkness ONLY on real processed frames (require 2 consecutive dark peeks to kill shadow false-sleeps!)
         if (vis.cam_active && vis.luma_valid) {
             if (vis.ambient_luma < 25) {
                 if (dark_since_ms == 0u) dark_since_ms = now_ms;
+                if (!dark_peek_counted && (now_ms - dark_since_ms) >= 900u) {
+                    dark_peek_counted = true;
+                    if (dark_peek_streak < 10u) ++dark_peek_streak;
+                }
             } else if (vis.ambient_luma >= 40) {
-                dark_since_ms = 0u;
+                dark_since_ms     = 0u;
+                dark_peek_streak  = 0u;
+                dark_peek_counted = false;
             }
+        } else {
+            dark_peek_counted = false;
         }
 
         // 6. Compute MotionIntent & Synchronized Eye Gaze (Pixar 90 ms Anticipation + Picked-Up Look-Down!)
@@ -1011,16 +1057,17 @@ void behaviorBrainTask(void* /*param*/) {
                             static_cast<int8_t>(vis.motion_x > 0.0f ? 1 : -1), 0.42f};
                 }
             } else {
-                // Tier-2 Autonomous Pet Life (Auto-Sleep + Low-Batt Sad/Crying + 16-Expression Habits)
-                const bool dark_sleep   = (dark_since_ms != 0u && (now_ms - dark_since_ms) > 20000u && mood.arousal < 0.35f);
+                // Tier-2 Autonomous Pet Life (Auto-Sleep + Low-Batt Sad/Crying + 16-Expression Natural Habits)
+                const bool dark_sleep   = (dark_peek_streak >= 2u && mood.arousal < 0.35f);
                 const bool should_sleep = (mood.energy < 0.16f) || dark_sleep;
                 if (!is_sleeping && should_sleep) {
                     is_sleeping     = true;
                     slept_from_dark = dark_sleep;
                     emo_hold_active = false;
+                    force_mem_flush = true;
                     mood.emotion    = EmotionId::Sleepy;
                     SafetySensors::setTofSleepMode(true);
-                    AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
+                    AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng, mood.trait_playful));
                     LedBar::setPattern(LedPattern::Breath, 0, 70, 170, 22);
                     prim = {PrimitiveType::SleepySettle, now_ms, 850u, 1, 0.25f};
                 } else if (!is_sleeping && !cuddling && emoHoldExpired(now_ms)) {
@@ -1030,58 +1077,81 @@ void behaviorBrainTask(void* /*param*/) {
                         mood.emotion = EmotionId::Sad;
                     } else if (mood.energy < 0.28f) {
                         mood.emotion = EmotionId::Relaxed;
-                    } else if (static_cast<int32_t>(now_ms - next_roam_ms) >= 0 && mood.curiosity > 0.35f) {
-                        // Trait-Weighted Autonomous Personality Selection (Playful / Cuddly / Bold evolve over weeks!)
+                    } else if (static_cast<int32_t>(now_ms - next_roam_ms) >= 0) {
                         rng ^= rng << 13;
                         rng ^= rng >> 17;
                         rng ^= rng << 5;
                         const int8_t d = ((rng & 1u) ? 1 : -1);
-                        const float  w_scan    = 0.8f + 1.4f * mood.trait_bold;
-                        const float  w_zoomie  = (mood.energy > 0.45f) ? (0.6f + 1.6f * mood.trait_playful) : 0.0f;
-                        const float  w_wink    = 0.7f + 1.5f * mood.trait_cuddly;
-                        const float  w_roam    = 0.7f + 1.3f * mood.trait_bold;
-                        const float  w_relax   = 0.5f + 1.4f * (1.0f - mood.energy);
-                        const float  w_total   = w_scan + w_zoomie + w_wink + w_roam + w_relax;
-                        float        pick      = (static_cast<float>((rng >> 4) & 0x3FFu) / 1024.0f) * w_total;
-                        uint8_t      habit     = 4u;
-                        const float  ws[5]     = {w_scan, w_zoomie, w_wink, w_roam, w_relax};
-                        for (uint8_t hi = 0; hi < 5u; ++hi) {
-                            if (pick < ws[hi]) { habit = hi; break; }
-                            pick -= ws[hi];
-                        }
+                        uint32_t hab_dur_ms = 0u;
                         if (mood.boredom > 0.65f) {
-                            mood.boredom = clamp01(mood.boredom - 0.30f);
-                            setEmoHold(EmotionId::Sad, 2400u, now_ms);
-                            AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng));
+                            // Boredom beg is NOT gated by curiosity (prevents post-Manual/Follow catatonic lockup!)
+                            mood.boredom = clamp01(mood.boredom - 0.35f);
+                            setEmoHold((mood.trait_cuddly > 0.65f) ? EmotionId::Loving : EmotionId::Sad, 2400u, now_ms);
+                            AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng, mood.trait_playful));
                             LedBar::setPattern(LedPattern::Breath, 0, 160, 255, 56);
-                            prim = {PrimitiveType::BegAttention, now_ms, 1800u, d, 0.35f};
-                        } else if (habit == 0u) {
-                            setEmoHold(EmotionId::Neutral, 2400u, now_ms);
-                            AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
-                            LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 68);
-                            prim = {PrimitiveType::ScanDesk, now_ms, 2200u, d, 0.45f};
-                        } else if (habit == 1u && mood.energy > 0.45f) {
-                            setEmoHold(EmotionId::Cool, 2200u, now_ms);
-                            AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
-                            LedBar::setPattern(LedPattern::Chase, 0, 255, 200, 82);
-                            prim = {PrimitiveType::PlayfulZoomie, now_ms, 1600u, d, 0.72f};
-                        } else if (habit == 2u) {
-                            setEmoHold(EmotionId::Winking, 2000u, now_ms);
-                            AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
-                            LedBar::setPattern(LedPattern::Breath, 0, 255, 190, 70);
-                            prim = {PrimitiveType::HappyWiggle, now_ms, 880u, d, 0.45f};
-                        } else if (habit == 3u) {
-                            setEmoHold(EmotionId::Happy, 2000u, now_ms);
-                            AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
-                            LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 62);
-                            prim = {PrimitiveType::CuriousRoamArc, now_ms, 1100u, d, 0.40f};
-                        } else {
-                            setEmoHold(EmotionId::Relaxed, 2000u, now_ms);
-                            AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
-                            LedBar::setPattern(LedPattern::Breath, 0, 150, 210, 48);
-                            prim = {PrimitiveType::SleepySettle, now_ms, 850u, d, 0.25f};
+                            prim       = {PrimitiveType::BegAttention, now_ms, 1800u, d, 0.35f};
+                            hab_dur_ms = 1800u;
+                        } else if (mood.curiosity > 0.30f) {
+                            // Trait-Weighted Autonomous Personality Selection (no back-to-back repeats + quiet rest beats!)
+                            const float w_scan   = (last_habit == 0u) ? 0.0f : (0.8f + 1.4f * mood.trait_bold);
+                            const float w_zoomie = (last_habit == 1u || mood.energy <= 0.45f) ? 0.0f : (0.6f + 1.6f * mood.trait_playful);
+                            const float w_wink   = (last_habit == 2u) ? 0.0f : (0.7f + 1.5f * mood.trait_cuddly);
+                            const float w_roam   = (last_habit == 3u) ? 0.0f : (0.7f + 1.3f * mood.trait_bold);
+                            const float w_relax  = (last_habit == 4u || mood.energy >= 0.55f) ? 0.0f : (0.6f + 1.4f * (1.0f - mood.energy));
+                            const float w_quiet  = (last_habit == 5u) ? 0.0f : 0.9f;  // Quiet eyes-only contented moment
+                            const float ws[6]    = {w_scan, w_zoomie, w_wink, w_roam, w_relax, w_quiet};
+                            const float w_total  = w_scan + w_zoomie + w_wink + w_roam + w_relax + w_quiet;
+                            float       pick     = (static_cast<float>((rng >> 4) & 0x3FFu) / 1024.0f) * w_total;
+                            uint8_t     habit    = 5u;
+                            for (uint8_t hi = 0; hi < 6u; ++hi) {
+                                if (pick < ws[hi]) { habit = hi; break; }
+                                pick -= ws[hi];
+                            }
+                            last_habit = habit;
+                            if (habit == 0u) {
+                                mood.curiosity = clamp01(mood.curiosity - 0.12f);
+                                evolveTrait(mood.trait_bold, +0.0005f);
+                                setEmoHold(EmotionId::Neutral, 2400u, now_ms);
+                                AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng, mood.trait_playful));
+                                LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 68);
+                                prim       = {PrimitiveType::ScanDesk, now_ms, 2200u, d, 0.45f};
+                                hab_dur_ms = 2200u;
+                            } else if (habit == 1u) {
+                                setEmoHold(EmotionId::Cool, 2200u, now_ms);
+                                AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
+                                LedBar::setPattern(LedPattern::Chase, 0, 255, 200, 82);
+                                prim       = {PrimitiveType::PlayfulZoomie, now_ms, 1600u, d, 0.56f + 0.24f * mood.trait_playful};
+                                hab_dur_ms = 1600u;
+                            } else if (habit == 2u) {
+                                setEmoHold(EmotionId::Winking, 2000u, now_ms);
+                                AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng, mood.trait_playful));
+                                LedBar::setPattern(LedPattern::Breath, 0, 255, 190, 70);
+                                prim       = {PrimitiveType::HappyWiggle, now_ms, 880u, d, 0.38f + 0.16f * mood.trait_playful};
+                                hab_dur_ms = 880u;
+                            } else if (habit == 3u) {
+                                mood.curiosity = clamp01(mood.curiosity - 0.10f);
+                                evolveTrait(mood.trait_bold, +0.0005f);
+                                setEmoHold(EmotionId::Happy, 2000u, now_ms);
+                                LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 62);
+                                prim       = {PrimitiveType::CuriousRoamArc, now_ms, 1100u, d, 0.30f + 0.18f * mood.trait_bold};
+                                hab_dur_ms = 1100u;
+                            } else if (habit == 4u) {
+                                setEmoHold(EmotionId::Relaxed, 2200u, now_ms);
+                                AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng, mood.trait_playful));
+                                LedBar::setPattern(LedPattern::Breath, 0, 150, 210, 48);
+                                prim       = {PrimitiveType::SleepySettle, now_ms, 850u, d, 0.25f};
+                                hab_dur_ms = 850u;
+                            } else {
+                                // Quiet stationary pet moment (eyes + gentle breath LED, zero wheel noise!)
+                                setEmoHold(EmotionId::Relaxed, 2200u, now_ms);
+                                LedBar::setPattern(LedPattern::Breath, 0, 190, 235, 52);
+                                hab_dur_ms = 2200u;
+                            }
                         }
-                        next_roam_ms = now_ms + 6500u + (rng % 4500u);
+                        // Natural pet cadence (14-28 s AFTER habit ends, faster when playful!)
+                        const float pace_scale = 1.30f - 0.50f * mood.trait_playful;
+                        const uint32_t gap_ms  = static_cast<uint32_t>((14000u + (rng % 14000u)) * pace_scale);
+                        next_roam_ms           = now_ms + hab_dur_ms + gap_ms;
                     } else {
                         // Keep Neutral as lively idle baseline (enables natural glances, blinks & turn-gaze!)
                         mood.emotion = EmotionId::Neutral;
@@ -1122,12 +1192,16 @@ void behaviorBrainTask(void* /*param*/) {
         }
 
         // Rate-limited persistent pet memory save (staged in RAM via updateLive; flushed to flash by 8 KB loopTask!)
+        // Flush every 3 min if interactions occurred, or every 15 min for uptime, or immediately on Sleep/Charge/LowBatt!
+        prev_moving = (fabsf(out_lin) > 0.05f || fabsf(out_ang) > 0.05f);
         const bool stationary_safe = (prim.type == PrimitiveType::None) &&
                                      (out_lin == 0.0f) && (out_ang == 0.0f) &&
                                      !SafetyTask::isReflexActive();
         g_stationary_safe.store(stationary_safe, std::memory_order_relaxed);
-        const bool periodic_due = stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u);
-        if (force_mem_flush || periodic_due) {
+        const bool interaction_due = stationary_safe && ((pending_pet_count + pending_voice_cmds) > 0u) &&
+                                     ((now_ms - last_nvs_save_ms) >= 180000u);
+        const bool periodic_due    = stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u);
+        if (force_mem_flush || interaction_due || periodic_due) {
             const uint32_t elapsed_min = (now_ms - last_nvs_save_ms) / 60000u;
             struct MemSaveCtx {
                 float    affection;

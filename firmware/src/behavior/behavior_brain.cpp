@@ -91,6 +91,7 @@ void behaviorBrainTask(void* /*param*/) {
     uint32_t        emo_hold_until_ms  = 0;
     bool            emo_hold_active    = false;
     uint32_t        next_roam_ms       = millis() + 4500u;
+    uint32_t        next_cam_peek_ms   = millis() + 20000u;  // 2.5 s low-power Auto-mode OV2640 peek every 30 s
     uint32_t        dark_since_ms      = 0;
     uint32_t        last_nvs_save_ms   = millis();
     uint32_t        pending_pet_count  = 0;
@@ -121,6 +122,8 @@ void behaviorBrainTask(void* /*param*/) {
     bool            is_flipped         = false;
     bool            cuddling           = false;
     bool            is_sleeping        = false;
+    bool            slept_from_dark    = false;
+    bool            force_mem_flush    = false;
 
     auto setEmoHold = [&](EmotionId em, uint32_t dur_ms, uint32_t now) {
         mood.emotion      = em;
@@ -150,25 +153,31 @@ void behaviorBrainTask(void* /*param*/) {
         if (g_ext.mode_dirty.exchange(false)) {
             mood.mode = static_cast<PetMode>(g_ext.mode_req.load());
             prim.type = PrimitiveType::None;
-            if (mood.mode == PetMode::Follow && CameraOv2640::getRequestedMode() == CameraMode::Off) {
+            if (mood.mode == PetMode::Follow && !sens.charging &&
+                CameraOv2640::getRequestedMode() == CameraMode::Off) {
                 CameraOv2640::setMode(CameraMode::AutoCv);
                 cam_owned_by_brain = true;
                 cam_auto_off_ms    = 0;
             }
             if (mood.mode == PetMode::Sleep) {
                 is_sleeping     = true;
+                slept_from_dark = false;
                 emo_hold_active = false;
                 SafetySensors::setTofSleepMode(true);
                 mood.emotion = EmotionId::SleepingSnoring;
                 LedBar::setPattern(LedPattern::Breath, 0, 80, 180, 24);
             } else if (is_sleeping) {
-                is_sleeping = false;
+                is_sleeping     = false;
+                slept_from_dark = false;
                 SafetySensors::setTofSleepMode(false);
                 AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
             }
         }
         if (g_ext.emo_dirty.exchange(false)) {
-            setEmoHold(static_cast<EmotionId>(g_ext.emo_req.load()), g_ext.emo_dur_ms.load(), now_ms);
+            // Never let external pet.emo override active Tier-0 safety distress (flipped, lifted, reflex)
+            if (!is_flipped && !in_air_lifted && !SafetyTask::isReflexActive()) {
+                setEmoHold(static_cast<EmotionId>(g_ext.emo_req.load()), g_ext.emo_dur_ms.load(), now_ms);
+            }
         }
 
         // 2. Integrate 5 Organic Drives at 50 Hz (dt = 0.02s -> per-min / 3000)
@@ -286,9 +295,13 @@ void behaviorBrainTask(void* /*param*/) {
                     LedBar::setPattern(LedPattern::Breath, 255, 140, 20, 60);
                     break;
                 case SafetyEventType::LowBattery10:
+                    force_mem_flush = true;
                     setEmoHold(EmotionId::Crying, 3200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::LowBatteryChime, 0.92f);
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 60, 20, 72);
+                    break;
+                case SafetyEventType::LowBatteryHalt:
+                    force_mem_flush = true;
                     break;
                 default:
                     break;
@@ -475,6 +488,8 @@ void behaviorBrainTask(void* /*param*/) {
                 } else {
                     mood.mode       = PetMode::Sleep;
                     is_sleeping     = true;
+                    slept_from_dark = false;
+                    prim.type       = PrimitiveType::None;
                     emo_hold_active = false;
                     mood.emotion    = EmotionId::Sleepy;
                     SafetySensors::setTofSleepMode(true);
@@ -485,7 +500,8 @@ void behaviorBrainTask(void* /*param*/) {
                 continue;
             }
 
-            is_sleeping = false;
+            is_sleeping     = false;
+            slept_from_dark = false;
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
 
@@ -563,7 +579,8 @@ void behaviorBrainTask(void* /*param*/) {
                     setEmoHold(EmotionId::Thinking, 2200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 70);
-                    if (CameraOv2640::getRequestedMode() == CameraMode::Off) {
+                    if (!sens.charging && !low_batt_10 &&
+                        CameraOv2640::getRequestedMode() == CameraMode::Off) {
                         CameraOv2640::setMode(CameraMode::AutoCv);
                         cam_owned_by_brain = true;
                         cam_auto_off_ms    = 0;
@@ -650,10 +667,23 @@ void behaviorBrainTask(void* /*param*/) {
         if (low_batt_10 && mood.mode == PetMode::Follow) {
             mood.mode = PetMode::Auto;
         }
-        const bool keep_follow_cv = (mood.mode == PetMode::Follow && !is_sleeping && !low_batt_10);
+        // Periodic low-power Auto-mode peek (2.5 s every 30 s -> ~16 mA avg) enables dark-room sleep,
+        // light-return wake, and wave/person reactions out of the box without leaving OV2640 always-on.
+        const bool can_peek = (mood.mode == PetMode::Auto && !sens.charging && !low_batt_10 &&
+                               (!is_sleeping || slept_from_dark));
+        if (can_peek && static_cast<int32_t>(now_ms - next_cam_peek_ms) >= 0) {
+            next_cam_peek_ms = now_ms + 30000u;
+            if (CameraOv2640::getRequestedMode() == CameraMode::Off) {
+                CameraOv2640::setMode(CameraMode::AutoCv);
+                cam_owned_by_brain = true;
+                cam_auto_off_ms    = now_ms + 2500u;
+            }
+        }
+        const bool keep_follow_cv = (mood.mode == PetMode::Follow && !is_sleeping && !low_batt_10 && !sens.charging);
         const bool keep_come_cv   = (cam_auto_off_ms != 0u &&
                                      static_cast<int32_t>(now_ms - cam_auto_off_ms) < 0 &&
-                                     mood.mode == PetMode::Auto && !is_sleeping && !low_batt_10);
+                                     mood.mode == PetMode::Auto && !low_batt_10 && !sens.charging &&
+                                     (!is_sleeping || slept_from_dark));
         g_wants_autocv.store(keep_follow_cv || keep_come_cv);
         if (cam_owned_by_brain && !keep_follow_cv && !keep_come_cv) {
             if (CameraOv2640::getRequestedMode() == CameraMode::AutoCv) {
@@ -663,11 +693,13 @@ void behaviorBrainTask(void* /*param*/) {
             cam_auto_off_ms    = 0u;
         }
 
-        // Track ambient darkness unconditionally so auto-sleep wakes cleanly when lights turn back on!
-        if (vis.cam_active && vis.ambient_luma < 25) {
-            if (dark_since_ms == 0u) dark_since_ms = now_ms;
-        } else {
-            dark_since_ms = 0u;
+        // Track ambient darkness with hysteresis; preserve dark_since_ms between periodic camera peeks!
+        if (vis.cam_active) {
+            if (vis.ambient_luma < 25) {
+                if (dark_since_ms == 0u) dark_since_ms = now_ms;
+            } else if (vis.ambient_luma >= 40) {
+                dark_since_ms = 0u;
+            }
         }
 
         // 6. Compute MotionIntent & Synchronized Eye Gaze (Pixar 90 ms Anticipation + Picked-Up Look-Down!)
@@ -861,11 +893,13 @@ void behaviorBrainTask(void* /*param*/) {
                 }
             }
         } else if (is_sleeping || mood.mode == PetMode::Sleep) {
-            // Explicit Sleep handler: restores Sleepy after sleeping pet/cuddle & auto-wakes when rested!
+            // Explicit Sleep handler: restores Sleepy after sleeping pet/cuddle & auto-wakes on light return or full rest!
+            const bool light_returned = slept_from_dark && (dark_since_ms == 0u);
             if (mood.mode == PetMode::Sleep && !is_sleeping) {
                 mood.mode = PetMode::Auto;
-            } else if (mood.mode == PetMode::Auto && mood.energy >= 0.85f && dark_since_ms == 0u) {
-                is_sleeping = false;
+            } else if (mood.mode == PetMode::Auto && (light_returned || (mood.energy >= 0.85f && dark_since_ms == 0u))) {
+                is_sleeping     = false;
+                slept_from_dark = false;
                 SafetySensors::setTofSleepMode(false);
                 setEmoHold(EmotionId::Happy, 2200u, now_ms);
                 AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
@@ -939,11 +973,12 @@ void behaviorBrainTask(void* /*param*/) {
                 }
             } else {
                 // Tier-2 Autonomous Pet Life (Auto-Sleep + Low-Batt Sad/Crying + 22-Expression Habits)
-                const bool should_sleep = (mood.energy < 0.16f) ||
-                                          (dark_since_ms != 0 && (now_ms - dark_since_ms) > 20000u && mood.arousal < 0.35f);
+                const bool dark_sleep   = (dark_since_ms != 0u && (now_ms - dark_since_ms) > 20000u && mood.arousal < 0.35f);
+                const bool should_sleep = (mood.energy < 0.16f) || dark_sleep;
                 if (!is_sleeping && should_sleep) {
-                    is_sleeping  = true;
-                    mood.emotion = EmotionId::Sleepy;
+                    is_sleeping     = true;
+                    slept_from_dark = dark_sleep;
+                    mood.emotion    = EmotionId::Sleepy;
                     SafetySensors::setTofSleepMode(true);
                     AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
                     LedBar::setPattern(LedPattern::Breath, 0, 70, 170, 22);
@@ -1057,13 +1092,15 @@ void behaviorBrainTask(void* /*param*/) {
             g_state.overlay.write(ov);
         }
 
-        // Rate-limited persistent pet memory save (every 15 min, ONLY when stationary & safe so flash erase never stalls driving!)
+        // Rate-limited persistent pet memory save (every 15 min when stationary, OR immediately on LowBattery10/Halt!)
         const bool stationary_safe = (prim.type == PrimitiveType::None) &&
                                      (out_lin == 0.0f) && (out_ang == 0.0f) &&
                                      !SafetyTask::isReflexActive();
         // Flush deferred live config updates (volume, camera, calibration, Wi-Fi) only once parked & debounced!
         NvsStore::flushIfDirty(now_ms, stationary_safe);
-        if (stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u)) {
+        const bool periodic_due = stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u);
+        if (force_mem_flush || periodic_due) {
+            const uint32_t elapsed_min = (now_ms - last_nvs_save_ms) / 60000u;
             struct MemSaveCtx {
                 float    affection;
                 float    trait_playful;
@@ -1071,8 +1108,9 @@ void behaviorBrainTask(void* /*param*/) {
                 float    trait_bold;
                 uint32_t pets;
                 uint32_t voice_cmds;
+                uint32_t add_min;
             } save_ctx{mood.affection, mood.trait_playful, mood.trait_cuddly, mood.trait_bold,
-                       pending_pet_count, pending_voice_cmds};
+                       pending_pet_count, pending_voice_cmds, elapsed_min};
             auto mut = [](NekoConfig& c, void* p) {
                 const auto* m     = static_cast<const MemSaveCtx*>(p);
                 c.affection       = m->affection;
@@ -1081,12 +1119,13 @@ void behaviorBrainTask(void* /*param*/) {
                 c.trait_bold      = m->trait_bold;
                 c.pet_count      += m->pets;
                 c.voice_cmd_count += m->voice_cmds;
-                c.uptime_minutes += 15u;
+                c.uptime_minutes += m->add_min;
             };
             if (NvsStore::update(mut, &save_ctx)) {
-                last_nvs_save_ms   = now_ms;
+                last_nvs_save_ms  += elapsed_min * 60000u;
                 pending_pet_count  = 0;
                 pending_voice_cmds = 0;
+                force_mem_flush    = false;
             }
         }
 

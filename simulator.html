@@ -890,13 +890,13 @@ function pickNextLivingHabit(now) {
     startHabit('beg_attention', 2400, now, 'Battery getting low... feeling sad', 'sad', 'beg', '#ffb020');
     return;
   }
-  if (sim.energy < 0.22) {
-    // Really fall asleep (not a 2.2s fake yawn that pops right back awake!)
+  if (sim.energy < 0.16) {
+    // Really fall asleep (matches firmware's exact 0.16 auto-sleep threshold!)
     sim.autoSlept = true;
     setMode('sleep');
     setEmotion('sleepy', 6000); setLed('#0055aa', 'BREATH'); playVoice('yawn');
     setThought('Energy low — curling up for a real nap... Zzz');
-    addLog('Auto-Sleep triggered (Energy < 22%) — stays asleep until 85%!', 'ev-pet');
+    addLog('Auto-Sleep triggered (Energy < 16%) — stays asleep until 85%!', 'ev-pet');
     return;
   }
   if (sim.boredom > 0.62) {

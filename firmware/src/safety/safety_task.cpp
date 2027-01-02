@@ -37,9 +37,9 @@ void triggerDeepSleepHalt() {
     esp_task_wdt_delete(nullptr);
     g_low_batt_halt_overlay.store(true);
 
-    // Give EyeRenderTask 120 ms to render "SWITCH OFF / CHARGE ME" into ST7789V2 GRAM
+    // Give EyeRenderTask + BehaviorBrain 220 ms to render low-batt overlay & flush NVS personality memory
     MotorDrive::coast();
-    vTaskDelay(pdMS_TO_TICKS(120));
+    vTaskDelay(pdMS_TO_TICKS(220));
 
     // Latch all 4 motor pins LOW across deep sleep and halt ESP32-S3
     MotorDrive::latchOffForDeepSleep();

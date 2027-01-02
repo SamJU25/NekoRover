@@ -2275,7 +2275,7 @@ function resolveSolidCollisions(now) {
     sim.velR *= 0.25;
     if (sim.mode !== 'manual' && sim.reflex === 'none' && !sim.charging && !sim.lowBattHalt) {
       sim.reflex = 'obs_back';
-      sim.reflexUntil = now + 260;
+      sim.reflexUntil = now + 150;
       sim.reflexDir = Math.random() > 0.5 ? 1 : -1;
       sim.reflexCause = 'obstacle';
       sim.habit = 'none';
@@ -2393,7 +2393,7 @@ function stepSimulation(now) {
       setThought('Desk edge detected, braking');
       addLog(`Cliff ${sim.cliffMv} mV · short brake`, 'ev-crit');
     } else if (sim.reflex === 'none' && sim.tofMm < 75 && !sim.visHuman && (sim.velL + sim.velR) > 0.05) {
-      sim.reflex = 'obs_back'; sim.reflexUntil = now + 260; sim.reflexDir = Math.random() > 0.5 ? 1 : -1; sim.reflexCause = 'obstacle';
+      sim.reflex = 'obs_back'; sim.reflexUntil = now + 150; sim.reflexDir = Math.random() > 0.5 ? 1 : -1; sim.reflexCause = 'obstacle';
       sim.habit = 'none'; setEmotion('embarrassed', 1600); setLed('#e0a33b', 'ALERT'); playVoice('gasp');
       setThought('Obstacle detected, reversing');
       addLog(`Obstacle ${sim.tofMm} mm · brake`, 'ev-safe');
@@ -2401,20 +2401,29 @@ function stepSimulation(now) {
 
     if (sim.reflex !== 'none') {
       sim.gazeY = 0.78;
-      if (sim.reflex === 'brake') {
+      if (sim.reflex === 'lockout') {
+        // Matches firmware ReflexPhase::LedgeTrapLockout (coast stop, zero double-reverse)
+        cmdLin = 0; cmdAng = 0;
+        if (now >= sim.reflexUntil && !sim.cliffL && !sim.cliffR) {
+          sim.reflex = 'none';
+          setLed('#00d8f5', 'BREATH');
+        }
+      } else if (sim.reflex === 'brake') {
         emergencyBrake = true;
-        if (now >= sim.reflexUntil) { sim.reflex = 'reverse'; sim.reflexUntil = now + 170; }
+        if (now >= sim.reflexUntil) { sim.reflex = 'reverse'; sim.reflexUntil = now + 155; }
       } else if (sim.reflex === 'reverse') {
-        cmdLin = -0.58;
+        cmdLin = -0.62;
         if (now >= sim.reflexUntil) { sim.reflex = 'turn'; sim.reflexUntil = now + 450; }
       } else if (sim.reflex === 'turn') {
         if (sim.cliffL || sim.cliffR) {
           // Corner safety: never reverse twice in a row (no rear cliff sensors)
           emergencyBrake = true;
-          sim.reflex = 'none';
-          setEmotion('embarrassed', 1800);
-          setThought('Corner edge detected, stopped safely');
-          addLog('Corner cliff · stopped (no double reverse)', 'ev-crit');
+          sim.reflex = 'lockout';
+          sim.reflexUntil = now + 3000;
+          setEmotion('embarrassed', 2400);
+          setLed('#e05a65', 'ALERT');
+          setThought('Corner edge · locked out safely');
+          addLog('Corner cliff · 3s lockout (no double reverse)', 'ev-crit');
         } else {
           cmdAng = sim.reflexDir * 0.68;
           if (now >= sim.reflexUntil) {

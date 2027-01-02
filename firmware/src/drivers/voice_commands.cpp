@@ -7,6 +7,8 @@
 #include <atomic>
 #include <esp32-hal-sr.h>
 #include <esp_partition.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/stream_buffer.h>
 #include <string.h>
 
 namespace {
@@ -14,6 +16,7 @@ namespace {
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_listening{false};
 std::atomic<bool> g_sr_active{false};
+StreamBufferHandle_t g_wake_sb = nullptr;
 
 // Offline MultiNet English Commands (CMUdict ARPAbet -> Espressif MultiNet phoneme alphabet)
 // Exclusive wake word: custom-trained "Hey Neko" (microWakeWord int8 TFLite in PSRAM; WakeNet "Hi ESP" disabled)
@@ -40,7 +43,8 @@ static const sr_cmd_t kVoiceCmds[] = {
 constexpr size_t kVoiceCmdCount = sizeof(kVoiceCmds) / sizeof(kVoiceCmds[0]);
 
 // Feeds 16 kHz mono 16-bit PCM from AudioFullDuplex's echo-gated INMP441 tap into
-// custom "Hey Neko" microWakeWord detector + ESP-SR AFE/MultiNet.
+// ESP-SR AFE/MultiNet, and copies PCM non-blockingly to the dedicated 6 KB HeyNekoWake task
+// (avoids running TFLite Micro inside ESP-SR's 4 KB SR Feed Task stack!).
 esp_err_t voiceFillCb(void* /*arg*/, void* out, size_t len, size_t* bytes_read, uint32_t /*timeout_ms*/) {
     const size_t n = AudioFullDuplex::readVoicePcm(out, len, 250u);
     if (n < len) {
@@ -49,23 +53,28 @@ esp_err_t voiceFillCb(void* /*arg*/, void* out, size_t len, size_t* bytes_read, 
     if (bytes_read) {
         *bytes_read = len;
     }
-    if (!g_listening.load() && HeyNekoWakeword::isReady() && n >= sizeof(int16_t)) {
-        if (HeyNekoWakeword::processAudio(static_cast<const int16_t*>(out), n / sizeof(int16_t))) {
-            g_listening.store(true);
-            sr_set_mode(SR_MODE_COMMAND);
-            EventQueues::sendVoice({VoiceCmdId::WakeWord});
-        }
+    if (!g_listening.load() && g_wake_sb != nullptr && n >= sizeof(int16_t)) {
+        xStreamBufferSend(g_wake_sb, out, n, 0);
     }
     return ESP_OK;
 }
 
-// Standalone "Hey Neko" task used only when srmodels.bin is not flashed yet.
-void standaloneHeyNekoTask(void* /*param*/) {
+// Dedicated 6 KB Core-0 task for "Hey Neko" TFLite streaming inference (safe headroom for esp-nn kernels).
+void heyNekoWakeTask(void* /*param*/) {
     int16_t pcm[256];
     while (true) {
-        const size_t n = AudioFullDuplex::readVoicePcm(pcm, sizeof(pcm), 250u);
-        if (n >= sizeof(int16_t)) {
+        size_t n = 0;
+        if (g_sr_active.load() && g_wake_sb != nullptr) {
+            n = xStreamBufferReceive(g_wake_sb, pcm, sizeof(pcm), pdMS_TO_TICKS(250));
+        } else {
+            n = AudioFullDuplex::readVoicePcm(pcm, sizeof(pcm), 250u);
+        }
+        if (n >= sizeof(int16_t) && !g_listening.load()) {
             if (HeyNekoWakeword::processAudio(pcm, n / sizeof(int16_t))) {
+                if (g_sr_active.load()) {
+                    g_listening.store(true);
+                    sr_set_mode(SR_MODE_COMMAND);
+                }
                 EventQueues::sendVoice({VoiceCmdId::WakeWord});
             }
         }
@@ -162,24 +171,32 @@ bool start() {
 
     if (hey_neko_ok && hasFlashedSrModelPartition() &&
         heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= (96u * 1024u)) {
+        g_wake_sb = xStreamBufferCreate(4096u, 320u);
         AudioFullDuplex::setVoiceTapEnabled(true);
-        // Start ESP-SR in SR_MODE_OFF so WakeNet ("Hi ESP") stays off; "Hey Neko" switches to SR_MODE_COMMAND!
+        // Start in SR_MODE_WAKEWORD then immediately call sr_set_mode(SR_MODE_OFF) so
+        // esp32-hal-sr actually calls afe_handle->disable_wakenet() to save idle CPU!
         const esp_err_t err = sr_start(
             voiceFillCb,
             nullptr,
             SR_CHANNELS_MONO,
-            SR_MODE_OFF,
+            SR_MODE_WAKEWORD,
             kVoiceCmds,
             kVoiceCmdCount,
             voiceEventCb,
             nullptr);
 
         if (err == ESP_OK) {
+            sr_set_mode(SR_MODE_OFF);
             g_sr_active.store(true);
+            xTaskCreatePinnedToCore(heyNekoWakeTask, "HeyNekoWake", 6144, nullptr, 3, nullptr, 0);
             g_running.store(true);
             Serial.printf("[VOICE] Offline voice ready! Wake word: 'Hey Neko' (exclusive) | %u phrases loaded.\n",
                           static_cast<unsigned>(kVoiceCmdCount));
             return true;
+        }
+        if (g_wake_sb) {
+            vStreamBufferDelete(g_wake_sb);
+            g_wake_sb = nullptr;
         }
         AudioFullDuplex::setVoiceTapEnabled(false);
         Serial.printf("[VOICE] ESP-SR start failed (err=%d); falling back to standalone 'Hey Neko'.\n",
@@ -188,7 +205,7 @@ bool start() {
 
     if (hey_neko_ok) {
         AudioFullDuplex::setVoiceTapEnabled(true);
-        xTaskCreatePinnedToCore(standaloneHeyNekoTask, "HeyNekoWake", 4096, nullptr, 2, nullptr, 0);
+        xTaskCreatePinnedToCore(heyNekoWakeTask, "HeyNekoWake", 6144, nullptr, 3, nullptr, 0);
         g_running.store(true);
         Serial.println("[VOICE] Standalone 'Hey Neko' wake word active (flash srmodels.bin for MultiNet commands).");
         return true;

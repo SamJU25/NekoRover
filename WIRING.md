@@ -17,17 +17,21 @@ This guide covers the **exact 17/17 conflict-free wiring** for the **ESP32-S3-CA
 ## 2. Power Distribution Architecture
 
 ```text
-[9V 2S Li-ion Battery] ──► [SPDT Slide Switch] ──► VBAT+ (7.4V–8.4V)
-   (also wired to 2S Type-C 2A Charger B+/B-)           │
-                                                        ├──► DRV8833 VM / VCC (Motors)
-                                                        ├──► 2S Battery Divider (3× 15kΩ -> GPIO 1)
-                                                        └──► Mini MP1584EN Buck IN+
-                                                                    │
-                                                             OUT+ (5.00 V) ──┬── [1000µF 50V Cap + / -]
-                                                                             ├──► ESP32-S3 5V Pin
-                                                                             ├──► MAX98357A VIN
-                                                                             ├──► GY-521 MPU6050 VCC (onboard 3.3V LDO)
-                                                                             └──► 2× WS2812B VCC (5V)
+[2× RBD-1073 3.7V 600mAh 25C LiPo] ──► [RBD-3448 2S 5A Round BMS (B+/BM/B-)]
+                                                │
+                                          P+ / P- (7.4V–8.4V)
+                                                ├──► RBD-3162 2S Type-C 2A Charger (B+/B-)
+                                                └──► [SPDT Slide Switch] ──► VBAT+ (7.4V–8.4V)
+                                                                                 │
+                                                                                 ├──► DRV8833 VM / VCC (Motors)
+                                                                                 ├──► 2S Battery Divider (3× 15kΩ -> GPIO 1)
+                                                                                 └──► Mini MP1584EN Buck IN+
+                                                                                             │
+                                                                                      OUT+ (5.00 V) ──┬── [1000µF 50V Cap + / -]
+                                                                                                      ├──► ESP32-S3 5V Pin
+                                                                                                      ├──► MAX98357A VIN
+                                                                                                      ├──► GY-521 MPU6050 VCC (onboard 3.3V LDO)
+                                                                                                      └──► 2× WS2812B VCC (5V)
 
 ESP32-S3 3.3V Pin ──► ST7789V2 VCC & BLK, DRV8833 EEP, VL53L0X VCC,
                       INMP441 VDD, 2× TCRT5000 VCC, TTP223 VCC

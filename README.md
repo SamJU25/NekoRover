@@ -85,7 +85,7 @@ Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition r
 | Obstacle and cliff sensing | 1× VL53L0X laser ToF (front), 2× TCRT5000 cliff IR modules (bottom) |
 | Motion sensing (optional) | 1× GY-521 MPU6050 6-DOF IMU (shared Wire1 I2C, fall, flip, shake, gyro turns) |
 | Audio and interaction | MAX98357A I2S amp, 3W 8Ω enclosed speaker, INMP441 I2S mic, TTP223 touch, 2× WS2812B LEDs |
-| Power | 9V rechargeable 2S (7.4V / 8.4V) Li-ion battery, 2S Type-C 2A charger, MP1584EN 5V buck |
+| Power | 2× 3.7V 600mAh 25C LiPo (`802540`) + 2S 5A BMS (`RBD-3448`), 2S Type-C 2A charger, MP1584EN 5V buck |
 
 ## Enclosure design
 
@@ -119,7 +119,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 - 1× DRV8833 dual DC motor driver (left pair and right pair wired in parallel)
 - 1× Mini MP1584EN DC-DC 5V buck converter (22.2 × 17 mm; verify `5.00 V ± 0.05 V` before wiring ESP32-S3)
 - 1× 2S 8.4V Type-C 2A lithium battery charging board
-- 1× 9V rechargeable 2S (7.4V / 8.4V) Li-ion battery (6F22) and 9V snap connector
+- 2× 3.7V 600mAh 25C LiPo pouch (`802540`, `RBD-1073`) + 1× 2S 5A round BMS (`RBD-3448`, wired in series for `7.4V / 8.4V`)
 - 1× SPDT mini slide switch (3.0 mm pin spacing)
 - 1× 1000µF 50V electrolytic capacitor (5V rail buffer)
 - 1× VL53L0X laser Time-of-Flight ranging sensor

@@ -109,6 +109,7 @@ enum class PetMode : uint8_t {
 
 struct VisionSnapshot {
     bool     cam_active;
+    bool     luma_valid;       // True only on real processed frames (false during warmup/neutral!)
     uint8_t  ambient_luma;     // 0..255 (dark room < 25 triggers sleep)
     bool     motion_detected;
     float    motion_x;         // -1.0 (left) .. +1.0 (right)

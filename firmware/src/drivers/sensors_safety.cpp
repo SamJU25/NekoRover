@@ -43,6 +43,9 @@ uint8_t voltsToSocPct(float v) {
 // =============================================================================
 VL53L0X           g_tof;
 bool              g_tof_ok          = false;
+bool              g_tof_seen        = false;
+uint8_t           g_tof_err_streak  = 0;
+uint32_t          g_tof_reprobe_ms  = 0;
 int16_t           g_last_tof_mm     = -1;
 uint32_t          g_last_tof_ms     = 0;
 bool              g_tof_sleep       = false;
@@ -56,6 +59,7 @@ uint8_t  g_cliff_r_streak  = 0;
 bool     g_imu_ok              = false;
 bool     g_imu_seen            = false;   // Detected at least once -> allow periodic re-probe after bus loss
 uint32_t g_imu_reprobe_ms      = 0;
+uint8_t  g_imu_reprobe_stage   = 0;       // 0=idle, 1=woken (waiting 20 ms non-blocking before config write)
 uint8_t  g_imu_addr            = 0x68;
 uint8_t  g_imu_err_streak      = 0;
 float    g_imu_gbias[3]        = {0.0f, 0.0f, 0.0f};  // 3-axis gyro bias (deg/s)
@@ -159,7 +163,9 @@ uint32_t g_last_vbat_ms    = 0;
 uint32_t g_idle_since_ms   = 0;
 float    g_chg_base_v      = 7.80f;
 uint32_t g_chg_base_ms     = 0;
+bool     g_chg_base_seeded = false;
 float    g_chg_peak_v      = 0.0f;
+uint32_t g_chg_drop_ms     = 0;
 bool     g_charging        = false;
 
 // TTP223 Non-Overlapping Gesture FSM (v2.3 locked: 8.0s factory reset below ~12s auto-recal)
@@ -321,7 +327,10 @@ bool init(const NekoConfig& cfg) {
     Wire1.setTimeOut(25);  // Prevent stuck I2C bus from stalling 100 Hz safety loop (default is 50 ms)
     g_tof.setBus(&Wire1);
     g_tof.setTimeout(25);
-    g_tof_ok = g_tof.init();
+    g_tof_ok         = g_tof.init();
+    g_tof_seen       = g_tof_ok;
+    g_tof_err_streak = 0;
+    g_tof_reprobe_ms = millis();
     if (g_tof_ok) {
         g_tof.setMeasurementTimingBudget(20000);  // 20 ms fast continuous ranging (~50 Hz)
         g_tof.startContinuous(20);
@@ -357,8 +366,11 @@ bool init(const NekoConfig& cfg) {
     g_idle_since_ms    = millis();
     g_chg_base_v       = v_init;
     g_chg_base_ms      = millis();
+    g_chg_base_seeded  = false;
     g_chg_peak_v       = v_init;
+    g_chg_drop_ms      = 0;
     g_charging         = false;
+    g_imu_reprobe_stage = 0;
     return g_tof_ok;
 }
 
@@ -388,36 +400,56 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
     out.cliff_left  = (cfg.cliff_enabled != 0) && (g_cliff_l_streak >= 2);
     out.cliff_right = (cfg.cliff_enabled != 0) && (g_cliff_r_streak >= 2);
 
-    // 2. Non-blocking VL53L0X continuous ranging (verify I2C last_status == 0 so NACK triggers tof_fault!)
+    // 2. Non-blocking VL53L0X continuous ranging (with 10-error backoff so stuck I2C never starves Core 1!)
+    if (!g_tof_ok && g_tof_seen && (now_ms - g_tof_reprobe_ms) >= 5000u) {
+        g_tof_reprobe_ms = now_ms;
+        if (g_tof.init()) {
+            g_tof.setMeasurementTimingBudget(20000);
+            g_tof.startContinuous(g_tof_sleep ? 200 : 20);
+            g_tof_ok         = true;
+            g_tof_err_streak = 0;
+            g_last_tof_ms    = now_ms;
+        }
+    }
     if (g_tof_ok) {
         const bool want_sleep = g_tof_sleep_req.load();
         if (want_sleep != g_tof_sleep) {
             g_tof_sleep = want_sleep;
             g_tof.stopContinuous();
             g_tof.startContinuous(want_sleep ? 200 : 20);
+            g_last_tof_ms = now_ms;  // Prevent spurious 1-tick tof_fault when exiting 200 ms sleep!
         }
         const uint8_t irq = g_tof.readReg(0x13);
-        if (g_tof.last_status == 0 && (irq & 0x07u) != 0u) {
-            const uint16_t raw_mm = g_tof.readRangeContinuousMillimeters();
-            if (!g_tof.timeoutOccurred() && g_tof.last_status == 0) {
-                if (raw_mm >= 8190u) {
-                    g_last_tof_mm = -1;  // Out of range (clear space)
-                } else {
-                    int32_t adj   = static_cast<int32_t>(raw_mm) + cfg.tof_offset_mm;
-                    g_last_tof_mm = static_cast<int16_t>(adj < 0 ? 0 : (adj > 2000 ? 2000 : adj));
+        if (g_tof.last_status != 0) {
+            if (++g_tof_err_streak >= 10u) {
+                g_tof_ok         = false;
+                g_tof_reprobe_ms = now_ms;
+                Serial.println("[WARN] VL53L0X I2C lost (>10 errors) -> pausing ToF, re-probing every 5 s.");
+            }
+        } else {
+            g_tof_err_streak = 0;
+            if ((irq & 0x07u) != 0u) {
+                const uint16_t raw_mm = g_tof.readRangeContinuousMillimeters();
+                if (!g_tof.timeoutOccurred() && g_tof.last_status == 0) {
+                    if (raw_mm >= 8190u) {
+                        g_last_tof_mm = -1;  // Out of range (clear space)
+                    } else {
+                        int32_t adj   = static_cast<int32_t>(raw_mm) + cfg.tof_offset_mm;
+                        g_last_tof_mm = static_cast<int16_t>(adj < 0 ? 0 : (adj > 2000 ? 2000 : adj));
+                    }
+                    g_last_tof_ms = now_ms;
                 }
-                g_last_tof_ms = now_ms;
             }
         }
         const uint32_t stale_limit = g_tof_sleep ? 800u : 180u;
-        out.tof_fault              = (now_ms - g_last_tof_ms) > stale_limit;
+        out.tof_fault              = !g_tof_ok || ((now_ms - g_last_tof_ms) > stale_limit);
         out.tof_mm                 = out.tof_fault ? -1 : g_last_tof_mm;
     } else {
         out.tof_fault = true;
         out.tof_mm    = -1;
     }
 
-    // 3. 2S Battery ADC (10 Hz, 16x trimmed mean, EMA, sag-compensated SoC, false-positive-proof charge detect)
+    // 3. 2S Battery ADC (10 Hz, 16x trimmed mean, EMA, sag-compensated SoC, rebound-proof charge detect)
     if (now_ms - g_last_vbat_ms >= 100u) {
         g_last_vbat_ms = now_ms;
         const float v_raw = (static_cast<float>(readAdcTrimmedMv(Pins::VBAT_ADC)) * 0.003f) * cfg.vbat_cal_mult;
@@ -429,29 +461,50 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
         }
 
         if (motors_moving) {
-            g_idle_since_ms = now_ms;
-            g_chg_base_ms   = now_ms;
-            g_chg_base_v    = g_vbat_ema;
+            g_idle_since_ms   = now_ms;
+            g_chg_base_seeded = false;
+            g_chg_drop_ms     = 0;
         } else {
             // Track resting idle reference once rebound settles (> 3s idle)
             if (now_ms - g_idle_since_ms >= 3000u) {
                 g_vbat_idle_ref = g_vbat_idle_ref * 0.95f + g_vbat_ema * 0.05f;
             }
 
-            // False-positive-proof charging detection (requires >= 15s idle; fresh 8.40V resting pack will NOT false-trigger!)
-            if (now_ms - g_idle_since_ms >= 15000u) {
+            // Rebound-proof charging detection: seed baseline ONLY AFTER 15 s post-drive rebound!
+            if (now_ms - g_idle_since_ms < 15000u) {
+                g_chg_base_seeded = false;
+                g_chg_drop_ms     = 0;
+            } else {
+                if (!g_chg_base_seeded) {
+                    g_chg_base_v      = g_vbat_ema;
+                    g_chg_peak_v      = g_vbat_ema;
+                    g_chg_base_ms     = now_ms;
+                    g_chg_base_seeded = true;
+                }
                 if (g_vbat_ema > g_chg_peak_v) g_chg_peak_v = g_vbat_ema;
-                if (g_vbat_ema >= 8.42f && (now_ms - g_idle_since_ms >= 25000u)) {
+                // Static CV latch >= 8.48 V (safely above fresh 8.40 V resting pack + divider tolerance)
+                if (g_vbat_ema >= 8.48f && (now_ms - g_idle_since_ms >= 25000u)) {
                     g_charging = true;
                 }
+                // Fast unplug clear: >= 35 mV drop from peak sustained for 1.5 s clears latch immediately
+                if (g_charging) {
+                    if ((g_chg_peak_v - g_vbat_ema) >= 0.035f && g_vbat_ema < 8.46f) {
+                        if (g_chg_drop_ms == 0u) g_chg_drop_ms = now_ms;
+                        if (now_ms - g_chg_drop_ms >= 1500u) {
+                            g_charging    = false;
+                            g_chg_peak_v  = g_vbat_ema;
+                            g_chg_base_v  = g_vbat_ema;
+                            g_chg_base_ms = now_ms;
+                            g_chg_drop_ms = 0u;
+                        }
+                    } else {
+                        g_chg_drop_ms = 0u;
+                    }
+                }
+                // Sustained +60 mV rise over 30 s (from post-rebound baseline) confirms active CC charging
                 if (now_ms - g_chg_base_ms >= 30000u) {
                     if ((g_vbat_ema - g_chg_base_v) >= 0.06f) {
                         g_charging = true;
-                    } else if ((g_chg_peak_v - g_vbat_ema) >= 0.03f) {
-                        // A full pack unplugged from CV charging rests near 8.35-8.40 V, so clearing must
-                        // not require dropping below 8.20 V or the charging latch stays stuck forever.
-                        g_charging   = false;
-                        g_chg_peak_v = g_vbat_ema;
                     }
                     g_chg_base_v  = g_vbat_ema;
                     g_chg_base_ms = now_ms;
@@ -478,10 +531,30 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
     out.imu_tilt_deg   = 0.0f;
     out.imu_flipped    = false;
 
-    if (!g_imu_ok && g_imu_seen && (now_ms - g_imu_reprobe_ms) >= 5000u) {
-        // Bus glitch recovery: re-probe a previously detected IMU every 5 s without 32 ms re-bias stall
-        g_imu_reprobe_ms = now_ms;
-        g_imu_ok         = initMpu6050(false);
+    // Non-blocking 2-stage MPU6050 re-probe (ZERO delay(15) inside 100 Hz SafetyMotor!)
+    if (!g_imu_ok && g_imu_seen) {
+        if (g_imu_reprobe_stage == 0u && (now_ms - g_imu_reprobe_ms) >= 5000u) {
+            g_imu_reprobe_ms = now_ms;
+            uint8_t who = 0;
+            if (mpuReadRegs(g_imu_addr, 0x75, &who, 1) &&
+                (who == 0x68 || who == 0x70 || who == 0x72 || who == 0x98) &&
+                mpuWriteReg(g_imu_addr, 0x6B, 0x01)) {
+                g_imu_reprobe_stage = 1u;
+            }
+        } else if (g_imu_reprobe_stage == 1u && (now_ms - g_imu_reprobe_ms) >= 20u) {
+            g_imu_reprobe_stage = 0u;
+            g_imu_reprobe_ms    = now_ms;
+            uint8_t accel_rb = 0;
+            if (mpuWriteReg(g_imu_addr, 0x1A, 0x03) &&
+                mpuWriteReg(g_imu_addr, 0x1B, 0x08) &&
+                mpuWriteReg(g_imu_addr, 0x1C, 0x10) &&
+                mpuReadRegs(g_imu_addr, 0x1C, &accel_rb, 1) &&
+                (accel_rb & 0x18u) == 0x10u) {
+                g_imu_ok         = true;
+                g_imu_err_streak = 0;
+                Serial.printf("[IMU] MPU6050 recovered at 0x%02X\n", g_imu_addr);
+            }
+        }
     }
 
     if (g_imu_ok) {
@@ -513,8 +586,8 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
                 for (int k = 0; k < 3; ++k) g_imu_gbias[k] = g_imu_gbias[k] * 0.998f + g[k] * 0.002f;
             }
 
-            // Capture mounting "up" reference: 500 ms at rest with BOTH cliff sensors seeing the desk
-            const bool on_desk = !out.cliff_left && !out.cliff_right;
+            // Capture mounting "up" reference: 500 ms at rest with cliff sensing enabled and BOTH cliffs on desk
+            const bool on_desk = (cfg.cliff_enabled != 0) && !out.cliff_left && !out.cliff_right;
             if (!g_imu_ref_ok) {
                 if (rest && on_desk) {
                     if (g_imu_ref_n == 0u) g_imu_ref_since_ms = now_ms;

@@ -2,6 +2,7 @@
 #include "config/pins.h"
 #include "core/shared_state.h"
 #include "drivers/audio_full_duplex.h"
+#include "drivers/motor_drv8833.h"
 #include "drivers/person_detector_ai.h"
 
 #include <Arduino.h>
@@ -41,7 +42,8 @@ framesize_t mapRes(uint8_t cam_res) {
 void publishNeutralVision(bool cam_active) {
     VisionSnapshot vs{};
     vs.cam_active      = cam_active;
-    vs.ambient_luma    = 128;  // Neutral luma prevents false dark-room sleep
+    vs.luma_valid      = false;  // Warmup/neutral frames MUST NOT clear dark_since_ms!
+    vs.ambient_luma    = 128;
     vs.motion_detected = false;
     vs.motion_x        = 0.0f;
     vs.motion_y        = 0.0f;
@@ -108,11 +110,10 @@ bool initCameraLocked(CameraMode mode, const NekoConfig& cfg) {
         return false;
     }
 
-    // Clear ONLY bit 4 (COM2_SOFT_SLEEP_MODE), preserving output drive-strength bits [1:0]!
+    // Clear ONLY bit 4 (COM2_SOFT_SLEEP_MODE) in Bank 1 (0x109 = Sensor Bank bit 8 set!), preserving drive-strength [1:0]
     sensor_t* s = esp_camera_sensor_get();
     if (s) {
-        s->set_reg(s, 0xFF, 0xFF, 0x01);
-        s->set_reg(s, 0x09, 0x10, 0x00);
+        s->set_reg(s, 0x109, 0x10, 0x00);
         applySensorRegsLocked(cfg);
     }
 
@@ -130,13 +131,13 @@ void deinitCameraLocked(const NekoConfig& cfg) {
     if (!g_cam_inited) return;
     sensor_t* s = esp_camera_sensor_get();
     if (s) {
-        s->set_reg(s, 0xFF, 0xFF, 0x01);
         if (cfg.cam_soft_sleep_ok) {
-            // Set ONLY bit 4 (COM2 soft-sleep) preserving drive-strength bits [1:0]
-            s->set_reg(s, 0x09, 0x10, 0x10);
+            // Set ONLY bit 4 (COM2 soft-sleep) in Bank 1 (0x109 = Sensor Bank bit 8 set!)
+            s->set_reg(s, 0x109, 0x10, 0x10);
             vTaskDelay(pdMS_TO_TICKS(10));
         } else {
-            s->set_reg(s, 0x11, 0xFF, 0x3F);
+            // Bank 1 CLKRC (0x111) divider fallback
+            s->set_reg(s, 0x111, 0xFF, 0x3F);
         }
     }
     esp_camera_deinit();
@@ -177,9 +178,9 @@ bool processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
     float    mot_sum_x       = 0.0f;
     float    mot_sum_y       = 0.0f;
 
-    // Track robot ego-motion so panning/driving NEVER poisons motion-gated skin acquisition!
+    // Track robot ego-motion (including SafetyTask reflexes & ramp-down) so chassis motion NEVER poisons skin lock!
     const MotionIntent mi = g_state.motion.read();
-    if (fabsf(mi.linear) > 0.04f || fabsf(mi.angular) > 0.04f) {
+    if (fabsf(mi.linear) > 0.04f || fabsf(mi.angular) > 0.04f || MotorDrive::isMoving()) {
         g_last_mov_ms = now_ms;
     }
     const bool ego_moving = (g_last_mov_ms != 0u && (now_ms - g_last_mov_ms) <= 250u);
@@ -349,6 +350,7 @@ bool processRgb565Cv(const camera_fb_t* fb, uint32_t now_ms) {
 
     VisionSnapshot vs{};
     vs.cam_active      = true;
+    vs.luma_valid      = true;
     vs.ambient_luma    = static_cast<uint8_t>(luma_sum / (kGridW * kGridH));
     vs.motion_detected = motion_clean && (mot_sum_w > 140.0f);
     if (vs.motion_detected) {

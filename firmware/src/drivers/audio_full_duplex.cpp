@@ -511,11 +511,15 @@ bool start() {
     };
     std_cfg.slot_cfg.slot_mask = I2S_STD_SLOT_LEFT;  // INMP441 L/R tied GND = Left slot
 
+    bool tx_en = false;
+    bool rx_en = false;
     if (i2s_channel_init_std_mode(g_tx_chan, &std_cfg) != ESP_OK ||
         i2s_channel_init_std_mode(g_rx_chan, &std_cfg) != ESP_OK ||
-        i2s_channel_enable(g_tx_chan) != ESP_OK ||
-        i2s_channel_enable(g_rx_chan) != ESP_OK) {
+        !(tx_en = (i2s_channel_enable(g_tx_chan) == ESP_OK)) ||
+        !(rx_en = (i2s_channel_enable(g_rx_chan) == ESP_OK))) {
         Serial.println("[FATAL] I2S_NUM_0 init/enable failed!");
+        if (tx_en) i2s_channel_disable(g_tx_chan);
+        if (rx_en) i2s_channel_disable(g_rx_chan);
         i2s_del_channel(g_tx_chan);
         i2s_del_channel(g_rx_chan);
         g_tx_chan = nullptr;

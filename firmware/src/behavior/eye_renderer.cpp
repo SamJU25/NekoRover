@@ -113,10 +113,12 @@ void drawTopHud(const OverlayState& ov) {
     tft.endWrite();
 }
 
-void drawSystemOverlay(const OverlayState& ov) {
+void drawSystemOverlay(const OverlayState& ov, bool full_redraw) {
     auto& tft = Display::gfx();
     tft.startWrite();
-    tft.fillScreen(0x0000);
+    if (full_redraw) {
+        tft.fillScreen(0x0000);
+    }
     tft.setTextDatum(lgfx::middle_center);
 
     switch (ov.mode) {
@@ -158,12 +160,16 @@ void drawSystemOverlay(const OverlayState& ov) {
             tft.drawString("TAP ROOF TO OK", 140, 128);
             break;
         case OverlayMode::OtaProgress: {
-            tft.setTextColor(tft.color565(0, 229, 255), 0x0000);
-            tft.setTextSize(2);
-            tft.drawString("UPDATING...", 140, 80);
-            tft.drawRoundRect(50, 114, 180, 24, 6, tft.color565(0, 229, 255));
+            if (full_redraw) {
+                tft.setTextColor(tft.color565(0, 229, 255), 0x0000);
+                tft.setTextSize(2);
+                tft.drawString("UPDATING...", 140, 80);
+                tft.drawRoundRect(50, 114, 180, 24, 6, tft.color565(0, 229, 255));
+            }
+            tft.fillRect(53, 117, 174, 18, 0x0000);
             const int w = (static_cast<int>(ov.progress_pct) * 174) / 100;
             if (w > 0) tft.fillRoundRect(53, 117, w, 18, 4, tft.color565(0, 229, 255));
+            tft.fillRect(96, 154, 88, 24, 0x0000);
             char pbuf[12];
             snprintf(pbuf, sizeof(pbuf), "%u%%", static_cast<unsigned>(ov.progress_pct));
             tft.setTextColor(0xFFFF, 0x0000);
@@ -172,15 +178,18 @@ void drawSystemOverlay(const OverlayState& ov) {
             break;
         }
         case OverlayMode::FactoryResetCountdown: {
-            tft.setTextColor(tft.color565(255, 80, 60), 0x0000);
-            tft.setTextSize(2);
-            tft.drawString("FACTORY RESET", 140, 80);
-            tft.drawRoundRect(50, 114, 180, 24, 6, tft.color565(255, 80, 60));
+            if (full_redraw) {
+                tft.setTextColor(tft.color565(255, 80, 60), 0x0000);
+                tft.setTextSize(2);
+                tft.drawString("FACTORY RESET", 140, 80);
+                tft.drawRoundRect(50, 114, 180, 24, 6, tft.color565(255, 80, 60));
+                tft.setTextColor(tft.color565(190, 190, 190), 0x0000);
+                tft.setTextSize(1);
+                tft.drawString("Release roof to cancel", 140, 166);
+            }
+            tft.fillRect(53, 117, 174, 18, 0x0000);
             const int w = (static_cast<int>(ov.progress_pct) * 174) / 100;
             if (w > 0) tft.fillRoundRect(53, 117, w, 18, 4, tft.color565(255, 80, 60));
-            tft.setTextColor(tft.color565(190, 190, 190), 0x0000);
-            tft.setTextSize(1);
-            tft.drawString("Release roof to cancel", 140, 166);
             break;
         }
         case OverlayMode::LowBatteryHalt:
@@ -383,11 +392,17 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     if (dt_sec > 0.100f) dt_sec = 0.100f;
 
     // 1. Exclusive System Overlays (Pairing PIN, OTA, Factory Reset, Low-Batt Halt)
+    static char g_last_pin[7]{};
     if (ov.mode != OverlayMode::None) {
-        if (ov.mode != g_last_ov_mode || ov.progress_pct != g_last_ov_pct) {
-            drawSystemOverlay(ov);
+        const bool mode_changed = (ov.mode != g_last_ov_mode);
+        const bool pin_changed  = (ov.mode == OverlayMode::PairingPin) && (strncmp(ov.pin_text, g_last_pin, 6) != 0);
+        const bool pct_changed  = (ov.progress_pct != g_last_ov_pct);
+        if (mode_changed || pin_changed || pct_changed) {
+            drawSystemOverlay(ov, mode_changed || pin_changed);
             g_last_ov_mode = ov.mode;
             g_last_ov_pct  = ov.progress_pct;
+            strncpy(g_last_pin, ov.pin_text, 6);
+            g_last_pin[6] = '\0';
         }
         g_last_frame_us = micros() - t0;
         return;

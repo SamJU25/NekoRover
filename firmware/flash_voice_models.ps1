@@ -17,6 +17,10 @@ if (-not (Test-Path $srmodels)) {
 if (-not (Test-Path $esptool)) {
     Write-Error "esptool.py not found at $esptool. Run 'pio run -e nekorover_s3_n16r8' once first."
 }
+$modelBytes = (Get-Item $srmodels).Length
+if ($modelBytes -gt 0x300000) {
+    Write-Error "srmodels.bin ($modelBytes B) exceeds 3 MB (0x300000) model partition!"
+}
 
 Write-Host "[NekoRover] Flashing offline voice models (WakeNet 'Hi ESP' + MultiNet EN) to 0xC90000 on $Port..."
 & $python $esptool --chip esp32s3 --port $Port --baud 921600 write_flash 0xC90000 $srmodels

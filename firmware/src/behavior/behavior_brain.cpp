@@ -56,6 +56,7 @@ struct ExternalCmd {
 
 ExternalCmd       g_ext;
 std::atomic<bool> g_wants_autocv{false};
+std::atomic<bool> g_stationary_safe{true};
 
 inline float clamp01(float v) {
     return (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
@@ -73,18 +74,21 @@ void behaviorBrainTask(void* /*param*/) {
     TickType_t       last_wake = xTaskGetTickCount();
     const TickType_t period    = pdMS_TO_TICKS(20);  // 50 Hz (20 ms)
 
-    const NekoConfig init_cfg = g_state.config.read();
-    PetMoodSnapshot  mood{};
+    PetMoodSnapshot mood{};
     mood.mode          = PetMode::Auto;
     mood.emotion       = EmotionId::Neutral;
     mood.energy        = 0.85f;
     mood.curiosity     = 0.55f;
-    mood.affection     = init_cfg.affection;
     mood.arousal       = 0.30f;
     mood.boredom       = 0.15f;
-    mood.trait_playful = init_cfg.trait_playful;
-    mood.trait_cuddly  = init_cfg.trait_cuddly;
-    mood.trait_bold    = init_cfg.trait_bold;
+    {
+        // Scope NekoConfig (~432 B) tightly so it does not sit on the task stack forever!
+        const NekoConfig init_cfg = g_state.config.read();
+        mood.affection            = init_cfg.affection;
+        mood.trait_playful        = init_cfg.trait_playful;
+        mood.trait_cuddly         = init_cfg.trait_cuddly;
+        mood.trait_bold           = init_cfg.trait_bold;
+    }
 
     ActivePrimitive prim{};
     uint32_t        rng                = micros() ^ 0x5EED1234u;
@@ -147,7 +151,6 @@ void behaviorBrainTask(void* /*param*/) {
         const SensorSnapshot     sens   = g_state.sensors.read();
         const VisionSnapshot     vis    = g_state.vision.read();
         const AudioSenseSnapshot aud    = g_state.audio_sense.read();
-        const NekoConfig         cfg    = g_state.config.read();
 
         // 1. Apply external mode / emotion commands (from Web/BLE)
         if (g_ext.mode_dirty.exchange(false)) {
@@ -397,9 +400,10 @@ void behaviorBrainTask(void* /*param*/) {
                     break;
                 case TouchEventType::PairingHold: {
                     WifiBleManager::enterPairingMode(180000u);
-                    OverlayState ov = g_state.overlay.read();
-                    ov.mode         = OverlayMode::PairingPin;
-                    strncpy(ov.pin_text, cfg.setup_pin_plain, sizeof(ov.pin_text) - 1);
+                    const NekoConfig pcfg = g_state.config.read();
+                    OverlayState ov       = g_state.overlay.read();
+                    ov.mode               = OverlayMode::PairingPin;
+                    strncpy(ov.pin_text, pcfg.setup_pin_plain, sizeof(ov.pin_text) - 1);
                     ov.pin_text[sizeof(ov.pin_text) - 1] = '\0';
                     g_state.overlay.write(ov);
                     pairing_until_ms = now_ms + 180000u;  // 3-min pairing window
@@ -480,6 +484,15 @@ void behaviorBrainTask(void* /*param*/) {
             last_vad_ms  = now_ms;
             mood.boredom = clamp01(mood.boredom - 0.55f);
             const bool can_move = !in_air_lifted && !sens.charging && !low_batt_10;
+
+            // Respect active Manual teleop (joystick within last 2 s): allow Stop/GoodBoy/BeCool, ignore mode hijacks!
+            const uint32_t t_ms           = g_ext.teleop_ms.load();
+            const bool     manual_driving = (mood.mode == PetMode::Manual && t_ms != 0u &&
+                                             static_cast<int32_t>(now_ms - t_ms) < 2000);
+            if (manual_driving && vev.cmd != VoiceCmdId::Stop &&
+                vev.cmd != VoiceCmdId::GoodBoy && vev.cmd != VoiceCmdId::BeCool) {
+                continue;
+            }
 
             if (vev.cmd == VoiceCmdId::Sleep) {
                 if (in_air_lifted) {
@@ -693,8 +706,8 @@ void behaviorBrainTask(void* /*param*/) {
             cam_auto_off_ms    = 0u;
         }
 
-        // Track ambient darkness with hysteresis; preserve dark_since_ms between periodic camera peeks!
-        if (vis.cam_active) {
+        // Track ambient darkness ONLY on real processed frames (vis.luma_valid == true; warmup frames ignored!)
+        if (vis.cam_active && vis.luma_valid) {
             if (vis.ambient_luma < 25) {
                 if (dark_since_ms == 0u) dark_since_ms = now_ms;
             } else if (vis.ambient_luma >= 40) {
@@ -857,8 +870,9 @@ void behaviorBrainTask(void* /*param*/) {
                         }
                         if (!come_acquired) {
                             if (el >= 2800u) {
-                                // Human never acquired -> abort cleanly instead of driving off the desk!
+                                // Human never acquired -> abort cleanly & turn off camera immediately!
                                 prim.type = PrimitiveType::None;
+                                if (cam_owned_by_brain) cam_auto_off_ms = now_ms;
                                 setEmoHold(EmotionId::Confused, 1800u, now_ms);
                                 AudioFullDuplex::playCue(AudioCueId::CuriousWarble, 0.92f);
                             } else if (el >= 900u) {
@@ -1092,12 +1106,11 @@ void behaviorBrainTask(void* /*param*/) {
             g_state.overlay.write(ov);
         }
 
-        // Rate-limited persistent pet memory save (every 15 min when stationary, OR immediately on LowBattery10/Halt!)
+        // Rate-limited persistent pet memory save (staged in RAM via updateLive; flushed to flash by 8 KB loopTask!)
         const bool stationary_safe = (prim.type == PrimitiveType::None) &&
                                      (out_lin == 0.0f) && (out_ang == 0.0f) &&
                                      !SafetyTask::isReflexActive();
-        // Flush deferred live config updates (volume, camera, calibration, Wi-Fi) only once parked & debounced!
-        NvsStore::flushIfDirty(now_ms, stationary_safe);
+        g_stationary_safe.store(stationary_safe, std::memory_order_relaxed);
         const bool periodic_due = stationary_safe && ((now_ms - last_nvs_save_ms) >= 900000u);
         if (force_mem_flush || periodic_due) {
             const uint32_t elapsed_min = (now_ms - last_nvs_save_ms) / 60000u;
@@ -1121,7 +1134,8 @@ void behaviorBrainTask(void* /*param*/) {
                 c.voice_cmd_count += m->voice_cmds;
                 c.uptime_minutes += m->add_min;
             };
-            if (NvsStore::update(mut, &save_ctx)) {
+            if (NvsStore::updateLive(mut, &save_ctx)) {
+                if (force_mem_flush) NvsStore::requestImmediateFlush();
                 last_nvs_save_ms  += elapsed_min * 60000u;
                 pending_pet_count  = 0;
                 pending_voice_cmds = 0;
@@ -1140,7 +1154,7 @@ namespace BehaviorBrain {
 
 bool start() {
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        behaviorBrainTask, "BehaviorBrain", 4096, nullptr, 5, nullptr, 1);
+        behaviorBrainTask, "BehaviorBrain", 6144, nullptr, 5, nullptr, 1);
     return ok == pdPASS;
 }
 
@@ -1163,6 +1177,10 @@ void setTeleopVelocity(float linear, float angular, uint32_t now_ms) {
 
 bool wantsAutoCv() {
     return g_wants_autocv.load();
+}
+
+bool isStationarySafe() {
+    return g_stationary_safe.load(std::memory_order_relaxed);
 }
 
 }  // namespace BehaviorBrain

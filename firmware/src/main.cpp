@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <driver/gpio.h>
+#include <esp_event.h>
 #include <esp_heap_caps.h>
+#include <esp_netif.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <soc/soc.h>
@@ -32,10 +34,12 @@ GlobalSharedState g_state;
 
 namespace {
 
+bool g_display_ready = false;
+
 void eyeRenderTask(void* /*param*/) {
     esp_task_wdt_add(nullptr);
     TickType_t       last_wake = xTaskGetTickCount();
-    const TickType_t period    = pdMS_TO_TICKS(16);  // ~60 Hz
+    const TickType_t period    = pdMS_TO_TICKS(33);  // ~30 Hz (280x214 SPI DMA takes ~24-28 ms -> never starves loopTask!)
     uint32_t         prev_ms   = millis();
 
     while (true) {
@@ -60,7 +64,14 @@ void eyeRenderTask(void* /*param*/) {
         LedBar::update(now_ms);
 
         esp_task_wdt_reset();
-        vTaskDelayUntil(&last_wake, period);
+        const TickType_t now_tick = xTaskGetTickCount();
+        if ((now_tick - last_wake) >= period) {
+            // Guarantee Core 1 Prio-1 loopTask (OTA markBootHealthy, NVS flush, Serial) always gets CPU time!
+            vTaskDelay(pdMS_TO_TICKS(2));
+            last_wake = xTaskGetTickCount();
+        } else {
+            vTaskDelayUntil(&last_wake, period);
+        }
     }
 }
 
@@ -101,6 +112,7 @@ void setup() {
     const NekoConfig cfg = g_state.config.read();
 
     const bool display_ok = Display::init(cfg.display_rotation);
+    g_display_ready       = display_ok;
     if (!display_ok) {
         Serial.println("[FATAL] Display DMA buffer allocation failed!");
     }
@@ -145,10 +157,16 @@ void setup() {
         Serial.println("[FATAL] BehaviorBrain startup failed!");
     }
     if (display_ok) {
-        xTaskCreatePinnedToCore(eyeRenderTask, "EyeRender", 8192, nullptr, 4, nullptr, 1);
+        if (xTaskCreatePinnedToCore(eyeRenderTask, "EyeRender", 8192, nullptr, 4, nullptr, 1) != pdPASS) {
+            Serial.println("[FATAL] EyeRender task creation failed!");
+            g_display_ready = false;
+        }
     }
 
-    // 7. Start Core 0 Radio, Auth, BLE GATT, WebSocket, Rescue UI & OTA Server (strictly AFTER DMA/I2S!)
+    // 7. Initialize LwIP/netif synchronously BEFORE starting HTTP servers (eliminates boot-order socket race!)
+    esp_netif_init();
+    esp_event_loop_create_default();
+
     AuthSession::init();
     if (!WifiBleManager::start()) {
         Serial.println("[WARN] WifiBleManager startup failed!");
@@ -196,6 +214,13 @@ void loop() {
             ser_ovf = true;
         }
     }
+
+    if (!g_display_ready) {
+        LedBar::update(now_ms);
+    }
+
+    // Flush deferred NVS writes safely from 8 KB loopTask (never stalls Core 1 TWDT tasks!)
+    NvsStore::flushIfDirty(now_ms, BehaviorBrain::isStationarySafe());
 
     if (!boot_marked && now_ms >= 10000u) {
         OtaManager::markBootHealthy();

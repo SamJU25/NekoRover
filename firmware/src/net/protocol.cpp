@@ -284,6 +284,9 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
                 },
                 &wctx);
             WifiBleManager::requestWifiReconnect();
+        } else {
+            if (id < 0 || !out_reply || reply_cap < 48) return 0;
+            return clampSnprintf(snprintf(out_reply, reply_cap, "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":false,\"err\":\"bad_wifi\"}", id), reply_cap);
         }
     } else if (strcmp(topic, "sys.selftest") == 0 && out_reply && reply_cap > 128) {
         const SensorSnapshot s = g_state.sensors.read();
@@ -307,6 +310,9 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024u),
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u)),
             reply_cap);
+    } else {
+        if (id < 0 || !out_reply || reply_cap < 48) return 0;
+        return clampSnprintf(snprintf(out_reply, reply_cap, "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":false,\"err\":\"unknown_topic\"}", id), reply_cap);
     }
 
     if (id < 0 || !out_reply || reply_cap < 48) return 0;

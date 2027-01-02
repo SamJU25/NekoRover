@@ -16,9 +16,10 @@ namespace {
 
 constexpr const char* kNvsNamespace = "neko_cfg";
 constexpr const char* kNvsKeyBlob   = "blob";
-SemaphoreHandle_t     g_nvs_mutex   = nullptr;
-bool                  g_nvs_dirty   = false;
-uint32_t              g_nvs_dirty_ms = 0;
+SemaphoreHandle_t     g_nvs_mutex       = nullptr;
+bool                  g_nvs_dirty       = false;
+bool                  g_nvs_force_flush = false;
+uint32_t              g_nvs_dirty_ms    = 0;
 
 uint32_t crc32Bytes(const uint8_t* data, size_t len) {
     uint32_t crc = 0xFFFFFFFFu;
@@ -303,9 +304,10 @@ bool updateLive(void (*mutator)(NekoConfig& cfg, void* ctx), void* ctx) {
 }
 
 bool flushIfDirty(uint32_t now_ms, bool stationary_safe) {
-    if (!stationary_safe || !g_nvs_mutex) return false;
+    if (!g_nvs_mutex) return false;
     if (xSemaphoreTake(g_nvs_mutex, pdMS_TO_TICKS(10)) != pdTRUE) return false;
-    if (!g_nvs_dirty || (now_ms - g_nvs_dirty_ms) < 1000u) {
+    const bool forced = g_nvs_force_flush;
+    if (!g_nvs_dirty || (!forced && (!stationary_safe || (now_ms - g_nvs_dirty_ms) < 1000u))) {
         xSemaphoreGive(g_nvs_mutex);
         return false;
     }
@@ -322,12 +324,21 @@ bool flushIfDirty(uint32_t now_ms, bool stationary_safe) {
         prefs.end();
         if (written == sizeof(NekoConfig)) {
             g_state.config.write(cfg);
-            g_nvs_dirty = false;
-            ok          = true;
+            g_nvs_dirty       = false;
+            g_nvs_force_flush = false;
+            ok                = true;
         }
     }
     xSemaphoreGive(g_nvs_mutex);
     return ok;
+}
+
+void requestImmediateFlush() {
+    if (!g_nvs_mutex) return;
+    if (xSemaphoreTake(g_nvs_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        g_nvs_force_flush = true;
+        xSemaphoreGive(g_nvs_mutex);
+    }
 }
 
 bool factoryReset() {

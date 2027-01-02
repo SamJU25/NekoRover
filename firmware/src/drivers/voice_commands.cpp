@@ -90,17 +90,38 @@ bool hasFlashedSrModelPartition() {
         Serial.println("[VOICE] No 'model' partition found; offline voice commands disabled.");
         return false;
     }
-    uint8_t header[8]{};
+    uint8_t header[512]{};
     if (esp_partition_read(part, 0, header, sizeof(header)) != ESP_OK) {
         return false;
     }
     uint32_t model_count = 0;
     memcpy(&model_count, header, sizeof(model_count));
-    const bool valid_tag = ((header[4] == 'w' && header[5] == 'n') ||
-                            (header[4] == 'm' && header[5] == 'n'));
-    // Valid srmodels.bin starts with model_count (1..32) + first model name ("wn..." or "mn...")
-    if (model_count == 0xFFFFFFFFu || model_count == 0u || model_count > 32u || !valid_tag) {
+    if (model_count == 0xFFFFFFFFu || model_count == 0u || model_count > 32u) {
         Serial.println("[VOICE] 'model' partition is empty — run flash_voice_models.ps1 to enable offline voice commands.");
+        return false;
+    }
+    // Verify BOTH WakeNet ("wn") and English MultiNet ("_en") exist in header so sr_start() can never NULL-deref!
+    bool has_wn = false;
+    bool has_mn_en = false;
+    for (size_t i = 4; i + 8 < sizeof(header); ++i) {
+        if (header[i] == 'w' && header[i + 1] == 'n' && (header[i + 2] >= '5' && header[i + 2] <= '9')) {
+            has_wn = true;
+        }
+        if (header[i] == 'm' && header[i + 1] == 'n' &&
+            memcmp(&header[i + 2], "5q8_en", 6) == 0) {
+            has_mn_en = true;
+        }
+        if (header[i] == 'm' && header[i + 1] == 'n' && i + 10 < sizeof(header)) {
+            for (size_t k = i + 2; k + 3 <= sizeof(header) && k < i + 16; ++k) {
+                if (header[k] == '_' && header[k + 1] == 'e' && header[k + 2] == 'n') {
+                    has_mn_en = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!has_wn || !has_mn_en) {
+        Serial.println("[VOICE] 'model' partition missing WakeNet or English MultiNet — skipping ESP-SR safely.");
         return false;
     }
     return true;

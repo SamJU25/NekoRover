@@ -51,10 +51,11 @@ public:
             ff_active_ = false;
         }
 
-        // 2. Shake peaks (any |a - 1g| spike, spaced >= 90 ms, 4 inside 1 s)
+        // 2. Shake peaks (exclude free-fall samples so a desk drop never fakes mid-air shaking!)
         const float jerk     = fabsf(accel_g - 1.0f);
         bool        new_peak = false;
-        if (jerk > kShakeJerkG && elapsed(has_peak_, now_ms, last_peak_, kShakePeakGapMs)) {
+        if (!ff_active_ && accel_g >= kFreeFallG && jerk > kShakeJerkG &&
+            elapsed(has_peak_, now_ms, last_peak_, kShakePeakGapMs)) {
             has_peak_  = true;
             last_peak_ = now_ms;
             new_peak   = true;
@@ -72,8 +73,16 @@ public:
             }
         }
 
-        // 3. Impact: an isolated hard spike (first peak of a window) -> never spams during a shake
-        if (accel_g > kImpactG && new_peak && peaks_ <= 1u && !ev.shake &&
+        // 3. Impact: hard bump or landing spike (suppressed only during active shake / shake cooldown)
+        const bool in_shake_cool = has_shake_ && ((now_ms - last_shake_) < kShakeCoolMs);
+        if (accel_g > kImpactG && new_peak && !ev.shake && !in_shake_cool && peaks_ <= 1u &&
+            elapsed(has_impact_, now_ms, last_impact_, kImpactCoolMs)) {
+            has_impact_  = true;
+            last_impact_ = now_ms;
+            ev.impact    = true;
+        }
+        // Also allow hard landing impact right after a free-fall regardless of prior peak count
+        if (accel_g > kImpactG && !ev.shake && !ev.impact && has_fall_ && ((now_ms - last_fall_) < 1500u) &&
             elapsed(has_impact_, now_ms, last_impact_, kImpactCoolMs)) {
             has_impact_  = true;
             last_impact_ = now_ms;

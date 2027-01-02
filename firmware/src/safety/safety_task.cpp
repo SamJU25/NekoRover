@@ -107,13 +107,24 @@ void safetyMotorTask(void* /*param*/) {
 
     uint32_t prev_ms = millis();
 
-    while (true) {
-        const uint32_t now_ms = millis();
-        const float    dt_sec = static_cast<float>(now_ms - prev_ms) * 0.001f;
-        prev_ms               = now_ms;
+    auto yieldPeriod = [&]() {
+        esp_task_wdt_reset();
+        const TickType_t now_tick = xTaskGetTickCount();
+        if ((now_tick - last_wake) >= period) {
+            // Overrun guard: never spin zero-delay catch-up ticks (keeps Core 1 responsive & 20 ms cliff filter intact)
+            vTaskDelay(1);
+            last_wake = xTaskGetTickCount();
+        } else {
+            vTaskDelayUntil(&last_wake, period);
+        }
+    };
 
+    while (true) {
         const NekoConfig   cfg    = g_state.config.read();
         const MotionIntent intent = g_state.motion.read();
+        const uint32_t     now_ms = millis();
+        const float        dt_sec = static_cast<float>(now_ms - prev_ms) * 0.001f;
+        prev_ms                   = now_ms;
 
         // 1. Poll all safety sensors non-blocking at 100 Hz
         SensorSnapshot snap{};
@@ -124,7 +135,8 @@ void safetyMotorTask(void* /*param*/) {
         //    tiers and watchdog alive, but force coast and suppress all escape motion (never yank cable).
         const bool drive_inhibited = g_ota_active.load() || snap.charging;
         if (drive_inhibited) {
-            phase = ReflexPhase::Idle;
+            phase             = ReflexPhase::Idle;
+            cliff_in_clear_ms = 0u;
             g_reflex_active.store(false);
             MotorDrive::coast();
         }
@@ -157,8 +169,9 @@ void safetyMotorTask(void* /*param*/) {
                 warn10_sent    = false;
             }
 
-            // Never enter deep sleep mid-OTA: an aborted flash leaves the robot dead until tapped.
-            if (!g_ota_active.load() && (snap.battery_pct <= 5 || snap.vbat_v < 6.50f)) {
+            // Never enter deep sleep mid-OTA; allow slightly lower threshold under active motor load sag
+            const float halt_v = MotorDrive::isMoving() ? 6.20f : 6.50f;
+            if (!g_ota_active.load() && (snap.battery_pct <= 5 || snap.vbat_v < halt_v)) {
                 if (low5_since_ms == 0) low5_since_ms = now_ms;
                 if (now_ms - low5_since_ms >= 5000u) {
                     EventQueues::sendSafety({SafetyEventType::LowBatteryHalt, snap.battery_pct});
@@ -177,7 +190,7 @@ void safetyMotorTask(void* /*param*/) {
         if (!drive_inhibited && MotorDrive::getCurrentEffort() > 0.35f &&
             snap.vbat_v >= SafetySensors::kNoBatteryPresentVolts) {
             const float sag = SafetySensors::getIdleVbatV() - snap.vbat_v;
-            if (sag > 0.65f || snap.vbat_v < 6.60f) {
+            if (sag > 0.65f) {
                 if (stall_since_ms == 0) stall_since_ms = now_ms;
                 if (now_ms - stall_since_ms >= 600u && phase == ReflexPhase::Idle) {
                     stall_since_ms = 0;
@@ -226,11 +239,11 @@ void safetyMotorTask(void* /*param*/) {
                 was_flipped = true;
                 EventQueues::sendSafety({SafetyEventType::Flipped, static_cast<int16_t>(snap.imu_tilt_deg)});
             }
-            phase = ReflexPhase::Idle;
+            phase             = ReflexPhase::Idle;
+            cliff_in_clear_ms = 0u;
             g_reflex_active.store(false);
             MotorDrive::coast();
-            esp_task_wdt_reset();
-            vTaskDelayUntil(&last_wake, period);
+            yieldPeriod();
             continue;
         }
         was_flipped = false;
@@ -239,7 +252,8 @@ void safetyMotorTask(void* /*param*/) {
         if (snap.cliff_left && snap.cliff_right) {
             if (both_air_ms == 0u) {
                 both_air_ms       = now_ms;
-                picked_up_was_mov = MotorDrive::isMoving() || (fabsf(intent.linear) >= 0.05f);
+                picked_up_was_mov = !g_reflex_active.load() &&
+                                    (MotorDrive::isMoving() || (fabsf(intent.linear) >= 0.05f));
             }
             if (!picked_up_air && (now_ms - both_air_ms) >= 350u) {
                 picked_up_air = true;
@@ -251,8 +265,7 @@ void safetyMotorTask(void* /*param*/) {
                 // Stationary pickup: brake immediately, NEVER spin wheels in reverse in user's hand!
                 if (drive_inhibited) MotorDrive::coast();
                 else MotorDrive::activeBrake();
-                esp_task_wdt_reset();
-                vTaskDelayUntil(&last_wake, period);
+                yieldPeriod();
                 continue;
             }
         } else {
@@ -260,20 +273,18 @@ void safetyMotorTask(void* /*param*/) {
             picked_up_air = false;
         }
 
-
-
         if (picked_up_air) {
-            phase = ReflexPhase::Idle;
+            phase             = ReflexPhase::Idle;
+            cliff_in_clear_ms = 0u;
             g_reflex_active.store(false);
             MotorDrive::coast();
-            esp_task_wdt_reset();
-            vTaskDelayUntil(&last_wake, period);
+            yieldPeriod();
             continue;
         }
 
         // 6. Tier-0 Cliff & Close-Range ToF Trigger Detection (overrides Auto & Manual!)
         const bool cliff_hit = snap.cliff_left || snap.cliff_right;
-        const bool tof_hit   = (!snap.tof_fault && snap.tof_mm > 0 && snap.tof_mm < cfg.tof_stop_mm &&
+        const bool tof_hit   = (!snap.tof_fault && snap.tof_mm >= 0 && snap.tof_mm < cfg.tof_stop_mm &&
                                 intent.linear > 0.05f);
 
         if (!drive_inhibited && phase == ReflexPhase::Idle && (cliff_hit || tof_hit)) {
@@ -356,8 +367,9 @@ void safetyMotorTask(void* /*param*/) {
                         const bool  yaw_done   = snap.imu_ok && (turn_yaw_deg >= target_deg);
                         if (yaw_done || static_cast<int32_t>(now_ms - phase_until_ms) >= 0) {
                             MotorDrive::coast();
-                            phase          = ReflexPhase::ClearWait;
-                            clear_since_ms = now_ms;
+                            phase             = ReflexPhase::ClearWait;
+                            clear_since_ms    = now_ms;
+                            cliff_in_clear_ms = 0u;
                         }
                     }
                     break;
@@ -397,16 +409,16 @@ void safetyMotorTask(void* /*param*/) {
                     break;
             }
         } else {
-            // Normal operation: enforce 300 ms teleop/intent deadman (seq_ms==0 = uninitialized) + charging lock
-            const bool deadman_expired = (intent.seq_ms == 0u) || ((now_ms - intent.seq_ms) > 300u);
-            if (intent.emergency_brake) {
-                MotorDrive::activeBrake();
-            } else if (deadman_expired || snap.charging) {
+            // Normal operation: enforce 300 ms teleop/intent deadman (signed diff avoids rollover underflow!)
+            const bool deadman_expired = (intent.seq_ms == 0u) || (static_cast<int32_t>(now_ms - intent.seq_ms) > 300);
+            if (deadman_expired || snap.charging) {
                 MotorDrive::update(0.0f, 0.0f, dt_sec, cfg, batt_cap_scale);
+            } else if (intent.emergency_brake) {
+                MotorDrive::activeBrake();
             } else {
                 // Proportional ToF slowdown between tof_slow_mm and tof_stop_mm
                 float lin = intent.linear;
-                if (lin > 0.0f && !snap.tof_fault && snap.tof_mm > 0 && snap.tof_mm < cfg.tof_slow_mm) {
+                if (lin > 0.0f && !snap.tof_fault && snap.tof_mm >= 0 && snap.tof_mm < cfg.tof_slow_mm) {
                     const float span = static_cast<float>(cfg.tof_slow_mm - cfg.tof_stop_mm);
                     const float frac = (span > 1.0f) ? (static_cast<float>(snap.tof_mm - cfg.tof_stop_mm) / span) : 0.0f;
                     lin *= (frac < 0.0f ? 0.0f : (frac > 1.0f ? 1.0f : frac));
@@ -418,8 +430,7 @@ void safetyMotorTask(void* /*param*/) {
             }
         }
 
-        esp_task_wdt_reset();
-        vTaskDelayUntil(&last_wake, period);
+        yieldPeriod();
     }
 }
 

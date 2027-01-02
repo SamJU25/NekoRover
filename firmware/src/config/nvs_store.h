@@ -19,6 +19,9 @@ bool updateLive(void (*mutator)(NekoConfig& cfg, void* ctx), void* ctx = nullptr
 // Flushes deferred updateLive() changes to NVS once stationary and debounced (>= 1000 ms).
 bool flushIfDirty(uint32_t now_ms, bool stationary_safe);
 
+// Bypasses the 1000 ms debounce so LowBattery10/Halt flushes personality memory on the next loop() tick.
+void requestImmediateFlush();
+
 // Wipes NVS calibration + Wi-Fi slots, regenerates a fresh 6-digit PIN, and publishes defaults.
 bool factoryReset();
 

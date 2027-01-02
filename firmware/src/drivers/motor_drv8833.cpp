@@ -2,6 +2,7 @@
 #include "config/pins.h"
 
 #include <Arduino.h>
+#include <atomic>
 #include <driver/gpio.h>
 #include <math.h>
 
@@ -22,9 +23,10 @@ struct ChannelState {
     uint32_t kick_until_ms    = 0;
 };
 
-ChannelState g_left;
-ChannelState g_right;
-bool         g_ready = false;
+ChannelState      g_left;
+ChannelState      g_right;
+bool              g_ready = false;
+std::atomic<bool> g_moving{false};
 
 inline float clampf(float v, float lo, float hi) {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
@@ -158,6 +160,7 @@ void update(float target_linear, float target_angular, float dt_sec, const NekoC
                 cfg.motor_trim_l, max_duty, min_break_scaled, g_left, now_ms);
     writeBridge(Pins::MOT_R_IN1, Pins::MOT_R_IN2, g_right.cur_vel, cfg.motor_invert_r != 0,
                 cfg.motor_trim_r, max_duty, min_break_scaled, g_right, now_ms);
+    g_moving.store(fmaxf(fabsf(g_left.cur_vel), fabsf(g_right.cur_vel)) > 0.02f, std::memory_order_relaxed);
 }
 
 void activeBrake() {
@@ -173,6 +176,7 @@ void activeBrake() {
     g_right.last_dir        = 0;
     g_left.last_nonzero_dir = 0;
     g_right.last_nonzero_dir = 0;
+    g_moving.store(false, std::memory_order_relaxed);
 }
 
 void coast() {
@@ -187,6 +191,7 @@ void coast() {
     g_right.last_dir        = 0;
     g_left.last_nonzero_dir = 0;
     g_right.last_nonzero_dir = 0;
+    g_moving.store(false, std::memory_order_relaxed);
 }
 
 void latchOffForDeepSleep() {
@@ -206,7 +211,7 @@ float getCurrentEffort() {
 }
 
 bool isMoving() {
-    return getCurrentEffort() > 0.02f;
+    return g_moving.load(std::memory_order_relaxed);
 }
 
 }  // namespace MotorDrive

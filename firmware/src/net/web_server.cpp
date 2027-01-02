@@ -28,8 +28,7 @@ struct WsAsyncMsg {
 
 httpd_handle_t    g_srv_ctrl   = nullptr;  // Port 80: Control / WS / Login / Rescue UI
 httpd_handle_t    g_srv_stream = nullptr;  // Port 81: Dedicated MJPEG FPV Stream
-httpd_handle_t    g_srv_audio  = nullptr;  // Port 82: Dedicated Live TTS & Mic PCM Audio Bridge (never blocks Port 80!)
-httpd_handle_t    g_srv_ota    = nullptr;  // Port 83: Dedicated OTA Upload Server (15 s tap + 90 s flash never blocks Port 80!)
+httpd_handle_t    g_srv_audio  = nullptr;  // Port 82: Dedicated Media & OTA Server (/api/tts, /api/mic, /api/ota)
 std::atomic<bool> g_fpv_live{false};
 std::atomic<bool> g_tts_busy{false};
 std::atomic<bool> g_mic_busy{false};
@@ -99,7 +98,7 @@ async function saveWifi(){
 async function uploadOta(){
  const f=fw.files[0]; if(!f)return;
  st.textContent='Tap NekoRover roof within 15s to confirm OTA...';
- const url=`${location.protocol}//${location.hostname}:83/api/ota`;
+ const url=`${location.protocol}//${location.hostname}:82/api/ota`;
  const r=await fetch(url,{method:'POST',headers:{'Authorization':'Bearer '+tok},body:f});
  st.textContent=r.ok?'OTA Complete! Rebooting...':'OTA failed: '+await r.text();
 }
@@ -193,9 +192,10 @@ esp_err_t handleOtaRedirect(httpd_req_t* req) {
     char* colon = strchr(host, ':');
     if (colon) *colon = '\0';
     char loc[96];
-    snprintf(loc, sizeof(loc), "http://%s:83/api/ota", host);
+    snprintf(loc, sizeof(loc), "http://%s:82/api/ota", host);
     httpd_resp_set_status(req, "307 Temporary Redirect");
     httpd_resp_set_hdr(req, "Location", loc);
+    httpd_resp_set_hdr(req, "Connection", "close");
     httpd_resp_set_type(req, "application/json");
     char body[128];
     snprintf(body, sizeof(body), "{\"ok\":false,\"redirect\":\"%s\"}", loc);
@@ -468,12 +468,13 @@ void wsTelemetryTask(void* /*param*/) {
 namespace WebServer {
 
 bool start() {
-    // 1. Port 80 Control / WS / Auth / Capture / OTA Server
+    // 1. Port 80 Control / WS / Auth / Capture Server (tight max_open_sockets preserves LwIP pool!)
     httpd_config_t cfg80     = HTTPD_DEFAULT_CONFIG();
     cfg80.server_port        = 80;
     cfg80.ctrl_port          = 32768;
     cfg80.stack_size         = 8192;
-    cfg80.max_uri_handlers   = 14;
+    cfg80.max_open_sockets   = 3;
+    cfg80.max_uri_handlers   = 12;
     cfg80.lru_purge_enable   = true;
     cfg80.send_wait_timeout  = 4;
     cfg80.recv_wait_timeout  = 4;
@@ -502,6 +503,7 @@ bool start() {
     cfg81.server_port        = 81;
     cfg81.ctrl_port          = 32769;
     cfg81.stack_size         = 4096;
+    cfg81.max_open_sockets   = 1;
     cfg81.max_uri_handlers   = 4;
     cfg81.send_wait_timeout  = 2;  // Short timeout so stalled clients release g_cam_mutex fast!
     cfg81.recv_wait_timeout  = 2;
@@ -512,48 +514,35 @@ bool start() {
         const httpd_uri_t stream_opt = {"/stream", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr};
         httpd_register_uri_handler(g_srv_stream, &stream_get);
         httpd_register_uri_handler(g_srv_stream, &stream_opt);
+    } else {
+        Serial.println("[HTTP] Port 81 FPV stream server start failed!");
     }
 
-    // 3. Port 82 Dedicated Live Audio Bridge Server (/api/tts & /api/mic — isolated so Port 80 /ws never stalls!)
+    // 3. Port 82 Dedicated Media & OTA Server (/api/tts, /api/mic, /api/ota — isolated so Port 80 /ws never stalls!)
     httpd_config_t cfg82     = HTTPD_DEFAULT_CONFIG();
     cfg82.server_port        = 82;
     cfg82.ctrl_port          = 32770;
-    cfg82.stack_size         = 4096;
-    cfg82.max_uri_handlers   = 6;
-    cfg82.send_wait_timeout  = 3;
-    cfg82.recv_wait_timeout  = 3;
+    cfg82.stack_size         = 6144;
+    cfg82.max_open_sockets   = 2;
+    cfg82.max_uri_handlers   = 8;
+    cfg82.send_wait_timeout  = 4;
+    cfg82.recv_wait_timeout  = 4;
     cfg82.lru_purge_enable   = true;
 
     if (httpd_start(&g_srv_audio, &cfg82) == ESP_OK) {
-        const httpd_uri_t audio_uris[] = {
+        const httpd_uri_t media_uris[] = {
             {"/api/tts", HTTP_POST, handleTts, nullptr, false, false, nullptr},
             {"/api/tts", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
             {"/api/mic", HTTP_GET, handleMic, nullptr, false, false, nullptr},
             {"/api/mic", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
-        };
-        for (const auto& u : audio_uris) {
-            httpd_register_uri_handler(g_srv_audio, &u);
-        }
-    }
-
-    // 4. Port 83 Dedicated OTA Upload Server (15 s roof-tap + 90 s upload never blocks Port 80!)
-    httpd_config_t cfg83     = HTTPD_DEFAULT_CONFIG();
-    cfg83.server_port        = 83;
-    cfg83.ctrl_port          = 32771;
-    cfg83.stack_size         = 6144;
-    cfg83.max_uri_handlers   = 4;
-    cfg83.send_wait_timeout  = 4;
-    cfg83.recv_wait_timeout  = 4;
-    cfg83.lru_purge_enable   = true;
-
-    if (httpd_start(&g_srv_ota, &cfg83) == ESP_OK) {
-        const httpd_uri_t ota_uris[] = {
             {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
             {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
         };
-        for (const auto& u : ota_uris) {
-            httpd_register_uri_handler(g_srv_ota, &u);
+        for (const auto& u : media_uris) {
+            httpd_register_uri_handler(g_srv_audio, &u);
         }
+    } else {
+        Serial.println("[HTTP] Port 82 Media/OTA server start failed!");
     }
 
     xTaskCreatePinnedToCore(wsTelemetryTask, "WsTel", 4096, nullptr, 2, nullptr, 0);

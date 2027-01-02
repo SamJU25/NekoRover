@@ -100,7 +100,7 @@ bool init() {
         g_input->bytes < static_cast<size_t>(kModelW * kModelH) || g_output->bytes < 2u) {
         Serial.println("[AI] Unexpected TFLite input/output tensor shape or type!");
         cleanupInitFailure();
-        scheduleInitRetry();
+        g_permanent_fail = true;
         return false;
     }
 

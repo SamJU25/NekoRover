@@ -186,6 +186,7 @@ bool updateLive(void (*mutator)(NekoConfig&, void*), void* ctx) {
     return update(mutator, ctx);
 }
 bool flushIfDirty(uint32_t, bool) { return false; }
+void requestImmediateFlush() {}
 bool factoryReset() { return true; }
 bool verifyPin(const char* pin) { return pin && strcmp(pin, g_stub_pin) == 0; }
 void generateRandomPin(NekoConfig&) {}
@@ -389,8 +390,8 @@ int main() {
         CHECK(soc_start == 100 && snap.battery_pct < 60 && snap.battery_pct > 20,
               "Battery SoC updates continuously while driving (not stale idle-only value)");
 
-        // Full pack unplugged from CV charger (>8.20 V resting) must clear the charging latch
-        SimHal::g_adc_mv[Pins::VBAT_ADC] = 2810;  // 8.43 V charger CV
+        // Full pack unplugged from CV charger (>8.20 V resting) must clear the charging latch rapidly
+        SimHal::g_adc_mv[Pins::VBAT_ADC] = 2840;  // 8.52 V charger CV (>= 8.48 V static latch)
         SafetySensors::init(cfg);
         for (int i = 0; i < 260; ++i) {
             SimHal::g_now_ms += 100;
@@ -398,12 +399,12 @@ int main() {
         }
         const bool charging_latched = snap.charging;
         SimHal::g_adc_mv[Pins::VBAT_ADC] = 2780;  // 8.34 V resting full pack
-        for (int i = 0; i < 320; ++i) {
+        for (int i = 0; i < 40; ++i) {            // Clears within 4 s (1.5 s drop debounce + EMA!)
             SimHal::g_now_ms += 100;
             SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
         }
         CHECK(charging_latched && !snap.charging && snap.vbat_v > 8.20f,
-              "Charging latch clears after unplugging full pack (resting voltage still > 8.20 V)");
+              "Charging latch clears rapidly after unplugging full pack (resting voltage still > 8.20 V)");
     }
 
     // -------------------------------------------------------------------------
@@ -624,7 +625,7 @@ int main() {
         }
         CHECK(stayed_flipped, "5 transient I2C NACKs hold last flip state (zero Happy/Cry flicker)");
 
-        // 8.6 10 consecutive NACKs pause IMU; 5 s re-probe recovers automatically!
+        // 8.6 10 consecutive NACKs pause IMU; 5 s 2-stage non-blocking re-probe recovers automatically!
         for (int i = 0; i < 6; ++i) {
             SimHal::g_now_ms += 10;
             SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
@@ -633,8 +634,10 @@ int main() {
         SimHal::g_mpu_nack = false;
         SimHal::g_mpu_accel_g[2] = -1.0f;
         SimHal::g_now_ms += 5100;
-        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
-        CHECK(paused && snap.imu_ok, "10 NACKs pause IMU safely & 5 s re-probe auto-recovers");
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);  // Stage 0: wake 0x6B
+        SimHal::g_now_ms += 30;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);  // Stage 1: config + readback
+        CHECK(paused && snap.imu_ok, "10 NACKs pause IMU safely & 5 s non-blocking re-probe auto-recovers");
 
         // 8.7 All-zero corrupt burst packet rejected (never triggers fake 0g FreeFall)
         SimHal::g_mpu_accel_g[0] = SimHal::g_mpu_accel_g[1] = SimHal::g_mpu_accel_g[2] = 0.0f;

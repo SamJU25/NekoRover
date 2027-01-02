@@ -50,12 +50,15 @@ bool loginWithPin(const char* pin, char* out_token, size_t out_size, uint32_t* r
     if (xSemaphoreTake(g_auth_mutex, pdMS_TO_TICKS(200)) != pdTRUE) return false;
 
     const uint32_t now_ms = millis();
-    if (g_lockout_until != 0u && static_cast<int32_t>(now_ms - g_lockout_until) < 0) {
-        if (retry_after_sec) {
-            *retry_after_sec = (g_lockout_until - now_ms + 999u) / 1000u;
+    if (g_lockout_until != 0u) {
+        if (static_cast<int32_t>(now_ms - g_lockout_until) < 0) {
+            if (retry_after_sec) {
+                *retry_after_sec = (g_lockout_until - now_ms + 999u) / 1000u;
+            }
+            xSemaphoreGive(g_auth_mutex);
+            return false;
         }
-        xSemaphoreGive(g_auth_mutex);
-        return false;
+        g_lockout_until = 0u;
     }
 
     if (!NvsStore::verifyPin(pin)) {
@@ -72,17 +75,18 @@ bool loginWithPin(const char* pin, char* out_token, size_t out_size, uint32_t* r
     g_failed_count  = 0;
     g_lockout_until = 0;
 
-    // Pick a free slot or evict oldest session
-    int target = 0;
-    uint32_t oldest_ms = UINT32_MAX;
+    // Pick a free slot or evict oldest session (rollover-safe age comparison)
+    int      target     = 0;
+    uint32_t max_age_ms = 0;
     for (int i = 0; i < kMaxSessions; ++i) {
         if (!g_slots[i].used) {
             target = i;
             break;
         }
-        if (g_slots[i].last_seen_ms < oldest_ms) {
-            oldest_ms = g_slots[i].last_seen_ms;
-            target    = i;
+        const uint32_t age = now_ms - g_slots[i].last_seen_ms;
+        if (age >= max_age_ms) {
+            max_age_ms = age;
+            target     = i;
         }
     }
 

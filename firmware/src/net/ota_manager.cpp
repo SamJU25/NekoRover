@@ -39,6 +39,7 @@ void confirmByRoofTap() {
 
 esp_err_t handleHttpOtaUpload(httpd_req_t* req) {
     if (g_ota_busy.exchange(true)) {
+        httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA already in progress");
         return ESP_FAIL;
     }
@@ -49,12 +50,14 @@ esp_err_t handleHttpOtaUpload(httpd_req_t* req) {
                          (sens.charging && sens.vbat_v >= 7.20f);
     if (!batt_ok) {
         g_ota_busy.store(false);
+        httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "LOW_BATT: Charge >= 25% before OTA");
         return ESP_FAIL;
     }
 
     if (req->content_len <= 0 || req->content_len > (4 * 1024 * 1024)) {
         g_ota_busy.store(false);
+        httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid firmware size");
         return ESP_FAIL;
     }
@@ -78,6 +81,7 @@ esp_err_t handleHttpOtaUpload(httpd_req_t* req) {
         SafetyTask::setOtaActive(false);
         g_ota_overlay.store(static_cast<uint8_t>(OverlayMode::None));
         g_ota_busy.store(false);
+        httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "OTA roof-tap confirmation timed out");
         return ESP_FAIL;
     }

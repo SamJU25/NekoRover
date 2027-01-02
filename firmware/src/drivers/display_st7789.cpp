@@ -59,9 +59,9 @@ uint16_t*       g_stripes[2] = {nullptr, nullptr};
 namespace Display {
 
 bool init(uint8_t rotation) {
-    // Keep SCLK idle HIGH (SPI_MODE3) before panel init to avoid 1-bit shift without CS.
-    pinMode(Pins::TFT_SCLK, OUTPUT);
+    // Pre-latch SCLK HIGH BEFORE enabling OUTPUT driver so CS->GND ST7789V2 sees ZERO stray rising edge!
     digitalWrite(Pins::TFT_SCLK, HIGH);
+    pinMode(Pins::TFT_SCLK, OUTPUT);
 
     const size_t stripe_bytes = static_cast<size_t>(kEyeBandW) * kStripeH * sizeof(uint16_t);
     for (int i = 0; i < 2; ++i) {

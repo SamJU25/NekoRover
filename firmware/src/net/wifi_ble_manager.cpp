@@ -25,7 +25,7 @@ constexpr const char* kBleTelTxUuid = "6e400004-b5a3-f393-e0a9-e50e24dcca9e";  /
 
 struct BleSysCmdMsg {
     uint16_t len;
-    char     data[242];
+    char     data[245];  // Fits full 244 B ATT payload on MTU 247 + NUL
 };
 
 NimBLEServer*         g_ble_server = nullptr;
@@ -71,7 +71,7 @@ class NekoBleCmdCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* pChar, NimBLEConnInfo& connInfo) override {
         if (!connInfo.isAuthenticated()) return;
         const std::string val = pChar->getValue();
-        if (val.empty() || val.size() > 240) return;
+        if (val.empty() || val.size() > 244) return;
         const bool fast_path = (val.find("\"move\"") != std::string::npos) ||
                                (val.find("\"stop\"") != std::string::npos);
         if (!fast_path && g_ble_sys_q) {
@@ -100,7 +100,7 @@ class NekoBleSysCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* pChar, NimBLEConnInfo& connInfo) override {
         if (!connInfo.isAuthenticated() || !g_ble_sys_q) return;
         const std::string val = pChar->getValue();
-        if (val.empty() || val.size() > 240) return;
+        if (val.empty() || val.size() > 244) return;
         BleSysCmdMsg msg{};
         msg.len = static_cast<uint16_t>(val.size());
         memcpy(msg.data, val.data(), msg.len);
@@ -196,10 +196,32 @@ void radioManagerTask(void* /*param*/) {
         Serial.println("[RADIO] No saved Wi-Fi -> Wi-Fi OFF, BLE_OFFLINE active.");
     }
 
-    uint32_t last_tel_ms = 0;
+    uint32_t last_tel_ms        = 0;
+    uint32_t wifi_lost_since_ms = 0;
 
     while (true) {
         const uint32_t now_ms = millis();
+
+        // Monitor Wi-Fi link in WifiNormal: if router drops for > 15 s, retry saved slots or fall back to BLE_OFFLINE!
+        if (static_cast<RadioState>(g_radio_state.load()) == RadioState::WifiNormal) {
+            if (WiFi.status() == WL_CONNECTED) {
+                wifi_lost_since_ms = 0u;
+            } else {
+                if (wifi_lost_since_ms == 0u) wifi_lost_since_ms = now_ms;
+                if ((now_ms - wifi_lost_since_ms) >= 15000u) {
+                    wifi_lost_since_ms = 0u;
+                    Serial.println("[WIFI] Link lost >15 s -> retrying saved slots or falling back to BLE_OFFLINE.");
+                    if (!tryConnectSavedWifi(g_state.config.read())) {
+                        WiFi.disconnect(true);
+                        WiFi.mode(WIFI_OFF);
+                        g_radio_state.store(static_cast<uint8_t>(RadioState::BleOffline));
+                        Serial.println("[RADIO] Wi-Fi OFF, BLE_OFFLINE active.");
+                    }
+                }
+            }
+        } else {
+            wifi_lost_since_ms = 0u;
+        }
 
         // Drain offloaded BLE SYS_RX commands safely on RadioMgr task
         BleSysCmdMsg smsg{};
@@ -269,7 +291,7 @@ namespace WifiBleManager {
 
 bool start() {
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        radioManagerTask, "RadioMgr", 5120, nullptr, 3, nullptr, 0);
+        radioManagerTask, "RadioMgr", 6144, nullptr, 3, nullptr, 0);
     return ok == pdPASS;
 }
 

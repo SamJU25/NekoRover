@@ -1352,7 +1352,8 @@ function renderEyeCanvas(dt, nowMs, state) {
 
     const fw = meta.fw || 164;
     const fh = meta.fh || 140;
-    const breathY = isNeutral ? Math.sin(nowMs * 0.0028) * 2.0 : 0.0;
+    const isCalmBreath = isNeutral || emo === 'relaxed' || emo === 'sleepy' || emo === 'loving' || emo === 'happy' || emo === 'sad';
+    const breathY = isCalmBreath ? Math.sin(nowMs * 0.0028) * (emo === 'sleepy' ? 1.3 : 1.8) : 0.0;
     const gxOff = Math.round(smoothGx);
     const gyOff = Math.max(-6, Math.min(14, Math.round(smoothGy + breathY + kickY)));
     const dw = Math.round(244 * scaleX);
@@ -1363,6 +1364,10 @@ function renderEyeCanvas(dt, nowMs, state) {
     eyeCtx.beginPath();
     eyeCtx.rect(0, 26, 280, 214);
     eyeCtx.clip();
+    // Real Night Mode parity: dim eyes softly when sleeping in Roam mode
+    if (state.simMode === 'roam' && state.mode === 'sleep') {
+      eyeCtx.globalAlpha = 0.42;
+    }
     eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, dx, dy, dw, dh);
     eyeCtx.restore();
   }

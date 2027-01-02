@@ -227,7 +227,7 @@ bool mapCueToVoiceClip(AudioCueId id, VoiceClipId& out) {
         case AudioCueId::SleepyYawn:      out = VoiceClipId::Yawn; return true;
         case AudioCueId::AffectionSigh:   out = VoiceClipId::Affection; return true;
         case AudioCueId::DizzyWhimper:    out = VoiceClipId::Dizzy; return true;
-        case AudioCueId::ListeningHmm:    out = VoiceClipId::Listening; return true;
+        // ListeningHmm uses a snappy 55 ms procedural chime below so fast "Hi ESP, dance now" is never echo-clipped!
         case AudioCueId::LowBatteryChime: out = VoiceClipId::LowBatt; return true;
         case AudioCueId::PairingChime:    out = VoiceClipId::Pairing; return true;
         default: return false;
@@ -255,6 +255,14 @@ void loadCue(AudioCueId id, float jitter) {
     if (mapCueToVoiceClip(id, clip_id)) {
         g_synth.active = false;
         g_adpcm.start(clip_id, jitter);
+        return;
+    }
+
+    if (id == AudioCueId::ListeningHmm) {
+        // Ultra-snappy 55 ms rising chime -> mic un-gates quickly so natural speech after "Hi ESP" never clips!
+        addSeg(660, 880, 28, 0, 0, 0, 0, 0.01f, 0, 2000);
+        addSeg(880, 1175, 27, 0, 0, 0, 0, 0.01f, 0, 2200);
+        g_synth.active = true;
         return;
     }
 

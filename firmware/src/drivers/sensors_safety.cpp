@@ -225,35 +225,45 @@ void clearI2cBus(int sda, int scl) {
     delayMicroseconds(10);
 }
 
+// Touch FSM state:
+// - Plain hold (>= 1.0 s): unlimited Cuddle (never hijacked by Pairing or Factory Reset!)
+// - Tap-then-hold (within 600 ms): 2.5..5.0 s -> Pairing PIN, 5.0..8.0 s -> Factory Reset
+bool     g_touch_service_hold    = false;  // Armed only on tap-then-hold
+uint32_t g_charge_suspect_until  = 0;
+
 void updateTouchFsm(uint32_t now_ms, bool raw_touch, bool ota_confirm_pending) {
     // Rising edge
     if (raw_touch && !g_touch_prev) {
-        g_touch_down_ms   = now_ms;
-        g_cuddle_sent     = false;
-        g_reset_triggered = false;
-        g_last_reset_pct  = 255;
+        g_touch_down_ms      = now_ms;
+        g_cuddle_sent        = false;
+        g_reset_triggered    = false;
+        g_last_reset_pct     = 255;
+        // Arm service hold (Pairing / Factory Reset) ONLY if preceded by a recent tap (<= 600 ms)
+        g_touch_service_hold = (g_tap_count > 0 && (now_ms - g_last_tap_up_ms) <= 600u);
     }
 
-    // Held state (Cuddle 1.2..4.9s | Pairing release 3.0..5.0s | Reset countdown 5.5..8.0s)
+    // Held state
     if (raw_touch) {
         const uint32_t held_ms = now_ms - g_touch_down_ms;
         if (!ota_confirm_pending) {
-            if (held_ms >= 1200u && held_ms < 3000u && !g_cuddle_sent) {
-                g_cuddle_sent = true;
-                EventQueues::sendTouch({TouchEventType::CuddleStart, 0});
-            } else if (held_ms >= 3000u && g_cuddle_sent) {
-                g_cuddle_sent = false;
-                EventQueues::sendTouch({TouchEventType::CuddleEnd, 0});
-            }
-            if (held_ms >= 5500u && held_ms < 8000u) {
-                const uint8_t pct = static_cast<uint8_t>(((held_ms - 5500u) * 100u) / 2500u);
-                if (pct / 5u != g_last_reset_pct / 5u) {
-                    g_last_reset_pct = pct;
-                    EventQueues::sendTouch({TouchEventType::FactoryResetProgress, pct});
+            if (!g_touch_service_hold) {
+                // Unlimited affectionate cuddle hold (>= 1.0 s until hand lifts)
+                if (held_ms >= 1000u && !g_cuddle_sent) {
+                    g_cuddle_sent = true;
+                    EventQueues::sendTouch({TouchEventType::CuddleStart, 0});
                 }
-            } else if (held_ms >= 8000u && !g_reset_triggered) {
-                g_reset_triggered = true;
-                EventQueues::sendTouch({TouchEventType::FactoryResetTrigger, 100});
+            } else {
+                // Tap-then-hold service gesture: 5.0..8.0 s factory reset countdown
+                if (held_ms >= 5000u && held_ms < 8000u) {
+                    const uint8_t pct = static_cast<uint8_t>(((held_ms - 5000u) * 100u) / 3000u);
+                    if (pct / 5u != g_last_reset_pct / 5u) {
+                        g_last_reset_pct = pct;
+                        EventQueues::sendTouch({TouchEventType::FactoryResetProgress, pct});
+                    }
+                } else if (held_ms >= 8000u && !g_reset_triggered) {
+                    g_reset_triggered = true;
+                    EventQueues::sendTouch({TouchEventType::FactoryResetTrigger, 100});
+                }
             }
         }
     }
@@ -270,33 +280,35 @@ void updateTouchFsm(uint32_t now_ms, bool raw_touch, bool ota_confirm_pending) {
                 EventQueues::sendTouch({TouchEventType::CuddleEnd, 0});
             }
             if (g_last_reset_pct != 255 && !g_reset_triggered) {
-                // User released during 5.5..7.9s reset countdown -> cleanly cancel reset overlay
                 g_last_reset_pct = 255;
+                g_tap_count      = 0;
                 EventQueues::sendTouch({TouchEventType::FactoryResetCancel, 0});
-            } else if (held_ms >= 3000u && held_ms < 5500u) {
-                // Release between 3.0s and 5.49s -> Pairing Mode + IPS 6-digit PIN
+            } else if (g_touch_service_hold && held_ms >= 2500u && held_ms < 5000u) {
+                // Tap-then-hold released between 2.5s and 4.99s -> Pairing Mode + IPS 6-digit PIN
+                g_tap_count = 0;
                 EventQueues::sendTouch({TouchEventType::PairingHold, 0});
             } else if (held_ms >= 30u && held_ms < 350u) {
-                // Short tap: accumulate multi-tap for Pet (2..4) or GrumpyPoke (5+ in 2s)
-                if (now_ms - g_poke_window_ms > 2000u) {
+                // Short tap: accumulate multi-tap for Pet (2..5) or GrumpyPoke (6+ in 1.8s)
+                if (now_ms - g_poke_window_ms > 1800u) {
                     g_poke_window_ms = now_ms;
                     g_poke_count     = 0;
                 }
                 ++g_poke_count;
-                if (g_poke_count >= 5) {
+                if (g_poke_count >= 6) {
                     g_poke_count = 0;
                     g_tap_count  = 0;
-                    EventQueues::sendTouch({TouchEventType::GrumpyPoke, 5});
+                    EventQueues::sendTouch({TouchEventType::GrumpyPoke, 6});
                 } else {
                     ++g_tap_count;
                     g_last_tap_up_ms = now_ms;
                 }
             }
         }
+        g_touch_service_hold = false;
     }
 
-    // Flush tap burst after 400 ms inter-tap timeout
-    if (!raw_touch && g_tap_count > 0 && (now_ms - g_last_tap_up_ms >= 400u)) {
+    // Flush tap burst after snappier 260 ms inter-tap timeout
+    if (!raw_touch && g_tap_count > 0 && (now_ms - g_last_tap_up_ms >= 260u)) {
         if (g_tap_count == 1) {
             EventQueues::sendTouch({TouchEventType::Tap, 1});
         } else {
@@ -467,6 +479,12 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
         } else {
             // Track resting idle reference once rebound settles (> 3s idle)
             if (now_ms - g_idle_since_ms >= 3000u) {
+                // Fast USB-C cable-yank guard: a sudden +25 mV rise or >= 8.42 V while stationary
+                // immediately pauses autonomous roaming for 25 s so the 45 s charge latch can finish!
+                if (!g_charging &&
+                    (((g_vbat_ema - g_vbat_idle_ref) >= 0.025f) || g_vbat_ema >= 8.42f)) {
+                    g_charge_suspect_until = now_ms + 25000u;
+                }
                 g_vbat_idle_ref = g_vbat_idle_ref * 0.95f + g_vbat_ema * 0.05f;
             }
 
@@ -515,9 +533,11 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
         g_soc_display = voltsToSocPct(g_vbat_ema);
     }
 
-    out.vbat_v      = g_vbat_ema;
-    out.battery_pct = g_soc_display;
-    out.charging    = g_charging;
+    out.vbat_v         = g_vbat_ema;
+    out.battery_pct    = g_soc_display;
+    out.charging       = g_charging;
+    out.charge_suspect = !g_charging && (g_charge_suspect_until != 0u) &&
+                         (static_cast<int32_t>(now_ms - g_charge_suspect_until) < 0);
 
     // 4. TTP223 Roof Capacitive Touch FSM
     const bool raw_touch = (digitalRead(Pins::TOUCH_IN) == HIGH);

@@ -19,7 +19,10 @@ namespace {
 // 1. 256-Level Glowing EMO Cyan-Blue Pre-Swapped RGB565 LUT (#000000 -> #00E5FF -> #B8FAFF)
 //    Pre-swapped big-endian wire order matches Display::init() setSwapBytes(false) & pushStripeDma!
 // =============================================================================
-uint16_t g_blue_lut_sw[256];
+uint16_t        g_blue_lut_sw[256];
+uint16_t        g_night_lut_sw[256];
+const uint16_t* g_active_lut    = g_blue_lut_sw;
+bool            g_cur_night_dim = false;
 
 inline uint16_t swap16(uint16_t v) {
     return static_cast<uint16_t>((v >> 8) | (v << 8));
@@ -27,10 +30,11 @@ inline uint16_t swap16(uint16_t v) {
 
 void buildCyanBlueLut() {
     // Vivid electric EMO/Vector cyan (#000000 -> #0094CC edge -> #00E5FF neon body -> #78F4FF core)
-    // Crushes faint GIF quantization noise (< 22) to pure OLED black for razor-sharp edges!
+    // Plus a soft 32%-luminance deep-indigo night LUT for Sleep / dark-room mode (zero bedroom glare!)
     for (int i = 0; i < 256; ++i) {
         if (i < 22) {
-            g_blue_lut_sw[i] = 0x0000;
+            g_blue_lut_sw[i]  = 0x0000;
+            g_night_lut_sw[i] = 0x0000;
             continue;
         }
         const float   t  = static_cast<float>(i - 22) / 233.0f;
@@ -41,7 +45,14 @@ void buildCyanBlueLut() {
         const uint8_t b  = static_cast<uint8_t>(fminf(255.0f, 255.0f * powf(s, 0.85f)));
         const uint16_t c = static_cast<uint16_t>(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
         g_blue_lut_sw[i] = swap16(c);
+
+        const uint8_t nr  = static_cast<uint8_t>(r * 0.25f);
+        const uint8_t ng  = static_cast<uint8_t>(g * 0.30f);
+        const uint8_t nb  = static_cast<uint8_t>(b * 0.42f);
+        const uint16_t nc = static_cast<uint16_t>(((nr & 0xF8u) << 8) | ((ng & 0xFCu) << 3) | (nb >> 3));
+        g_night_lut_sw[i] = swap16(nc);
     }
+    g_active_lut = g_blue_lut_sw;
 }
 
 bool isSeamlessLoop(EmotionId emo) {
@@ -288,14 +299,14 @@ void gifDrawToPsramCb(GIFDRAW* pDraw) {
             const uint16_t raw = pal[s[x]];
             const uint8_t  g6  = static_cast<uint8_t>((raw >> 5) & 0x3Fu);
             const uint8_t  lum = static_cast<uint8_t>((g6 << 2) | (g6 >> 4));
-            dst[x]             = g_blue_lut_sw[lum];
+            dst[x]             = g_active_lut[lum];
         }
     } else {
         for (int x = 0; x < w; ++x) {
             const uint16_t raw = pal[s[x]];
             const uint8_t  g6  = static_cast<uint8_t>((raw >> 5) & 0x3Fu);
             const uint8_t  lum = static_cast<uint8_t>((g6 << 2) | (g6 >> 4));
-            dst[x]             = g_blue_lut_sw[lum];
+            dst[x]             = g_active_lut[lum];
         }
     }
 }
@@ -487,6 +498,19 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     //    - Turn gaze (gaze_x) during driving/turning/wave (Neutral, Cool, Happy, Winking, Confused, Angry)
     //    - Look-down gaze (gaze_y > 0.15) when lifted/cliff, EXCEPT centered affectionate/dizzy/relaxed faces
     //    - All other expressive animations stay cleanly centered at (0, 0) so they never look awkward!
+    // Switch between vivid day LUT and soft dimmed night LUT smoothly
+    if (eye.night_dim != g_cur_night_dim) {
+        g_cur_night_dim      = eye.night_dim;
+        g_active_lut         = g_cur_night_dim ? g_night_lut_sw : g_blue_lut_sw;
+        g_loop_reset_pending = true;
+        g_next_gif_ms        = now_ms;
+    }
+
+    const float arousal = fmaxf(0.0f, fminf(1.0f, eye.arousal));
+    const bool  is_calm_breath = (eye.emotion == EmotionId::Neutral) || (eye.emotion == EmotionId::Relaxed) ||
+                                 (eye.emotion == EmotionId::Sleepy)  || (eye.emotion == EmotionId::Loving)  ||
+                                 (eye.emotion == EmotionId::Happy)   || (eye.emotion == EmotionId::Sad);
+
     const bool is_neutral   = (eye.emotion == EmotionId::Neutral);
     const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Cool) ||
                               (eye.emotion == EmotionId::Happy) || (eye.emotion == EmotionId::Winking) ||
@@ -502,12 +526,14 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         static constexpr float kIdleDirs[6] = {-1.0f, 0.0f, 1.0f, -0.75f, 0.75f, 0.0f};
         g_idle_sx      = kIdleDirs[g_sacc_rng % 6u];
         g_idle_sy      = (static_cast<float>((g_sacc_rng >> 8) & 0xFFu) / 127.5f - 1.0f) * 0.20f;
-        g_next_sacc_ms = now_ms + 1600u + (g_sacc_rng % 1800u);
+        // Arousal modulates glance cadence: alert -> brisker glances, sleepy/calm -> slower
+        const float pace = 1.25f - 0.45f * arousal;
+        g_next_sacc_ms = now_ms + static_cast<uint32_t>((1600u + (g_sacc_rng % 1800u)) * pace);
     }
 
     const float tgt_gx = (allow_turn_x && fabsf(eye.gaze_x) > 0.05f) ? eye.gaze_x : (is_neutral ? g_idle_sx : 0.0f);
     const float tgt_gy = allow_gaze_y ? eye.gaze_y : (is_neutral ? g_idle_sy : 0.0f);
-    const float alpha  = fminf(1.0f, dt_sec * 13.0f);
+    const float alpha  = fminf(1.0f, dt_sec * (11.0f + 4.0f * arousal));
     g_gx_smooth += (tgt_gx * 20.0f - g_gx_smooth) * alpha;
     g_gy_smooth += (tgt_gy * 12.0f - g_gy_smooth) * alpha;
 
@@ -515,8 +541,9 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     const float voice_bounce = AudioFullDuplex::isTxActive() ? (-2.0f * fabsf(sinf(now_ms * 0.025f))) : 0.0f;
 
     // Robot-centric +gaze_x (right turn) -> screen -X (viewer's left = robot's right!)
-    const int draw_dx = -static_cast<int>(roundf(g_gx_smooth));
-    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + voice_bounce + (is_neutral ? 1.8f * sinf(now_ms * 0.0028f) : 0.0f)));
+    const int   draw_dx   = -static_cast<int>(roundf(g_gx_smooth));
+    const float breath_py = is_calm_breath ? ((eye.emotion == EmotionId::Sleepy ? 1.2f : 1.7f) * sinf(now_ms * 0.0028f)) : 0.0f;
+    int         draw_dy   = static_cast<int>(roundf(g_gy_smooth + voice_bounce + breath_py));
     if (draw_dy < -6) draw_dy = -6;
     if (draw_dy > 14) draw_dy = 14;
 

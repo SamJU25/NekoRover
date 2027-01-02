@@ -70,12 +70,12 @@ Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition r
 
 | Gesture | Action |
 | :--- | :--- |
-| Single tap | Happy glance and curious warble (also confirms a pending OTA update) |
-| 2 to 4 taps | Petting reaction, raises affection and cuddly traits, and clears grumpy pokes |
-| Hold 1.2 to 3.0 s | Cuddle mode with loving eyes, sigh sound, and soft blue breathing LED |
-| 5+ rapid taps in 2 s | Grumpy reaction |
-| Release at 3.0 to 5.5 s | Pairing mode with a 6-digit PIN shown on the display |
-| Hold 5.5 to 8.0 s | Factory reset countdown (releasing early cancels; reaching 8 s resets) |
+| Single tap | Happy glance and curious warble (Devoted bond tier purrs lovingly; also confirms pending OTA) |
+| 2 to 5 taps | Petting reaction, raises affection and cuddly traits, and clears grumpy pokes |
+| Hold `>= 1.0 s` | Unlimited cuddle mode with loving eyes, purr/sigh, and soft blue breathing LED until released |
+| 6+ rapid taps in 1.8 s | Grumpy reaction |
+| Tap, then hold `2.5–5.0 s` | Pairing mode with a 6-digit PIN shown on the display |
+| Tap, then hold `5.0–8.0 s` | Factory reset countdown (releasing early cancels; reaching 8 s resets) |
 
 ## Specifications
 

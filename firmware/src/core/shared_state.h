@@ -53,6 +53,7 @@ struct EyeStateSnapshot {
     float     gaze_x;          // -1.0 (left) .. +1.0 (right)
     float     gaze_y;          // -1.0 (up)   .. +1.0 (down)
     float     arousal;         // 0.0..1.0 (modulates micro-saccade & blink energy)
+    bool      night_dim;       // True in Sleep / dark room -> soft dimmed night LUT
     bool      force_blink;
     uint32_t  blink_seq;       // Increment to trigger a one-shot blink
 };
@@ -77,6 +78,7 @@ struct SensorSnapshot {
     float    vbat_v;
     uint8_t  battery_pct;
     bool     charging;
+    bool     charge_suspect;   // Fast +25 mV jump / >= 8.42 V -> pause auto-roam so USB-C cable isn't yanked
     bool     touch_active;
     bool     imu_ok;           // Auto-detected GY-521 MPU6050 on Wire1 (0x68/0x69)
     float    imu_accel_g;      // Total acceleration magnitude in g (~1.00g at rest)

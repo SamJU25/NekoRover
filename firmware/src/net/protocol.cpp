@@ -132,9 +132,37 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
         else if (strcmp(m, "sleep") == 0)  BehaviorBrain::setMode(PetMode::Sleep);
         else                               BehaviorBrain::setMode(PetMode::Auto);
     } else if (strcmp(topic, "pet.emo") == 0) {
-        const char*    e   = p["e"] | "neutral";
-        const uint32_t dur = p["dur"] | 4000u;
-        BehaviorBrain::triggerEmotion(parseEmotion(e), dur > 30000u ? 30000u : dur);
+        const char*     e      = p["e"] | "neutral";
+        const uint32_t  dur    = p["dur"] | 4000u;
+        const bool      sfx_on = p["sfx"] | true;
+        const EmotionId emo    = parseEmotion(e);
+        BehaviorBrain::triggerEmotion(emo, dur > 30000u ? 30000u : dur);
+        if (sfx_on) {
+            switch (emo) {
+                case EmotionId::Happy:
+                case EmotionId::Winking:
+                case EmotionId::Delicious:   AudioFullDuplex::playCue(AudioCueId::HappyPurr); break;
+                case EmotionId::Laughing:
+                case EmotionId::Cool:
+                case EmotionId::Funny:
+                case EmotionId::Silly:
+                case EmotionId::Confident:   AudioFullDuplex::playCue(AudioCueId::ExcitedChirp); break;
+                case EmotionId::Loving:
+                case EmotionId::Kissy:       AudioFullDuplex::playCue(AudioCueId::AffectionSigh); break;
+                case EmotionId::Thinking:
+                case EmotionId::Confused:    AudioFullDuplex::playCue(AudioCueId::CuriousWarble); break;
+                case EmotionId::Surprised:   AudioFullDuplex::playCue(AudioCueId::ListeningHmm); break;
+                case EmotionId::Shocked:
+                case EmotionId::Embarrassed: AudioFullDuplex::playCue(AudioCueId::StartledGasp); break;
+                case EmotionId::Angry:       AudioFullDuplex::playCue(AudioCueId::GrumpyGrumble); break;
+                case EmotionId::Sad:
+                case EmotionId::Crying:      AudioFullDuplex::playCue(AudioCueId::LowBatteryChime); break;
+                case EmotionId::Sleepy:
+                case EmotionId::Relaxed:     AudioFullDuplex::playCue(AudioCueId::SleepyYawn); break;
+                case EmotionId::Dizzy:       AudioFullDuplex::playCue(AudioCueId::DizzyWhimper); break;
+                default: break;
+            }
+        }
     } else if (strcmp(topic, "pet.sfx") == 0) {
         const char* sfx = p["id"] | "chirp";
         if (strcmp(sfx, "purr") == 0)          AudioFullDuplex::playCue(AudioCueId::HappyPurr);

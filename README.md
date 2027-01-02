@@ -24,26 +24,26 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 
 | Feature | Description |
 | :--- | :--- |
-| 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy in cyan-blue on the 1.69" IPS via 280×240 Octal PSRAM canvas, ping-pong DMA, 40 MHz SPI, zero-flash loop wrap, 15% natural double-blink, and voice-synced micro-bounce |
-| Autonomous pet brain | 50 Hz 5-drive behavior engine (energy, curiosity, affection, arousal, boredom) with utility-weighted habits (scan desk, playful zoomie, wiggle, curious arc, beg attention), Pixar-style 90 ms gaze anticipation before turns, and look-down reaction when picked up |
-| Operating modes | Auto, Manual, Follow, Dance (beat-reactive wiggles and LED chase), and Sleep (throttles ToF from 20 ms to 200 ms, auto-sleeps in dark rooms after 20 s or low energy, and wakes cleanly when lights turn on or tapped) |
-| Persistent personality | NVS v2 stores evolving playful, cuddly, and bold traits plus pet count, voice command count, and uptime every 15 min while stationary; survives reboots and OTA updates with automatic v1-to-v2 migration |
-| Offline voice commands | On-device ESP-SR WakeNet ("Hi ESP") and MultiNet English recognition with 10 commands (17 phrases) over echo-gated, motor-noise-gated full-duplex 16 kHz I2S audio; wheels pause during command listening |
-| Offline person detection | On-device TensorFlow Lite Micro int8 MobileNetV1 person detector (192 KB Octal PSRAM arena, 0 B internal SRAM) fused with YCbCr skin-tone clustering and ego-motion-gated tracking to follow real hands/people instead of static objects, with automatic OV2640 wake/off power control |
-| Sound reactions | Double-clap triggers laugh and wiggle, loud sudden noises trigger startled wake-up, music beats drive Dance mode, and fallback VAD chirps work when ESP-SR models are not flashed |
-| Expressive sound and LEDs | Procedural offline cues (wake chirp, purr, excited chirp, curious warble, gasp, grumble, yawn, sigh, whimper, shutter click, low-battery chime, pairing chime) with auto audio ducking when battery is <= 20% or FPV is active, plus dual WS2812B top bar patterns thermally capped at <= 96/255 brightness |
-| Cliff and obstacle safety | 100 Hz reflex using dual bottom TCRT5000 IR sensors and front VL53L0X laser ToF with proportional slowdown, 45% speed cap on ToF fault, 40 ms active electromagnetic brake, 45 ms reversal gear dead-time, ledge-trap lockout (3 triggers in 6 s -> 5 s pause), and picked-up in-air brake |
-| Fall, flip, and shake IMU | Optional auto-detected GY-521 MPU6050 on shared Wire1 I2C adds mounting-agnostic upright calibration (works chip-up or chip-down), 3-axis gyro bias tracking, free-fall motor cut (< 0.35 g for 120 ms), upside-down flip lock (> 115° for 250 ms), impact bump (> 2.6 g), shake-to-dizzy, gyro-accurate 90°/180° escape turns, config readback guard, and 5 s I2C auto-recovery |
-| Battery and power protection | Non-linear 2S Li-ion voltage LUT with 16× trimmed-mean ADC, sag-compensated SoC, motor-stall sag lockout (> 0.65 V drop for 600 ms), 3-tier low-battery tiers (20% warning, 10% 40% PWM cap, 5% deep-sleep halt with motor pins latched LOW), post-brownout 50% PWM cap, and USB-C charging interlock with green bolt icon and snack animation |
-| Dual Wi-Fi and BLE control | 3-slot saved Wi-Fi with automatic fallback to low-power BLE_OFFLINE so control works without a router; compact < 244 B telemetry pushes at 5 Hz over WebSocket and BLE Notify |
-| Live FPV and audio bridge | On-demand Port 81 MJPEG stream (displays a red LIVE privacy dot on screen), high-res JPEG snapshot API, and dedicated Port 82 raw 16 kHz mono PCM endpoints (/api/tts for MAX98357A speaker playback and /api/mic for INMP441 capture) that never stall driving controls |
-| Security and safe OTA | 6-digit pairing PIN displayed on the IPS screen, NimBLE LESC MITM bonding, 32-char hex TRNG session tokens, strict Bearer and Cookie boundary validation, 5-attempt / 30 s brute-force lockout, 300 ms teleop deadman, and roof-tap-confirmed dual-slot OTA (>= 25% battery required) with 10 s rollback |
-| Calibration and bench console | Live NVS tuning for motor trim, inversion, minimum PWM, turn90 timing, ToF offset/stop distance, cliff enable, and battery multiplier over Wi-Fi, BLE, or 115200 baud USB Serial JSON console plus remote hardware self-test |
-| Interactive 3D simulator | Browser-based digital twin loading the real CAD GLB with live expressions, Web Audio sound cues, cliff and ToF physics, human-hand vs static-object CV simulation, offline voice buttons, live NVS trait bars, and auto-sleep parity |
+| 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy in cyan-blue on the 1.69" IPS display, drawn from a 280×240 Octal PSRAM canvas with ping-pong DMA at 40 MHz SPI, clean loop wraps, occasional double-blinks, and subtle voice bounce |
+| Autonomous pet brain | 50 Hz behavior loop with five drives (energy, curiosity, affection, arousal, boredom), varied idle habits (scanning the desk, zoomies, wiggles, curious arcs, asking for attention), looking in the turn direction before moving, and looking down when picked up |
+| Operating modes | Auto, Manual, Follow, Dance (moves and flashes LEDs to music beats), and Sleep (slows ToF polling from 20 ms to 200 ms, sleeps after 20 s in a dark room or on low energy, and wakes when lights return or when tapped) |
+| Persistent personality | Saves playful, cuddly, and bold traits alongside pet count, voice command count, and uptime to NVS v2 every 15 minutes while parked; survives reboots and OTA updates with automatic migration from v1 |
+| Offline voice commands | On-device ESP-SR WakeNet ("Hi ESP") and MultiNet English recognition supporting 10 commands (17 phrases) over full-duplex 16 kHz I2S audio; pauses the wheels while listening and filters out speaker echo and motor noise |
+| Offline person detection | On-device TensorFlow Lite Micro int8 MobileNetV1 person detector using a 192 KB Octal PSRAM arena (no internal SRAM used), combined with YCbCr skin-tone and motion filtering so it follows hands and people rather than mugs or desks; powers the OV2640 off when idle |
+| Sound reactions | Laughs and wiggles on a double clap, wakes startled on loud sudden sounds, dances to music beats, and falls back to simple voice activity chirps when ESP-SR models are not flashed |
+| Sound effects and LEDs | Generates offline cues (wake chirp, purr, excited chirp, curious warble, gasp, grumble, yawn, sigh, whimper, shutter click, low-battery chime, pairing chime), lowers volume automatically at <= 20% battery or during FPV, and drives two top WS2812B LEDs capped at 96/255 brightness to limit heat |
+| Cliff and obstacle safety | 100 Hz safety loop reading both bottom TCRT5000 IR sensors and the front VL53L0X laser sensor; slows smoothly near obstacles, caps speed at 45% if ToF fails, uses a 40 ms electromagnetic brake and 45 ms gear dead-time on reversals, pauses for 5 s if trapped on a ledge (3 hits in 6 s), and brakes immediately when lifted |
+| Fall, flip, and shake IMU | Optional auto-detected GY-521 MPU6050 on the shared Wire1 I2C bus; learns upright orientation from gravity so it works chip-up or chip-down, tracks 3-axis gyro bias, cuts motors on free-fall (< 0.35 g for 120 ms), locks motors when flipped (> 115° for 250 ms), reacts to bumps (> 2.6 g) and shaking, turns 90°/180° using gyro yaw on cliff escape, verifies config register readback, and re-probes every 5 s after bus loss |
+| Battery and power protection | 2S Li-ion voltage lookup table with 16× trimmed ADC reads and load-sag compensation; cuts drive on motor stalls (> 0.65 V drop for 600 ms), warns at 20%, caps PWM at 40% at 10%, halts into deep sleep with motor pins held LOW at 5% or below 6.50 V, caps PWM at 50% after a brownout, and locks motors while USB-C charging with a green bolt icon and happy snack face |
+| Wi-Fi and BLE fallback | Stores up to three Wi-Fi networks and falls back to low-power BLE_OFFLINE when no router is around; sends 5 Hz telemetry packets under 244 bytes over WebSocket and BLE Notify |
+| Live FPV and audio bridge | On-demand Port 81 MJPEG video stream (shows a red LIVE dot on the face), JPEG photo capture, and dedicated Port 82 endpoints for raw 16 kHz mono PCM speaker playback (/api/tts) and mic capture (/api/mic) so audio never stalls driving |
+| Security and safe OTA | Displays a 6-digit pairing PIN on the screen, uses NimBLE LESC bonding and 32-character random session tokens, checks Bearer and Cookie boundaries strictly, locks out PIN guesses for 30 s after 5 failures, stops motors if control drops for 300 ms, and requires a roof tap plus >= 25% battery for dual-slot OTA with 10 s rollback |
+| Calibration and bench console | Adjusts motor trim, direction inversion, minimum PWM, turn90 timing, ToF offset and stop distance, cliff toggle, and battery calibration live in NVS over Wi-Fi, BLE, or the 115200 baud USB Serial JSON console, plus a remote self-test command |
+| Interactive 3D simulator | Browser simulator loading the actual CAD model with animated expressions, Web Audio sound effects, cliff and ToF physics, human hand vs static object camera testing, offline voice buttons, live trait bars, and matching auto-sleep timing |
 
 ### Offline voice commands
 
-Say `"Hi ESP"`, then speak any command below (recognized on-device, no internet needed):
+Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition runs directly on the ESP32-S3.
 
 | Command | Accepted phrases |
 | :--- | :--- |
@@ -62,12 +62,12 @@ Say `"Hi ESP"`, then speak any command below (recognized on-device, no internet 
 
 | Gesture | Action |
 | :--- | :--- |
-| Single tap | Surprised glance and curious warble (also confirms pending OTA update) |
-| 2–4 taps | Petting reaction, affection and cuddly trait boost, forgiving grumpy pokes |
-| Hold 1.2–3.0 s | Cuddle mode with loving eyes, affection sigh, and soft blue breathing LED |
-| 5+ rapid taps in 2 s | Grumpy poke reaction |
-| Release at 3.0–5.5 s | Pairing mode with 6-digit PIN shown on the IPS display |
-| Hold 5.5–8.0 s | Factory reset countdown (8 s triggers reset; release early to cancel) |
+| Single tap | Surprised glance and curious warble (also confirms a pending OTA update) |
+| 2 to 4 taps | Petting reaction, raises affection and cuddly traits, and clears grumpy pokes |
+| Hold 1.2 to 3.0 s | Cuddle mode with loving eyes, sigh sound, and soft blue breathing LED |
+| 5+ rapid taps in 2 s | Grumpy reaction |
+| Release at 3.0 to 5.5 s | Pairing mode with a 6-digit PIN shown on the display |
+| Hold 5.5 to 8.0 s | Factory reset countdown (releasing early cancels; reaching 8 s resets) |
 
 ## Specifications
 
@@ -141,20 +141,21 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 4. Seat the 1.69" IPS display into the rear guide rails of `04_visor_bezel_BLACK.stl` together with the OV2640 camera and VL53L0X sensor. Route the 20 mm camera ribbon into the ESP32-S3-CAM and connect the display harness through the front opening, then press the bezel flush into the shell.
 5. Press the four 44 mm rubber wheels onto the N20 D-shafts, plug in the 9V 2S battery, and close `03_battery_door_BLACK.stl` with 1× M2 × 6 mm screw.
 
-## Firmware, AI and mobile app
+## Firmware and flashing
 
-The ESP32-S3 PlatformIO firmware (`v1.4`) lives in [`firmware/`](firmware/) (built on `pioarduino` / ESP-IDF 5.3 with FreeRTOS dual-core separation, verified with 34/34 native C++ HIL tests).
+The ESP32-S3 firmware (`v1.4`) lives in [`firmware/`](firmware/) and builds with PlatformIO (`pioarduino` / ESP-IDF 5.3). It splits work across both cores so networking and AI never stall driving or expressions: Core 1 runs the 100 Hz safety and motor loop, 60 Hz display renderer, and 50 Hz behavior brain, while Core 0 handles Wi-Fi, BLE, HTTP/WebSocket servers, ESP-SR voice recognition, and TFLite Micro person detection. It builds cleanly at 29.2% RAM and 66.0% flash, and passes 34/34 native C++ hardware-in-the-loop tests in `firmware/sim/`.
 
-- **Real-time Core 1:** 100 Hz cliff and ToF obstacle safety reflex (`DRV8833` 20 kHz PWM capped at 70% on 2S `VBAT`, 45 ms reversal brake dead-time, USB-C charging interlock), optional auto-detected **GY-521 MPU6050 IMU** (mounting-agnostic upright calibration, free-fall motor cut, upside-down flip lock, impact bump, shake-to-dizzy, gyro-accurate 90°/180° cliff escape turns, and automatic I2C fault recovery), 60 Hz **22 XiaoZhi Otto cyan-blue animated expressions** decoded into a `280×240` Octal PSRAM canvas with ping-pong DMA + smooth Pixar gaze, and 50 Hz 5-drive autonomous pet brain with **persistent NVS v2 personality traits** (`playful`, `cuddly`, `bold`).
-- **Offline On-Device AI (Core 0, Zero Cloud Required):**
-  - **Voice AI (`ESP_SR` WakeNet + MultiNet):** 16 kHz full-duplex `I2S0` audio (`MAX98357A` + `INMP441`) with echo-gating and motor-noise gating. Say `"Hi ESP"` followed by `"Come here"`, `"Dance now"`, `"Do a spin"`, `"Good boy"`, `"Follow me"`, `"Be cool"`, `"Explore"`, `"Go to sleep"`, `"Wake up"`, or `"Stop now"`.
-  - **Vision AI (`TensorFlow Lite Micro` int8 MobileNetV1 `person_detect`):** Runs on `OV2640` with a `192 KB` Octal PSRAM tensor arena (`0 B` internal SRAM), fused with spatial YCbCr + ego-motion-gated tracking to distinguish real humans from static mugs/books/desks.
-- **Network Core 0:** Automatic 3-slot Wi-Fi with fallback to low-power `BLE_OFFLINE` (works without any router), NimBLE LESC 6-digit passkey + MITM bonding, WebSocket + HTTP Bearer/Cookie auth, on-demand Port 81 MJPEG FPV stream with red `LIVE` privacy dot, dedicated Port 82 two-way 16 kHz PCM audio bridge (`/api/tts` + `/api/mic`), `115200` baud USB Serial JSON bench console, and roof-tap confirmed dual-slot OTA with 10 s rollback protection.
-- **Day-1 Flashing (via `UART` USB-C port with SPDT power switch OFF; no `uploadfs` needed):**
-  1. `cd firmware && pio run -e nekorover_s3_n16r8 -t upload`
-  2. One-time offline voice model flash (`0xC90000`): `.\flash_voice_models.ps1 -Port COMx`
-- **Documentation & Live 3D Simulator:** See [`WIRING.md`](WIRING.md) for the exact 17-pin ESP32-S3-CAM wiring map, [`PROTOCOL.md`](PROTOCOL.md) for the Flutter mobile app API, and [`simulator.html`](https://samju25.github.io/NekoRover/simulator.html) for the interactive 3D digital twin.
-- **Planned next:** Flutter companion mobile app (BLE offline + Wi-Fi FPV + calibration + OTA) and cloud AI voice chat bridge built on the existing Port 82 `/api/mic` and `/api/tts` endpoints.
+Flash over the `UART` USB-C port with the SPDT power switch turned OFF (no `uploadfs` step is needed):
+
+```powershell
+cd firmware
+pio run -e nekorover_s3_n16r8 -t upload
+.\flash_voice_models.ps1 -Port COMx
+```
+
+The second command flashes the offline ESP-SR voice models to `0xC90000` and only needs to be run once.
+
+Check [`WIRING.md`](WIRING.md) for the 17-pin wiring map and multimeter checklist, [`PROTOCOL.md`](PROTOCOL.md) for the Wi-Fi and BLE API, and the [interactive 3D simulator](https://samju25.github.io/NekoRover/simulator.html) to try expressions, sensors, and voice triggers in a browser. A Flutter companion app (covering BLE offline driving, Wi-Fi FPV, calibration, and OTA) and a cloud AI voice chat bridge on top of the existing Port 82 `/api/mic` and `/api/tts` endpoints are planned next.
 
 ## Repository layout
 

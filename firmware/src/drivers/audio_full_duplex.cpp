@@ -258,14 +258,6 @@ void loadCue(AudioCueId id, float jitter) {
         return;
     }
 
-    if (id == AudioCueId::ListeningHmm) {
-        // Ultra-snappy 55 ms rising chime -> mic un-gates quickly so natural speech after "Hi ESP" never clips!
-        addSeg(660, 880, 28, 0, 0, 0, 0, 0.01f, 0, 2000);
-        addSeg(880, 1175, 27, 0, 0, 0, 0, 0.01f, 0, 2200);
-        g_synth.active = true;
-        return;
-    }
-
     switch (id) {
         case AudioCueId::WakeChirp:
             // Bubbly 3-syllable C-major greeting: C5 -> E5 -> G5-C6 scoop ("bi-bo-bweep!")
@@ -324,8 +316,9 @@ void loadCue(AudioCueId id, float jitter) {
             addSeg(659, 349, 340, 11.5f, 42, 0, 0, 0.08f, 0, 1500);
             break;
         case AudioCueId::ListeningHmm:
-            // Short crisp 75 ms "hm?" prompt (keeps MultiNet echo-gate minimal!)
-            addSeg(587, 880, 75, 7.0f, 10, 0, 0, 0.03f, 1, 2200);
+            // Ultra-snappy 55 ms rising chime -> falls through to initialize seg_total cleanly!
+            addSeg(660, 880, 28, 0, 0, 0, 0, 0.01f, 0, 2000);
+            addSeg(880, 1175, 27, 0, 0, 0, 0, 0.01f, 0, 2200);
             break;
         case AudioCueId::ShutterClick:
             addSeg(1600, 420, 24, 0, 0, 0, 0, 0.72f, 2, 2600);

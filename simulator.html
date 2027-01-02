@@ -1346,8 +1346,8 @@ function renderEyeCanvas(dt, nowMs, state) {
       frameIdx = Math.floor(Math.max(0, (nowMs - animStartMs) / 1000) * fps) % meta.frames;
     } else {
       const animSec = meta.frames / fps;
-      const cycleT = Math.max(0, (nowMs - animStartMs) / 1000) % (animSec + 0.25);
-      frameIdx = (cycleT < animSec) ? Math.min(meta.frames - 1, Math.floor(cycleT * fps)) : 0;
+      const cycleT = Math.max(0, (nowMs - animStartMs) / 1000) % (animSec + 0.22);
+      frameIdx = (cycleT < animSec) ? Math.min(meta.frames - 1, Math.floor(cycleT * fps)) : (meta.frames - 1);
     }
 
     const fw = meta.fw || 164;
@@ -2133,11 +2133,15 @@ function startHabit(name, dur, now, thought, emo, voiceCue, ledHex = '#00d8f5') 
 
 function pickNextLivingHabit(now) {
   if (sim.soc <= 10) {
-    startHabit('beg_attention', 2600, now, 'Battery critically low, please charge', 'crying', 'beg', '#e05a65');
+    setEmotion('crying', 2600); setLed('#e05a65', 'BREATH'); playVoice('beg');
+    setThought('Battery critically low, please charge');
+    sim.nextHabitAt = now + 6000;
     return;
   }
   if (sim.soc <= 20) {
-    startHabit('beg_attention', 2400, now, 'Battery getting low', 'sad', 'beg', '#e0a33b');
+    setEmotion('sad', 2400); setLed('#e0a33b', 'BREATH'); playVoice('beg');
+    setThought('Battery getting low');
+    sim.nextHabitAt = now + 6000;
     return;
   }
   if (sim.energy < 0.16) {

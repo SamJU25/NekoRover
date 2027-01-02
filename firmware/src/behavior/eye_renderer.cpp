@@ -442,6 +442,14 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     }
 
 #ifndef NEKO_SIM_HOST
+    // 1b. Switch day/night LUT BEFORE decoding frame 0 so there is zero 1-frame wrong-color flash!
+    if (eye.night_dim != g_cur_night_dim) {
+        g_cur_night_dim      = eye.night_dim;
+        g_active_lut         = g_cur_night_dim ? g_night_lut_sw : g_blue_lut_sw;
+        g_loop_reset_pending = true;
+        g_next_gif_ms        = now_ms;
+    }
+
     // 2. Smooth 115 ms liquid blink-wipe / squash-pop transition between emotions (zero hard slide-cuts!)
     static uint32_t g_trans_start_ms = 0;
     if (eye.emotion != g_cur_emo || !g_gif_open) {
@@ -498,14 +506,6 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     //    - Turn gaze (gaze_x) during driving/turning/wave (Neutral, Cool, Happy, Winking, Confused, Angry)
     //    - Look-down gaze (gaze_y > 0.15) when lifted/cliff, EXCEPT centered affectionate/dizzy/relaxed faces
     //    - All other expressive animations stay cleanly centered at (0, 0) so they never look awkward!
-    // Switch between vivid day LUT and soft dimmed night LUT smoothly
-    if (eye.night_dim != g_cur_night_dim) {
-        g_cur_night_dim      = eye.night_dim;
-        g_active_lut         = g_cur_night_dim ? g_night_lut_sw : g_blue_lut_sw;
-        g_loop_reset_pending = true;
-        g_next_gif_ms        = now_ms;
-    }
-
     const float arousal = fmaxf(0.0f, fminf(1.0f, eye.arousal));
     const bool  is_calm_breath = (eye.emotion == EmotionId::Neutral) || (eye.emotion == EmotionId::Relaxed) ||
                                  (eye.emotion == EmotionId::Sleepy)  || (eye.emotion == EmotionId::Loving)  ||

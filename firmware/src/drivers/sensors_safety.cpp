@@ -238,8 +238,13 @@ void updateTouchFsm(uint32_t now_ms, bool raw_touch, bool ota_confirm_pending) {
         g_cuddle_sent        = false;
         g_reset_triggered    = false;
         g_last_reset_pct     = 255;
-        // Arm service hold (Pairing / Factory Reset) ONLY if preceded by a recent tap (<= 600 ms)
-        g_touch_service_hold = (g_tap_count > 0 && (now_ms - g_last_tap_up_ms) <= 600u);
+        // Arm service hold (Pairing / Factory Reset) if preceded by ANY tap within 600 ms
+        // (decoupled from g_tap_count which flushes at 260 ms so 260..600 ms window always works!)
+        g_touch_service_hold = (g_last_tap_up_ms != 0u && (now_ms - g_last_tap_up_ms) <= 600u);
+        if (g_touch_service_hold) {
+            g_tap_count      = 0;
+            g_last_tap_up_ms = 0u;
+        }
     }
 
     // Held state
@@ -295,13 +300,16 @@ void updateTouchFsm(uint32_t now_ms, bool raw_touch, bool ota_confirm_pending) {
                 }
                 ++g_poke_count;
                 if (g_poke_count >= 6) {
-                    g_poke_count = 0;
-                    g_tap_count  = 0;
+                    g_poke_count     = 0;
+                    g_tap_count      = 0;
+                    g_last_tap_up_ms = 0u;
                     EventQueues::sendTouch({TouchEventType::GrumpyPoke, 6});
                 } else {
                     ++g_tap_count;
                     g_last_tap_up_ms = now_ms;
                 }
+            } else if (g_touch_service_hold) {
+                g_tap_count = 0;  // Never leak priming tap on aborted service hold
             }
         }
         g_touch_service_hold = false;
@@ -473,17 +481,19 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
         }
 
         if (motors_moving) {
-            g_idle_since_ms   = now_ms;
-            g_chg_base_seeded = false;
-            g_chg_drop_ms     = 0;
+            g_idle_since_ms        = now_ms;
+            g_chg_base_seeded      = false;
+            g_chg_drop_ms          = 0;
+            g_charge_suspect_until = 0u;
         } else {
             // Track resting idle reference once rebound settles (> 3s idle)
             if (now_ms - g_idle_since_ms >= 3000u) {
-                // Fast USB-C cable-yank guard: a sudden +25 mV rise or >= 8.42 V while stationary
-                // immediately pauses autonomous roaming for 25 s so the 45 s charge latch can finish!
-                if (!g_charging &&
-                    (((g_vbat_ema - g_vbat_idle_ref) >= 0.025f) || g_vbat_ema >= 8.42f)) {
-                    g_charge_suspect_until = now_ms + 25000u;
+                // Fast USB-C cable-yank guard: after 8 s post-drive rebound, a +35 mV jump or >= 8.47 V
+                // pauses autonomous roaming for 45 s (covering the full CC charge latch window)
+                // without false-latching on a freshly charged unplugged 8.40-8.46 V pack!
+                if (!g_charging && (now_ms - g_idle_since_ms >= 8000u) &&
+                    (((g_vbat_ema - g_vbat_idle_ref) >= 0.035f) || g_vbat_ema >= 8.47f)) {
+                    g_charge_suspect_until = now_ms + 45000u;
                 }
                 g_vbat_idle_ref = g_vbat_idle_ref * 0.95f + g_vbat_ema * 0.05f;
             }

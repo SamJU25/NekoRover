@@ -173,6 +173,13 @@ void behaviorBrainTask(void* /*param*/) {
     uint32_t      last_event_peek_ms  = 0;
     int16_t       prev_tof_mm         = -1;
 
+    auto clearDarkSleep = [&](uint32_t now) {
+        dark_peek_streak = 0u;
+        dark_since_ms    = 0u;
+        slept_from_dark  = false;
+        next_cam_peek_ms = now + 30000u;
+    };
+
     // Bond-aware wake-up greeting smile + chirp
     const uint8_t boot_bond = computeBondTier();
     setEmoHold(boot_bond >= 2u ? EmotionId::Loving : EmotionId::Happy, 2200u, millis());
@@ -186,9 +193,10 @@ void behaviorBrainTask(void* /*param*/) {
 
         // 1. Apply external mode / emotion commands (from Web/BLE)
         if (g_ext.mode_dirty.exchange(false)) {
-            voice_listening = false;
-            mood.mode       = static_cast<PetMode>(g_ext.mode_req.load());
-            prim.type       = PrimitiveType::None;
+            last_interaction_ms = now_ms;
+            voice_listening     = false;
+            mood.mode           = static_cast<PetMode>(g_ext.mode_req.load());
+            prim.type           = PrimitiveType::None;
             if (mood.mode == PetMode::Follow && !sens.charging &&
                 CameraOv2640::getRequestedMode() == CameraMode::Off) {
                 CameraOv2640::setMode(CameraMode::AutoCv);
@@ -204,8 +212,8 @@ void behaviorBrainTask(void* /*param*/) {
                 mood.emotion = EmotionId::Sleepy;
                 LedBar::setPattern(LedPattern::Breath, 0, 80, 180, 24);
             } else if (is_sleeping) {
-                is_sleeping     = false;
-                slept_from_dark = false;
+                is_sleeping = false;
+                clearDarkSleep(now_ms);
                 SafetySensors::setTofSleepMode(false);
                 setEmoHold(EmotionId::Happy, 2200u, now_ms);
                 AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng, mood.trait_playful));
@@ -213,6 +221,7 @@ void behaviorBrainTask(void* /*param*/) {
             }
         }
         if (g_ext.emo_dirty.exchange(false)) {
+            last_interaction_ms = now_ms;
             // Never let external pet.emo override active Tier-0 safety distress (flipped, lifted, reflex)
             if (!is_flipped && !in_air_lifted && !SafetyTask::isReflexActive()) {
                 setEmoHold(static_cast<EmotionId>(g_ext.emo_req.load()), g_ext.emo_dur_ms.load(), now_ms);
@@ -253,6 +262,7 @@ void behaviorBrainTask(void* /*param*/) {
             voice_listening = false;
             prim.type       = PrimitiveType::None;
             is_sleeping     = false;
+            clearDarkSleep(now_ms);
             force_mem_flush = true;
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
@@ -260,7 +270,11 @@ void behaviorBrainTask(void* /*param*/) {
             AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
             LedBar::setPattern(LedPattern::Breath, 0, 255, 160, 62);
         } else if (!sens.charging && was_charging && !is_flipped && !in_air_lifted) {
-            setEmoHold(EmotionId::Happy, 1500u, now_ms);
+            is_sleeping = false;
+            clearDarkSleep(now_ms);
+            if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
+            SafetySensors::setTofSleepMode(false);
+            setEmoHold(EmotionId::Happy, 1800u, now_ms);
             AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng, mood.trait_playful));
             LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
         }
@@ -271,8 +285,14 @@ void behaviorBrainTask(void* /*param*/) {
         const bool low_batt_10 = (sens.vbat_v >= SafetySensors::kNoBatteryPresentVolts && !sens.charging && sens.battery_pct <= 10);
         const bool low_batt_20 = (sens.vbat_v >= SafetySensors::kNoBatteryPresentVolts && !sens.charging && sens.battery_pct <= 20);
 
-        // Auto audio ducking when battery <= 20%, FPV active, or sleeping (night mode)
-        AudioFullDuplex::setDucking((sens.battery_pct <= 20) || vis.cam_active || is_sleeping);
+        // Auto audio ducking when battery <= 20% (ignoring absent USB-only bench pack), FPV active, or sleeping
+        AudioFullDuplex::setDucking(low_batt_20 || vis.cam_active || is_sleeping);
+
+        // Keep unlimited cuddle emotion alive as long as the user's hand rests on the roof
+        if (cuddling) {
+            emo_hold_until_ms = now_ms + 500u;
+            emo_hold_active   = true;
+        }
 
         // 3. Process Tier-0 Safety Events (highest priority emotion & sound reaction)
         SafetyEvent sev{};
@@ -280,6 +300,7 @@ void behaviorBrainTask(void* /*param*/) {
             voice_listening   = false;
             prim.type         = PrimitiveType::None;
             is_sleeping       = false;
+            clearDarkSleep(now_ms);
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
             mood.arousal      = clamp01(mood.arousal + 0.50f);
@@ -401,6 +422,7 @@ void behaviorBrainTask(void* /*param*/) {
                         break;
                     }
                     last_interaction_ms = now_ms;
+                    clearDarkSleep(now_ms);
                     if (computeBondTier() >= 2u) {
                         setEmoHold(EmotionId::Loving, 2400u, now_ms);
                         AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng, mood.trait_playful));
@@ -456,6 +478,7 @@ void behaviorBrainTask(void* /*param*/) {
                     }
                     break;
                 case TouchEventType::GrumpyPoke:
+                    last_interaction_ms = now_ms;
                     // Escalating annoyance memory (decays after 25s): 1st=Confused, 2nd=Angry, 3rd+=Sad sulk!
                     if ((now_ms - last_poke_ms) > 25000u) poke_streak = 0;
                     last_poke_ms = now_ms;
@@ -544,8 +567,10 @@ void behaviorBrainTask(void* /*param*/) {
                 continue;  // Tier-0 cliff/obstacle/stall/flip safety has absolute priority!
             }
             if (vev.cmd == VoiceCmdId::WakeWord) {
-                is_sleeping     = false;
-                voice_listening = true;
+                last_interaction_ms = now_ms;
+                is_sleeping         = false;
+                clearDarkSleep(now_ms);
+                voice_listening     = true;
                 if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
                 SafetySensors::setTofSleepMode(false);
                 prim.type    = PrimitiveType::None;
@@ -739,7 +764,7 @@ void behaviorBrainTask(void* /*param*/) {
                 const int8_t d = (vis.motion_detected && vis.motion_x < -0.15f) ? -1 : 1;
                 if (audio_can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, d, 0.48f};
             }
-        } else if (!is_flipped && aud.vad_active && !is_sleeping && emoHoldExpired(now_ms)) {
+        } else if (!is_flipped && !cuddling && aud.vad_active && !is_sleeping && emoHoldExpired(now_ms)) {
             if (!VoiceCommands::isRunning() && (now_ms - last_vad_ms) > 3500u) {
                 // Generic VAD chirp runs ONLY when ESP-SR is disabled so echo-gate never cuts off "Hi ESP"!
                 last_vad_ms = now_ms;
@@ -757,8 +782,8 @@ void behaviorBrainTask(void* /*param*/) {
             }
         }
 
-        // Dance Mode beat-reactive wiggles (respects safety & low-batt overrides!)
-        if (mood.mode == PetMode::Dance && aud.beat_seq != last_beat_seq) {
+        // Dance Mode beat-reactive wiggles (respects safety, cuddling & low-batt overrides!)
+        if (mood.mode == PetMode::Dance && !cuddling && aud.beat_seq != last_beat_seq) {
             last_beat_seq = aud.beat_seq;
             if (emoHoldExpired(now_ms) && !low_batt_10 && !low_batt_20) {
                 static constexpr EmotionId kDanceEmos[3] = {EmotionId::Laughing, EmotionId::Cool, EmotionId::Winking};
@@ -885,18 +910,21 @@ void behaviorBrainTask(void* /*param*/) {
             gaze_y = 0.75f;
         } else if (sens.charging) {
             // Allow dark-room auto-sleep while plugged in overnight so bright cyan eyes don't glow all night!
-            if (!is_sleeping && dark_peek_streak >= 2u) {
+            if (!is_sleeping && !cuddling && dark_peek_streak >= 2u) {
                 is_sleeping     = true;
                 slept_from_dark = true;
                 emo_hold_active = false;
+                SafetySensors::setTofSleepMode(true);
                 mood.emotion    = EmotionId::Sleepy;
                 LedBar::setPattern(LedPattern::Breath, 0, 50, 120, 16);
             } else if (is_sleeping && slept_from_dark && vis.cam_active && vis.luma_valid && vis.ambient_luma > 45u) {
-                is_sleeping     = false;
-                slept_from_dark = false;
+                is_sleeping = false;
+                clearDarkSleep(now_ms);
+                SafetySensors::setTofSleepMode(false);
                 setEmoHold(EmotionId::Happy, 1800u, now_ms);
+                LedBar::setPattern(LedPattern::Breath, 0, 255, 160, 62);
             }
-            if (emoHoldExpired(now_ms)) {
+            if (emoHoldExpired(now_ms) && !cuddling) {
                 mood.emotion = is_sleeping ? EmotionId::Sleepy : EmotionId::Relaxed;
             }
         } else if (mood.mode == PetMode::Manual) {
@@ -1085,7 +1113,7 @@ void behaviorBrainTask(void* /*param*/) {
             // (with 3 s post-ComeToHuman cooldown & wide 95..160 mm deadband to prevent oscillation!)
             const bool past_come_cd = (come_arrived_until_ms == 0u ||
                                        static_cast<int32_t>(now_ms - come_arrived_until_ms) >= 0);
-            if (!is_sleeping && past_come_cd && vis.cam_active && vis.human_detected &&
+            if (!is_sleeping && !cuddling && past_come_cd && vis.cam_active && vis.human_detected &&
                 !sens.tof_fault && sens.tof_mm >= 95 && sens.tof_mm <= 340) {
                 if (emoHoldExpired(now_ms)) {
                     mood.emotion = EmotionId::Happy;
@@ -1290,6 +1318,9 @@ void behaviorBrainTask(void* /*param*/) {
             };
             if (NvsStore::updateLive(mut, &save_ctx)) {
                 if (force_mem_flush) NvsStore::requestImmediateFlush();
+                total_pets        += pending_pet_count;
+                total_voice       += pending_voice_cmds;
+                total_up_m        += elapsed_min;
                 last_nvs_save_ms  += elapsed_min * 60000u;
                 pending_pet_count  = 0;
                 pending_voice_cmds = 0;

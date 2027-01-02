@@ -6,7 +6,7 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 
 ## 1. Pairing & Authentication
 
-1. Hold NekoRover's roof touch sensor (`TTP223`) for **3–5 seconds** and release → the `1.69"` IPS displays your unique **6-digit PIN** (and starts `NekoRover-Setup` WPA2-PSK SoftAP with password `NR<6-digit-PIN>`; open **`http://192.168.4.1/`** for Wi-Fi setup & Rescue OTA UI).
+1. **Tap, then hold** NekoRover's roof touch sensor (`TTP223`) for **2.5–5.0 seconds** and release → the `1.69"` IPS displays your unique **6-digit PIN** (and starts `NekoRover-Setup` WPA2-PSK SoftAP with password `NR<6-digit-PIN>`; open **`http://192.168.4.1/`** for Wi-Fi setup & Rescue OTA UI). *(A plain hold without tapping first is unlimited Cuddle mode; tap-then-hold `5.0–8.0 s` triggers Factory Reset.)*
 2. **Over Wi-Fi (`http://nekorover.local` or IP):**
    - `POST /api/login` with `{"pin":"123456"}` → returns `{"ok":true,"token":"<32-hex>"}` (and sets `HttpOnly` cookie `neko_sid`).
    - Pass `Authorization: Bearer <token>` on HTTP requests (`/api/capture`, `/api/ota`, `:81/stream`) and `?token=<token>` on WebSocket (`ws://nekorover.local/ws?token=<token>`).

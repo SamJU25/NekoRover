@@ -260,18 +260,18 @@ visor_bezel   = append_from_assembly("04_visor_bezel_frame",  "Front_Visor_Bezel
 int_deck      = append_from_assembly("05_internal_deck",      "INT_Internal_Deck",   mats["deck"])
 top_diffuser  = append_from_assembly("06_top_light_diffuser", "Top_Bar_Diffuser",    mat_led_bar)
 
-visor_glass = make_rrect_prism("IPS_169_Glass", 'Y', (0, ips_y - 0.65 * ny, ips_z - 0.65 * nz),
-                               34.6, 30.0, 1.0, 5.2, arc_segs=20, mat=mat_visor, rot=(-FACE_TILT_RAD, 0, 0))
+# Glossy black active IPS LCD glass + Natural rounded squircle eyes seated 100% FLUSH on #8 IPS panel (dp_can front = -4.5 mm!)
+visor_glass = make_rrect_prism("IPS_169_Glass", 'Y', (0, ips_y - 4.15 * ny, ips_z - 4.15 * nz),
+                               34.2, 27.2, 0.8, 3.6, arc_segs=20, mat=mat_visor, rot=(-FACE_TILT_RAD, 0, 0))
 apply_sharp_flats(visor_glass, angle_deg=30.0)
 
-# Natural / Neutral rounded squircle eyes (matching exact 72x80 firmware proportion)
 eye_rig = bpy.data.objects.new("Eye_Rig", None)
 bpy.context.collection.objects.link(eye_rig)
-eye_rig.location = (0, (ips_y + 0.05 * ny) * MM, (ips_z + 0.05 * nz) * MM)
+eye_rig.location = (0, (ips_y - 3.68 * ny) * MM, (ips_z - 3.68 * nz) * MM)
 eye_rig.rotation_euler = (-FACE_TILT_RAD, 0, 0)
 eye_objs = []
 for side in (-1, 1):
-    eo = make_rrect_prism(f"Eye_Arc_{side}", 'Y', (side * 6.9, 0.0, -0.4), 9.6, 10.6, 0.42, 3.2, arc_segs=16, mat=mat_cyan)
+    eo = make_rrect_prism(f"Eye_Arc_{side}", 'Y', (side * 6.9, 0.0, -0.4), 9.6, 10.6, 0.24, 3.2, arc_segs=16, mat=mat_cyan)
     eo.parent = eye_rig
     eye_objs.append(eo)
 
@@ -464,8 +464,8 @@ reg_explode([hw["lipo"]],   "lipo")
 reg_explode([hw["bms"]],    "bms")
 reg_explode([hw["chg"]],    "chg")
 reg_explode([hw["sw"]],     "sw")
-reg_explode([visor_bezel, visor_glass], "bezel")
-reg_explode([hw["disp"]] + eye_objs, "disp")
+reg_explode([visor_bezel], "bezel")
+reg_explode([hw["disp"], visor_glass] + eye_objs, "disp")
 reg_explode([hw["cam"]],    "cam")
 reg_explode([hw["tof"]],    "tof")
 reg_explode([hw["esp32"]],  "esp32")
@@ -513,11 +513,11 @@ def audit_exploded_aabbs():
         ("01_chassis_base", [chassis_black]),
         ("02_upper_shell",  [shell_white]),
         ("03_battery_door", [batt_door]),
-        ("04_visor_bezel",  [visor_bezel, visor_glass]),
+        ("04_visor_bezel",  [visor_bezel]),
         ("05_internal_deck",[int_deck]),
         ("06_top_diffuser", [top_diffuser]),
         ("ESP32_S3_CAM",    [hw["esp32"]]),
-        ("IPS_Display",     [hw["disp"]] + eye_objs),
+        ("IPS_Display",     [hw["disp"], visor_glass] + eye_objs),
         ("OV2640_Camera",   [hw["cam"]]),
         ("VL53L0X_ToF",     [hw["tof"]]),
         ("DRV8833",         [hw["drv"]]),

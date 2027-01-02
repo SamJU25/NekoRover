@@ -1369,8 +1369,8 @@
         target: "0m 0.024m 0.008m",
         wireFilter: "Motors",
         mount: [
-          "Seat <strong>4× N20 motors</strong> <span class=\"ref\">#11</span> in Chassis Base <span class=\"ref\">#1</span> cradles, D-shafts facing out.",
-          "Slide <strong>2× TCRT5000 cliff IRs</strong> <span class=\"ref\">#22</span> into the <span class=\"spec\">10.8 mm</span> front-bottom channels, diodes down.",
+          "Drop <strong>4× N20 motors</strong> <span class=\"ref\">#11</span> into the Chassis Base <span class=\"ref\">#1</span> cradles with the D-shafts facing out.",
+          "Slide <strong>2× TCRT5000 cliff sensors</strong> <span class=\"ref\">#22</span> into the <span class=\"spec\">10.8 mm</span> front-bottom channels, IR diodes facing down.",
         ],
         wires: [
           { c: "red",    from: "N20 L-Pair",   to: "DRV AOUT1 / AOUT2", tag: "Outer L", part: 11 },
@@ -1378,7 +1378,7 @@
           { c: "orange", from: "Cliff L DOUT", to: "15 kΩ → ESP G2",    tag: "Slot",    part: 22 },
           { c: "blue",   from: "Cliff R DOUT", to: "30 kΩ → ESP G2",    tag: "Slot",    part: 22 },
         ],
-        caution: "Leave all 4 wheels off until Step 07 so the upper shell bolts down cleanly.",
+        caution: "Leave the wheels off until Step 07 so you can reach the bottom shell screws.",
       },
       {
         title: "Power & Rear Bay",
@@ -1389,16 +1389,16 @@
         target: "0m 0.044m -0.052m",
         wireFilter: "All",
         mount: [
-          "Seat <strong>2× 600mAh LiPo cells</strong> <span class=\"ref\">#23</span> on rear floor ribs; tuck round 5A BMS at <span class=\"spec\">55°</span> right.",
-          "Dry-fit <strong>Type-C charger</strong> (left) and <strong>SPDT switch</strong> (right, <span class=\"ref\">#24</span>) in rear stops at <span class=\"spec\">Z 49.5 mm</span>.",
+          "Stick <strong>2× 600mAh LiPo cells</strong> <span class=\"ref\">#23</span> onto the rear floor ribs with foam tape; angle the round 5A BMS into the right pocket.",
+          "Fit the <strong>Type-C charger</strong> (left) and <strong>SPDT switch</strong> (right, <span class=\"ref\">#24</span>) into the rear shell pockets and tack from behind with hot glue.",
         ],
         wires: [
           { c: "red",    from: "LiPo 2S (+)",  to: "BMS B+ / BM / B-",      tag: "7.4–8.4V", part: 23 },
           { c: "red",    from: "BMS P+",       to: "Charger B+ & SW IN",    tag: "VBAT+",    part: 24 },
-          { c: "black",  from: "BMS P-",       to: "Charger B- & Buck IN-", tag: "GND ret",  part: 23 },
+          { c: "black",  from: "BMS P-",       to: "Charger B- & Buck IN-", tag: "GND",      part: 23 },
           { c: "red",    from: "SW OUT",       to: "Buck IN+ & DRV VM",     tag: "Switched", part: 24 },
         ],
-        caution: "Keep SPDT switch <strong>OFF</strong>. Measure <strong>7.4–8.4 V</strong> across BMS P+/P- and <strong>0.0 V</strong> past switch.",
+        caution: "Keep the SPDT switch <strong>OFF</strong>. Confirm <strong>7.4–8.4 V</strong> across BMS P+/P- and <strong>0.0 V</strong> past the switch.",
       },
       {
         title: "Internal Deck",
@@ -1409,9 +1409,9 @@
         target: "0m 0.056m 0.002m",
         wireFilter: "I2C",
         mount: [
-          "Fasten <strong>Internal Deck</strong> <span class=\"ref\">#5</span> onto the 4 N20 cradles with <span class=\"spec\">8× M2×6</span> screws.",
-          "Mount <strong>DRV8833</strong> <span class=\"ref\">#13</span>, <strong>MP1584EN</strong> <span class=\"ref\">#14</span>, <strong>MAX98357A</strong> <span class=\"ref\">#15</span>, <strong>MPU6050</strong> <span class=\"ref\">#16</span> on <span class=\"spec\">1.5 mm</span> foam tape.",
-          "Seat <strong>1000µF cap</strong> <span class=\"ref\">#17</span> in rear saddle (white stripe = GND) and 7-resistor strip behind Buck.",
+          "Bolt the <strong>Internal Deck</strong> <span class=\"ref\">#5</span> down onto the 4 motor cradles with <span class=\"spec\">8× M2×6</span> screws.",
+          "Stick <strong>DRV8833</strong> <span class=\"ref\">#13</span>, <strong>MP1584EN</strong> <span class=\"ref\">#14</span>, <strong>MAX98357A</strong> <span class=\"ref\">#15</span>, and <strong>MPU6050</strong> <span class=\"ref\">#16</span> on <span class=\"spec\">1.5 mm</span> foam tape.",
+          "Rest the <strong>1000µF cap</strong> <span class=\"ref\">#17</span> in the rear saddle (white stripe = GND) and tape the 7-resistor strip behind the buck.",
         ],
         wires: [
           { c: "red",    from: "Buck OUT+",    to: "1000µF (+) → 5V Bus",   tag: "5.00 V", part: 14 },
@@ -1419,7 +1419,7 @@
           { c: "red",    from: "5V Bus",       to: "Amp VIN & IMU VCC",     tag: "Power",  part: 15 },
           { c: "orange", from: "ESP 3V3 (J1)", to: "DRV8833 EEP",           tag: "Enable", part: 13 },
         ],
-        caution: "Trim MP1584EN to <strong>5.00 V ± 0.05 V</strong> before wiring ESP32. Direct-solder MPU6050 (no pin headers).",
+        caution: "Trim MP1584EN to <strong>5.00 V ± 0.05 V</strong> before wiring the ESP32. Direct-solder MPU6050 with no pin headers.",
       },
       {
         title: "ESP32 & Harness",
@@ -1430,8 +1430,8 @@
         target: "0m 0.074m 0.000m",
         wireFilter: "All",
         mount: [
-          "Seat <strong>ESP32-S3-CAM</strong> <span class=\"ref\">#7</span> in deck rails: antenna front, dual USB-C rear, headers pointing UP.",
-          "Top view (USB-C rear): left row is <span class=\"spec\">J3 (G1–G19)</span>, right row is <span class=\"spec\">J1 (3V3–5V)</span>.",
+          "Snap <strong>ESP32-S3-CAM</strong> <span class=\"ref\">#7</span> into the top deck rails: antenna forward, dual USB-C rear, gold headers pointing up.",
+          "Looking down with USB-C at the rear: left header is <span class=\"spec\">J3 (G1–G19)</span>, right is <span class=\"spec\">J1 (3V3–5V)</span>.",
         ],
         wires: [
           { c: "red",    from: "5V / Star GND", to: "ESP J1 5V / GND", tag: "Power", part: 7 },
@@ -1445,9 +1445,9 @@
           { c: "yellow", from: "ESP G20 (J3)",  to: "MPU6050 SCL",     tag: "I2C",   part: 16 },
           { c: "green",  from: "ESP G19 (J3)",  to: "MPU6050 SDA",     tag: "I2C",   part: 16 },
           { c: "yellow", from: "3×15kΩ VBAT",   to: "ESP G1 (J3)",     tag: "1/3 V", part: 7 },
-          { c: "purple", from: "15k/30k Cliff", to: "ESP G2 (J3)",     tag: "No PD", part: 22 },
+          { c: "purple", from: "15k/30k Cliff", to: "ESP G2 (J3)",     tag: "ADC",   part: 22 },
         ],
-        caution: "Power both TCRT5000 boards from <strong>3.3 V only</strong> (never 5 V), with no GND pull-down on GPIO 2.",
+        caution: "Power both TCRT5000 boards from <strong>3.3 V only</strong> (never 5 V), with no pull-down resistor to GND on GPIO 2.",
       },
       {
         title: "Visor & Optics",
@@ -1458,8 +1458,8 @@
         target: "0m 0.056m 0.050m",
         wireFilter: "SPI",
         mount: [
-          "Slide <strong>1.69\" IPS display</strong> <span class=\"ref\">#8</span> into Front Visor Bezel <span class=\"ref\">#4</span> rear <span class=\"spec\">48.6 mm</span> rails.",
-          "Seat <strong>OV2640 camera</strong> <span class=\"ref\">#9</span> centered and <strong>VL53L0X ToF</strong> <span class=\"ref\">#10</span> beside it in the optical bay.",
+          "Slide the <strong>1.69\" IPS display</strong> <span class=\"ref\">#8</span> into the Front Visor Bezel <span class=\"ref\">#4</span> <span class=\"spec\">48.6 mm</span> guide rails.",
+          "Center the <strong>OV2640 camera</strong> <span class=\"ref\">#9</span> and mount <strong>VL53L0X ToF</strong> <span class=\"ref\">#10</span> beside it in the upper optical slot.",
         ],
         wires: [
           { c: "amber",  from: "OV2640 FPC",    to: "ESP32 24-pin Latch", tag: "Cam",   part: 9 },
@@ -1470,7 +1470,7 @@
           { c: "red",    from: "3.3V / GND",    to: "IPS VCC+BLK / CS",   tag: "Strap", part: 8 },
           { c: "yellow", from: "ESP G20 / G19", to: "VL53L0X SCL / SDA",  tag: "0x29",  part: 10 },
         ],
-        caution: "GPIO 0 (DC) must stay <strong>≥ 2.5 V</strong> at boot — pulling it LOW enters download mode.",
+        caution: "Keep GPIO 0 (DC) at <strong>2.5 V or higher</strong> on boot; pulling it low puts the ESP32 into flash mode.",
       },
       {
         title: "Shell & Roof",
@@ -1481,9 +1481,9 @@
         target: "0m 0.155m 0.000m",
         wireFilter: "I2S",
         mount: [
-          "Seat <strong>3W enclosed speaker</strong> <span class=\"ref\">#18</span> on inner roof between <span class=\"spec\">Spk_Stop_F/R</span> ribs.",
-          "Adhere <strong>INMP441 mic</strong> <span class=\"ref\">#19</span> over roof pinhole and <strong>TTP223 touch</strong> <span class=\"ref\">#20</span> on right inner roof.",
-          "Mount <strong>2× WS2812B LEDs</strong> <span class=\"ref\">#21</span> under roof slot and snap in <strong>White Diffuser</strong> <span class=\"ref\">#6</span>.",
+          "Press the <strong>3W speaker</strong> <span class=\"ref\">#18</span> between the two inner roof ribs with foam tape and a dab of hot glue at the corners.",
+          "Tape the <strong>INMP441 mic</strong> <span class=\"ref\">#19</span> over the roof pinhole and stick <strong>TTP223 touch</strong> <span class=\"ref\">#20</span> flush on the right roof.",
+          "Mount <strong>2× WS2812B LEDs</strong> <span class=\"ref\">#21</span> under the roof slot and snap in the <strong>White Diffuser</strong> <span class=\"ref\">#6</span>.",
         ],
         wires: [
           { c: "red",    from: "Speaker ±",      to: "MAX98357A SPK ±",  tag: "Left",   part: 18 },
@@ -1504,16 +1504,16 @@
         target: "0m 0.036m 0.000m",
         wireFilter: "All",
         mount: [
-          "Bolt <strong>Upper Shell</strong> <span class=\"ref\">#2</span> to Chassis <span class=\"ref\">#1</span> with <span class=\"spec\">4× M2.5×8</span> screws from underneath.",
-          "Close <strong>Battery Door</strong> <span class=\"ref\">#3</span> with <span class=\"spec\">1× M2×6</span> screw; press <strong>4× wheels</strong> <span class=\"ref\">#12</span> onto D-shafts.",
-          "Tune TCRT5000 pots on desk (<span class=\"spec\">&lt;0.50 V</span> surface, <span class=\"spec\">3.3 V</span> air), then flash via <span class=\"spec\">UART</span> USB-C.",
+          "Bolt the <strong>Upper Shell</strong> <span class=\"ref\">#2</span> to the Chassis <span class=\"ref\">#1</span> with <span class=\"spec\">4× M2.5×8</span> screws from underneath.",
+          "Close the <strong>Battery Door</strong> <span class=\"ref\">#3</span> with <span class=\"spec\">1× M2×6</span> screw, then press all <strong>4× wheels</strong> <span class=\"ref\">#12</span> onto the D-shafts.",
+          "Tune both TCRT5000 pots on your desk (<span class=\"spec\">&lt;0.50 V</span> surface, <span class=\"spec\">3.3 V</span> air) and flash over <span class=\"spec\">UART</span> USB-C.",
         ],
         wires: [
           { c: "black",  from: "SPDT Switch",   to: "OFF (0.0 V past SW)", tag: "Check 1", part: 24 },
           { c: "red",    from: "MP1584EN OUT+", to: "5.00 V ± 0.05 V",     tag: "Check 2", part: 14 },
           { c: "green",  from: "ESP32 UART",    to: "pio run -t upload",   tag: "Flash",   part: 7 },
         ],
-        caution: "Always flash via the <strong>UART</strong> USB-C port (never OTG) with SPDT power switch <strong>OFF</strong>.",
+        caution: "Always flash through the <strong>UART</strong> USB-C port (never OTG) with the SPDT switch <strong>OFF</strong>.",
       },
     ];
 

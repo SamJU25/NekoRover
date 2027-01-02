@@ -303,8 +303,8 @@
     /* Named part chips */
     .chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
     .part-chip {
-      height: 27px;
-      padding: 0 9px 0 7px;
+      height: 28px;
+      padding: 0 9px 0 5px;
       border-radius: 4px;
       border: 1px solid rgba(20, 22, 26, 0.14);
       background: #ffffff;
@@ -315,18 +315,26 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .part-chip:hover { border-color: rgba(20, 22, 26, 0.36); background: #ffffff; }
     .part-chip.selected { background: var(--active-bg); color: var(--active-ink); border-color: var(--active-bg); }
     .part-chip .p-num {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 3px;
+      background: var(--active-bg);
+      color: var(--active-ink);
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 10px;
-      font-weight: 500;
-      color: var(--ink-muted);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
-    .part-chip.selected .p-num { color: rgba(247, 248, 250, 0.68); }
+    .part-chip.selected .p-num { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
 
     /* Inline selected part inspector inside Build Sheet */
     .inline-inspector {
@@ -2091,14 +2099,14 @@
       const chipsHtml = step.parts.map((num) => {
         const label = PART_SHORT[num] || `Part ${num}`;
         const sel = state.selectedPart === num ? " selected" : "";
-        return `<button class="part-chip${sel}" type="button" data-num="${num}"><span class="p-num">#${num}</span><span>${label}</span></button>`;
+        return `<button class="part-chip${sel}" type="button" data-num="${num}"><span class="p-num">${num}</span><span>${label}</span></button>`;
       }).join("");
 
       const selPart = state.selectedPart ? calloutData.find((p) => p.num === state.selectedPart) : null;
       const inspectorHtml = selPart ? `
         <div class="inline-inspector">
           <div class="ii-head">
-            <div><span class="ii-title">#${selPart.num} ${selPart.title}</span><span class="ii-sku">${selPart.sku}</span></div>
+            <div><span class="ii-title">${selPart.num} · ${selPart.title}</span><span class="ii-sku">${selPart.sku}</span></div>
             <button id="iiClose" class="close-x" type="button" aria-label="Unselect part">${SVG_CLOSE}</button>
           </div>
           <div class="ii-note">${selPart.note}</div>

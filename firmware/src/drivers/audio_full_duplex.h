@@ -26,11 +26,11 @@ void setVoiceTapEnabled(bool enabled);
 size_t readVoicePcm(void* out_buf, size_t target_bytes, uint32_t timeout_ms);
 
 // --- Live Cloud/Flutter AI Audio Bridge (16 kHz, 16-bit signed mono PCM, Octal PSRAM ring buffers) ---
-// Enqueues raw 16 kHz int16 mono TTS speech samples for MAX98357A playback (returns samples written).
+bool   isAudioBridgeReady();
 size_t writeTtsPcm(const int16_t* samples, size_t count);
 void   clearTtsPcm();
 
-// Enables/disables & reads the live INMP441 16 kHz int16 mono mic stream (for GET /api/mic).
+// Enables/disables & reads the live INMP441 16 kHz int16 mono mic stream (for GET :82/api/mic).
 void   setMicStreamEnabled(bool enabled);
 size_t readMicStreamPcm(int16_t* out_samples, size_t max_count);
 

@@ -321,7 +321,10 @@ function updateAudioBtn() {
   else if (audioUnlocked) { b.textContent = 'Voice: LIVE 🔊'; b.classList.add('active'); }
   else { b.textContent = 'Voice: Click to Unlock'; b.classList.add('active'); }
 }
-['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, unlockAudio, { passive: true }));
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, (e) => {
+  if (e.target && e.target.id === 'btnAudio') return;  // Let btnAudio.onclick unlock cleanly without auto-muting!
+  unlockAudio();
+}, { passive: true }));
 
 function scheduleSyllable(t0, fStart, fEnd, dur, type = 'triangle', vol = 0.16, vibHz = 0) {
   if (!audioCtx) return;
@@ -367,14 +370,16 @@ function scheduleSyllable(t0, fStart, fEnd, dur, type = 'triangle', vol = 0.16, 
   osc.stop(t0 + dur + 0.02); osc2.stop(t0 + dur + 0.02);
 }
 
-function playVoice(cue) {
+function playVoice(cue, fromUserGesture = false) {
   if (!soundEnabled) return;
   if (!audioCtx) {
+    if (!fromUserGesture) return;  // Never queue autonomous AudioContext before first user click!
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) audioCtx = new AC();
   }
   if (!audioCtx) return;
   if (audioCtx.state === 'suspended') {
+    if (!fromUserGesture) return;  // Drop background cues while locked so they NEVER pile up into a loud burst!
     audioCtx.resume().then(() => {
       audioUnlocked = true;
       updateAudioBtn();
@@ -742,24 +747,26 @@ const matLed = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e
 
 const eyeTex = new THREE.CanvasTexture(eyeCanvas);
 eyeTex.colorSpace = THREE.SRGBColorSpace;
-// Exact CAD IPS_169_Glass pose: center (0, 0.0410, 0.0416), tilted back 15.8° (-0.275 rad)
+// Exact CAD IPS_169_Glass front face: center (0, 0.04112, 0.04153), FACE_TILT_DEG = 14.0° (-0.24435 rad)
+// Sits +0.08 mm in front of glass & -0.07 mm behind Front_Visor_Bezel so the real bezel frames it cleanly!
 const screenMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.0346, 0.0296),
+  new THREE.PlaneGeometry(0.0338, 0.0290),
   new THREE.MeshBasicMaterial({ map: eyeTex })
 );
-screenMesh.position.set(0, 0.0412, 0.0422);
-screenMesh.rotation.x = -0.275;
+screenMesh.position.set(0, 0.04112, 0.04153);
+screenMesh.rotation.x = -0.24435;
 rover.add(screenMesh);
 
 const wheelsL = [], wheelsR = [];
 const gltfLoader = new GLTFLoader();
 gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
   const model = gltf.scene;
+  // Forward=+Z, Up=+Y -> +X (side=+1) is robot's LEFT (wheelsL), -X (side=-1) is robot's RIGHT (wheelsR)!
   const wheelBuckets = {
-    'F_-1': { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsL, parts: [] },
-    'R_-1': { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsL, parts: [] },
-    'F_1':  { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsR, parts: [] },
-    'R_1':  { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsR, parts: [] },
+    'F_1':  { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsL, parts: [] },
+    'R_1':  { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsL, parts: [] },
+    'F_-1': { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsR, parts: [] },
+    'R_-1': { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsR, parts: [] },
   };
   model.traverse((obj) => {
     if (!obj.isMesh) return;
@@ -799,13 +806,14 @@ gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
 const tofRayMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 });
 const tofRayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0.3)]);
 const tofRayLine = new THREE.Line(tofRayGeo, tofRayMat);
-tofRayLine.position.set(0.010, 0.0615, 0.039); rover.add(tofRayLine);
+tofRayLine.position.set(0.0102, 0.0614, 0.0362); rover.add(tofRayLine);
 
 const cliffConeGeo = new THREE.ConeGeometry(0.008, 0.016, 12);
 const cliffLMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d, transparent: true, opacity: 0.55 });
 const cliffRMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d, transparent: true, opacity: 0.55 });
-const cliffLCone = new THREE.Mesh(cliffConeGeo, cliffLMat); cliffLCone.position.set(-0.022, 0.008, 0.044); rover.add(cliffLCone);
-const cliffRCone = new THREE.Mesh(cliffConeGeo, cliffRMat); cliffRCone.position.set( 0.022, 0.008, 0.044); rover.add(cliffRCone);
+// +X is robot's LEFT, -X is robot's RIGHT!
+const cliffLCone = new THREE.Mesh(cliffConeGeo, cliffLMat); cliffLCone.position.set( 0.022, 0.008, 0.044); rover.add(cliffLCone);
+const cliffRCone = new THREE.Mesh(cliffConeGeo, cliffRMat); cliffRCone.position.set(-0.022, 0.008, 0.044); rover.add(cliffRCone);
 
 // =============================================================================
 // 4. Living 10-Habit EMO Personality Engine + Electrical & Safety Simulation
@@ -933,7 +941,7 @@ function isOffDesk(lx, lz) {
 }
 function measureTofMm() {
   const fx = Math.sin(sim.hdg), fz = Math.cos(sim.hdg);
-  const ox = sim.x + fx * 0.056, oz = sim.z + fz * 0.056;
+  const ox = sim.x + fx * 0.0362, oz = sim.z + fz * 0.0362;
   let best = 0.80;
   const targets = [...obstacles];
   if (sim.handActive) targets.push({ x: handMesh.position.x, z: handMesh.position.z, r: 0.032 });
@@ -990,8 +998,8 @@ function stepSimulation(now) {
     else sim.visLabel = 'AUTOCV: SCANNING...';
   }
 
-  sim.cliffL = sim.pickedUp || isOffDesk(-0.022, 0.046);
-  sim.cliffR = sim.pickedUp || isOffDesk( 0.022, 0.046);
+  sim.cliffL = sim.pickedUp || isOffDesk( 0.022, 0.046);
+  sim.cliffR = sim.pickedUp || isOffDesk(-0.022, 0.046);
   sim.cliffMv = (sim.cliffL && sim.cliffR) ? 3020 : (sim.cliffL ? 1960 : (sim.cliffR ? 1010 : 300));
   cliffLMat.color.set(sim.cliffL ? 0xff4d5a : 0x2ee59d);
   cliffRMat.color.set(sim.cliffR ? 0xff4d5a : 0x2ee59d);
@@ -1235,8 +1243,8 @@ function stepSimulation(now) {
     sim.gazeX = Math.max(-1, Math.min(1, vAng * 0.45)); // Passive turn-gaze when no habit explicitly aims eyes
   }
   sim.hdg += vAng * dt;
-  sim.x = Math.max(-DESK_W / 2 + 0.01, Math.min(DESK_W / 2 - 0.01, sim.x + Math.sin(sim.hdg) * vLin * dt));
-  sim.z = Math.max(-DESK_D / 2 + 0.01, Math.min(DESK_D / 2 - 0.01, sim.z + Math.cos(sim.hdg) * vLin * dt));
+  sim.x = Math.max(-DESK_W / 2 + 0.062, Math.min(DESK_W / 2 - 0.062, sim.x + Math.sin(sim.hdg) * vLin * dt));
+  sim.z = Math.max(-DESK_D / 2 + 0.062, Math.min(DESK_D / 2 - 0.062, sim.z + Math.cos(sim.hdg) * vLin * dt));
 
   // Smooth 3D lift animation when picked up off the desk by hand!
   const targetLiftY = sim.pickedUp ? (0.135 + Math.sin(now * 0.005) * 0.006) : 0.0;
@@ -1461,11 +1469,11 @@ document.getElementById('btnFpv').onclick = (ev) => {
 };
 document.getElementById('btnAudio').onclick = () => {
   if (!audioUnlocked) {
-    soundEnabled = true; unlockAudio();
-    setTimeout(() => playVoice('wake'), 60);
+    soundEnabled = true;
+    playVoice('wake', true);
   } else {
     soundEnabled = !soundEnabled;
-    if (soundEnabled) playVoice('wake');
+    if (soundEnabled) playVoice('wake', true);
   }
   updateAudioBtn();
 };

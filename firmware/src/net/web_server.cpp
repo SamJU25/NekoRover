@@ -26,8 +26,9 @@ struct WsAsyncMsg {
     char   payload[256];
 };
 
-httpd_handle_t    g_srv_ctrl   = nullptr;
-httpd_handle_t    g_srv_stream = nullptr;
+httpd_handle_t    g_srv_ctrl   = nullptr;  // Port 80: Control / WS / Login / OTA / Rescue UI
+httpd_handle_t    g_srv_stream = nullptr;  // Port 81: Dedicated MJPEG FPV Stream
+httpd_handle_t    g_srv_audio  = nullptr;  // Port 82: Dedicated Live TTS & Mic PCM Audio Bridge (never blocks Port 80!)
 std::atomic<bool> g_fpv_live{false};
 std::atomic<bool> g_tts_busy{false};
 std::atomic<bool> g_mic_busy{false};
@@ -288,16 +289,16 @@ esp_err_t handleStream(httpd_req_t* req) {
     return res;
 }
 
-// POST /api/tts — Streams 16 kHz, 16-bit signed mono PCM audio directly to MAX98357A speaker!
+// POST :82/api/tts — Streams 16 kHz, 16-bit signed mono PCM directly to MAX98357A speaker!
 esp_err_t handleTts(httpd_req_t* req) {
     addCorsHeaders(req);
     if (!AuthSession::isRequestAuthorized(req)) {
         httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
         return ESP_FAIL;
     }
-    if (g_tts_busy.exchange(true)) {
+    if (!AudioFullDuplex::isAudioBridgeReady() || g_tts_busy.exchange(true)) {
         httpd_resp_set_status(req, "503 Service Unavailable");
-        httpd_resp_sendstr(req, "TTS playback busy");
+        httpd_resp_sendstr(req, "TTS unavailable or busy");
         return ESP_FAIL;
     }
     if (req->content_len <= 0 || req->content_len > (512 * 1024)) {
@@ -306,43 +307,58 @@ esp_err_t handleTts(httpd_req_t* req) {
         return ESP_FAIL;
     }
 
-    int16_t chunk[256];  // 512 B = 16 ms @ 16 kHz
+    uint8_t raw_buf[514];  // 1-byte carry + 512 B TCP read -> preserves 16-bit PCM alignment across odd TCP chunks!
+    uint8_t carry     = 0;
+    bool    has_carry = false;
     int     remaining = req->content_len;
+    int     timeouts  = 0;
     bool    ok        = true;
     while (remaining > 0) {
-        const int want = (remaining > static_cast<int>(sizeof(chunk))) ? static_cast<int>(sizeof(chunk)) : remaining;
-        const int got  = httpd_req_recv(req, reinterpret_cast<char*>(chunk), want);
+        const int off  = has_carry ? 1 : 0;
+        const int want = (remaining > 512) ? 512 : remaining;
+        const int got  = httpd_req_recv(req, reinterpret_cast<char*>(raw_buf + off), want);
         if (got <= 0) {
-            if (got == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            if (got == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts <= 2) continue;
             ok = false;
             break;
         }
+        timeouts = 0;
+        if (has_carry) raw_buf[0] = carry;
+        const int total_bytes = got + off;
+        has_carry             = ((total_bytes & 1) != 0);
+        if (has_carry) carry = raw_buf[total_bytes - 1];
         remaining -= got;
-        const size_t n_samp = static_cast<size_t>(got) / sizeof(int16_t);
-        size_t       sent   = 0;
-        uint32_t     t0     = millis();
+
+        const size_t   n_samp = static_cast<size_t>(total_bytes) / sizeof(int16_t);
+        const int16_t* pcm    = reinterpret_cast<const int16_t*>(raw_buf);
+        size_t         sent   = 0;
+        const uint32_t t0     = millis();
         while (sent < n_samp && (millis() - t0) < 1000u) {
-            sent += AudioFullDuplex::writeTtsPcm(chunk + sent, n_samp - sent);
+            sent += AudioFullDuplex::writeTtsPcm(pcm + sent, n_samp - sent);
             if (sent < n_samp) vTaskDelay(pdMS_TO_TICKS(8));
+        }
+        if (sent < n_samp) {
+            ok = false;
+            break;
         }
     }
 
     g_tts_busy.store(false);
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false,\"err\":\"recv\"}");
+    httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false,\"err\":\"stream\"}");
     return ok ? ESP_OK : ESP_FAIL;
 }
 
-// GET /api/mic?ms=3000 — Streams live 16 kHz, 16-bit signed mono INMP441 mic PCM (500..8000 ms)!
+// GET :82/api/mic?ms=3000 — Streams live 16 kHz, 16-bit signed mono INMP441 mic PCM (500..8000 ms)!
 esp_err_t handleMic(httpd_req_t* req) {
     addCorsHeaders(req);
     if (!AuthSession::isRequestAuthorized(req)) {
         httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
         return ESP_FAIL;
     }
-    if (g_mic_busy.exchange(true)) {
+    if (!AudioFullDuplex::isAudioBridgeReady() || g_mic_busy.exchange(true)) {
         httpd_resp_set_status(req, "503 Service Unavailable");
-        httpd_resp_sendstr(req, "Mic stream busy");
+        httpd_resp_sendstr(req, "Mic stream unavailable or busy");
         return ESP_FAIL;
     }
 
@@ -421,10 +437,6 @@ bool start() {
         {"/api/login", HTTP_POST, handleLogin, nullptr, false, false, nullptr},
         {"/api/capture", HTTP_GET, handleCapture, nullptr, false, false, nullptr},
         {"/api/capture", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
-        {"/api/tts", HTTP_POST, handleTts, nullptr, false, false, nullptr},
-        {"/api/tts", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
-        {"/api/mic", HTTP_GET, handleMic, nullptr, false, false, nullptr},
-        {"/api/mic", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
         {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
         {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
         {"/ws", HTTP_GET, handleWs, nullptr, true, false, nullptr},
@@ -448,6 +460,28 @@ bool start() {
         const httpd_uri_t stream_opt = {"/stream", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr};
         httpd_register_uri_handler(g_srv_stream, &stream_get);
         httpd_register_uri_handler(g_srv_stream, &stream_opt);
+    }
+
+    // 3. Port 82 Dedicated Live Audio Bridge Server (/api/tts & /api/mic — isolated so Port 80 /ws never stalls!)
+    httpd_config_t cfg82     = HTTPD_DEFAULT_CONFIG();
+    cfg82.server_port        = 82;
+    cfg82.ctrl_port          = 32770;
+    cfg82.stack_size         = 4096;
+    cfg82.max_uri_handlers   = 6;
+    cfg82.send_wait_timeout  = 3;
+    cfg82.recv_wait_timeout  = 3;
+    cfg82.lru_purge_enable   = true;
+
+    if (httpd_start(&g_srv_audio, &cfg82) == ESP_OK) {
+        const httpd_uri_t audio_uris[] = {
+            {"/api/tts", HTTP_POST, handleTts, nullptr, false, false, nullptr},
+            {"/api/tts", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+            {"/api/mic", HTTP_GET, handleMic, nullptr, false, false, nullptr},
+            {"/api/mic", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+        };
+        for (const auto& u : audio_uris) {
+            httpd_register_uri_handler(g_srv_audio, &u);
+        }
     }
 
     xTaskCreatePinnedToCore(wsTelemetryTask, "WsTel", 4096, nullptr, 2, nullptr, 0);

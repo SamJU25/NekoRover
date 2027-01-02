@@ -95,7 +95,7 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 
 - **Live MJPEG FPV Stream:** `GET http://nekorover.local:81/stream?token=<token>` (shows red `LIVE` dot on NekoRover's screen!)
 - **High-Res Photo Snapshot:** `GET http://nekorover.local/api/capture` (with `Authorization: Bearer <token>`) → `image/jpeg`
-- **Live TTS Speaker Playback:** `POST http://nekorover.local/api/tts` (raw **16 kHz, 16-bit signed mono PCM**, `1..524288 B`, `Authorization: Bearer <token>`) → plays directly on `MAX98357A` with automatic echo-gating and voice-to-eye bounce (ideal for Gemini / Cloud TTS).
-- **Live Mic Stream:** `GET http://nekorover.local/api/mic?ms=3000` (`500..8000 ms`, `Authorization: Bearer <token>`) → streams raw **16 kHz, 16-bit signed mono PCM** from `INMP441` (ideal for Gemini / Cloud STT).
+- **Live TTS Speaker Playback:** `POST http://nekorover.local:82/api/tts` (dedicated Port 82 so Port 80 `/ws` driving never stalls! Raw **16 kHz, 16-bit signed mono PCM**, `1..524288 B`, `Authorization: Bearer <token>`).
+- **Live Mic Stream:** `GET http://nekorover.local:82/api/mic?ms=3000` (dedicated Port 82, `500..8000 ms`, `Authorization: Bearer <token>`) → streams raw **16 kHz, 16-bit signed mono PCM** from `INMP441`.
 - **Safe Wireless OTA Update:** `POST http://nekorover.local/api/ota` (raw `.bin` body + `Authorization: Bearer <token>`) → requires `battery >= 25%` + **physical tap on NekoRover's roof within 15 s**!
 - **USB Serial Bench Console (`115200` baud):** Send any newline-terminated JSON command above over the `UART` USB-C cable for Day-1 calibration and self-testing without Wi-Fi or BLE.

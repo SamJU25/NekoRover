@@ -185,6 +185,8 @@ bool init() {
                 uint32_t uptime_minutes;
                 uint32_t crc32;
             };
+            static_assert(offsetof(NekoConfig, affection) == offsetof(NekoConfigV1, affection),
+                          "NekoConfigV1 layout mismatch!");
             if (stored_len == sizeof(NekoConfigV1)) {
                 NekoConfigV1 v1{};
                 prefs.getBytes(kNvsKeyBlob, &v1, sizeof(NekoConfigV1));

@@ -25,8 +25,8 @@
 #include "net/wifi_ble_manager.h"
 #include "safety/safety_task.h"
 
-// Shrink Arduino loopTask stack from 8 KB -> 4 KB to preserve internal SRAM headroom
-SET_LOOP_TASK_STACK_SIZE(4096);
+// Keep 8 KB loopTask stack for safe NVS/OTA/USB Serial JSON console (sys.selftest + probeSoftSleep)
+SET_LOOP_TASK_STACK_SIZE(8192);
 
 GlobalSharedState g_state;
 
@@ -171,14 +171,16 @@ void loop() {
     static bool     boot_marked = false;
     static char     ser_buf[244]{};
     static size_t   ser_len     = 0;
+    static bool     ser_ovf     = false;
     const uint32_t  now_ms      = millis();
 
-    // USB Serial JSON Bench Console (Day-1 calibration & testing without Wi-Fi/BLE!)
-    while (Serial.available() > 0) {
+    // USB Serial JSON Bench Console (bounded 256 B/tick + overflow guard so loop() never starves!)
+    int ser_budget = 256;
+    while (Serial.available() > 0 && --ser_budget >= 0) {
         const char ch = static_cast<char>(Serial.read());
         if (ch == '\r') continue;
         if (ch == '\n') {
-            if (ser_len > 0 && ser_buf[0] == '{') {
+            if (!ser_ovf && ser_len > 0 && ser_buf[0] == '{') {
                 ser_buf[ser_len] = '\0';
                 char         reply[256]{};
                 const size_t rlen = Protocol::handleCommand(ser_buf, ser_len, reply, sizeof(reply));
@@ -187,8 +189,11 @@ void loop() {
                 }
             }
             ser_len = 0;
+            ser_ovf = false;
         } else if (ser_len < sizeof(ser_buf) - 1u) {
             ser_buf[ser_len++] = ch;
+        } else {
+            ser_ovf = true;
         }
     }
 

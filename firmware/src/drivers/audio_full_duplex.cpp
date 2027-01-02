@@ -26,6 +26,9 @@ std::atomic<bool>   g_ducking{false};
 std::atomic<bool>   g_tx_gated{false};
 std::atomic<bool>   g_voice_tap{false};
 std::atomic<bool>   g_mic_stream_on{false};
+std::atomic<bool>   g_tts_clear_req{false};
+std::atomic<bool>   g_mic_clear_req{false};
+std::atomic<bool>   g_bridge_ready{false};
 
 // Lock-free SPSC ring buffers in 8 MB Octal PSRAM (0 B internal SRAM!) for Live TTS & Mic Bridge
 constexpr size_t    kAudioRingMask = 8191u;  // 8192 int16 samples = 16 KB = 512 ms @ 16 kHz
@@ -336,23 +339,30 @@ void audioFullDuplexTask(void* /*param*/) {
             }
         }
 
-        // 2. Render TX block (Live TTS PCM takes priority over idle synth; both share 5V peak limiter & echo gate!)
+        // 2. Render TX block (Live TTS drains unconditionally even when muted -> zero 170s deadlock!)
+        if (g_tts_clear_req.exchange(false)) {
+            g_tts_ring.clear();
+        }
         float gain = cfg.audio_mute ? 0.0f : (static_cast<float>(cfg.audio_volume) * 0.0085f);
         if (gain > kHardGainCap) gain = kHardGainCap;
         if (g_ducking.load()) gain *= 0.50f;
 
         bool playing_now = false;
-        if (g_tts_ring.available() > 0 && gain > 0.001f) {
-            int16_t tts_blk[kBlockSamples];
-            const size_t got = g_tts_ring.read(tts_blk, kBlockSamples);
-            for (size_t i = 0; i < kBlockSamples; ++i) {
-                float s = (i < got) ? (static_cast<float>(tts_blk[i]) * gain) : 0.0f;
-                if (s > 30400.0f) s = 30400.0f;
-                if (s < -30400.0f) s = -30400.0f;
-                tx_buf[i] = static_cast<int32_t>(static_cast<uint32_t>(static_cast<int32_t>(s)) << 16);
+        if (g_tts_ring.available() > 0) {
+            // Reuse heap-allocated pcm16_tap (unused until step 4 RX!) -> 0 extra stack!
+            const size_t got = g_tts_ring.read(pcm16_tap, kBlockSamples);
+            if (gain > 0.001f) {
+                for (size_t i = 0; i < kBlockSamples; ++i) {
+                    float s = (i < got) ? (static_cast<float>(pcm16_tap[i]) * gain) : 0.0f;
+                    if (s > 30400.0f) s = 30400.0f;
+                    if (s < -30400.0f) s = -30400.0f;
+                    tx_buf[i] = static_cast<int32_t>(static_cast<uint32_t>(static_cast<int32_t>(s)) << 16);
+                }
+                playing_now = true;
+            } else {
+                memset(tx_buf, 0, kBlockSamples * sizeof(int32_t));
             }
-            g_synth.active = false;  // Silence idle chirp while speaking TTS
-            playing_now    = true;
+            g_synth.active = false;
         } else {
             playing_now = g_synth.active && (gain > 0.001f);
             renderSynthBlock(tx_buf, kBlockSamples, gain);
@@ -517,8 +527,12 @@ bool start() {
         // 4096 B = 128 ms of 16 kHz mono 16-bit PCM (trigger level = 512 B = 16 ms)
         g_voice_sb = xStreamBufferCreate(4096, 512);
     }
-    g_tts_ring.init();
-    g_mic_ring.init();
+    const bool tts_ok = g_tts_ring.init();
+    const bool mic_ok = g_mic_ring.init();
+    g_bridge_ready.store(tts_ok && mic_ok);
+    if (!tts_ok || !mic_ok) {
+        Serial.println("[WARN] PSRAM audio bridge ring alloc failed; /api/tts and /api/mic disabled.");
+    }
 
     const BaseType_t ok = xTaskCreatePinnedToCore(
         audioFullDuplexTask, "AudioFullDuplex", 6144, nullptr, 5, nullptr, 0);
@@ -566,22 +580,30 @@ size_t readVoicePcm(void* out_buf, size_t target_bytes, uint32_t timeout_ms) {
     return collected;
 }
 
+bool isAudioBridgeReady() {
+    return g_bridge_ready.load();
+}
+
 size_t writeTtsPcm(const int16_t* samples, size_t count) {
-    return g_tts_ring.write(samples, count);
+    return g_bridge_ready.load() ? g_tts_ring.write(samples, count) : 0u;
 }
 
 void clearTtsPcm() {
-    g_tts_ring.clear();
+    g_tts_clear_req.store(true);
 }
 
 void setMicStreamEnabled(bool enabled) {
     if (enabled && !g_mic_stream_on.load()) {
-        g_mic_ring.clear();
+        g_mic_clear_req.store(true);
     }
     g_mic_stream_on.store(enabled);
 }
 
 size_t readMicStreamPcm(int16_t* out_samples, size_t max_count) {
+    if (!g_bridge_ready.load()) return 0u;
+    if (g_mic_clear_req.exchange(false)) {
+        g_mic_ring.clear();
+    }
     return g_mic_ring.read(out_samples, max_count);
 }
 

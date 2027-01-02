@@ -147,7 +147,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 
 ## Firmware and flashing
 
-The ESP32-S3 firmware (`v1.4`) lives in [`firmware/`](firmware/) and builds with PlatformIO (`pioarduino` / ESP-IDF 5.3). It splits work across both cores so networking and AI never stall driving or expressions: Core 1 runs the 100 Hz safety and motor loop, 60 Hz display renderer, and 50 Hz behavior brain, while Core 0 handles Wi-Fi, BLE, HTTP/WebSocket servers, ESP-SR voice recognition, and TFLite Micro person detection. It builds cleanly at 29.3% RAM and 63.2% flash, and passes 38/38 native C++ host-simulation checks in `firmware/sim/` (motor, safety sensors, IMU, auth, protocol, renderer, and concurrency modules linked; audio, camera, and BLE stubbed).
+The ESP32-S3 firmware (`v1.4`) lives in [`firmware/`](firmware/) and builds with PlatformIO (`pioarduino` / ESP-IDF 5.3). It splits work across both cores so networking and AI never stall driving or expressions: Core 1 runs the 100 Hz safety and motor loop, 60 Hz display renderer, and 50 Hz behavior brain, while Core 0 handles Wi-Fi, BLE, HTTP/WebSocket servers, ESP-SR voice recognition, and TFLite Micro person detection. It builds cleanly at 29.3% RAM and 63.2% flash, and passes 39/39 native C++ host-simulation checks in `firmware/sim/` (motor, safety sensors, IMU, auth, protocol, renderer, and concurrency modules linked; audio, camera, and BLE stubbed).
 
 Flash over the `UART` USB-C port with the SPDT power switch turned OFF (no `uploadfs` step is needed):
 

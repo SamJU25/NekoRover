@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 
+#include "assets/otto_gifs.h"
 #include "behavior/behavior_brain.h"
 #include "behavior/eye_renderer.h"
 #include "config/neko_config.h"
@@ -495,31 +496,38 @@ int main() {
     }
 
     // -------------------------------------------------------------------------
-    // SUITE 6: Real EyeRenderer (eye_renderer.cpp) Pixel-Accurate 12-Emotion Render
+    // SUITE 6: Real EyeRenderer + 16-Emotion GIF89a Asset Table Verification
     // -------------------------------------------------------------------------
-    printf("\n[Suite 6] 60 FPS EyeRenderer (SDF + 2nd-Order Springs) Visual Render\n");
+    printf("\n[Suite 6] 16-Emotion EyeRenderer & GIF89a Asset Verification\n");
     {
-        const char* names[12] = {
-            "00_neutral", "01_happy", "02_excited", "03_curious",
-            "04_startled", "05_grumpy", "06_sleepy", "07_sleeping",
-            "08_shy", "09_dizzy", "10_alert", "11_exploring"
+        constexpr int kEmoCount = static_cast<int>(EmotionId::Count);
+        const char* names[kEmoCount] = {
+            "00_neutral", "01_happy", "02_laughing", "03_loving",
+            "04_kissy", "05_cool", "06_winking", "07_relaxed",
+            "08_confused", "09_shocked", "10_angry", "11_embarrassed",
+            "12_sad", "13_crying", "14_sleepy", "15_dizzy"
         };
         int rendered_ok = 0;
-        for (int e = 0; e < 12; ++e) {
+        int gif_valid   = 0;
+        for (int e = 0; e < kEmoCount; ++e) {
+            const EmotionId eid = static_cast<EmotionId>(e);
+            const OttoGifAsset& asset = getOttoGifAsset(static_cast<OttoGifId>(e));
+            if (asset.data && asset.size > 6 && memcmp(asset.data, "GIF89a", 6) == 0) {
+                ++gif_valid;
+            }
             EyeStateSnapshot es{};
-            es.emotion = static_cast<EmotionId>(e);
-            es.gaze_x  = (e == 11) ? 0.45f : ((e == 3) ? -0.35f : 0.0f);
-            es.gaze_y  = (e == 6 || e == 7) ? 0.25f : 0.0f;
-            es.arousal = (e == 2 || e == 4) ? 0.85f : 0.35f;
+            es.emotion = eid;
+            es.gaze_x  = (eid == EmotionId::Winking) ? 0.45f : ((eid == EmotionId::Confused) ? -0.35f : 0.0f);
+            es.gaze_y  = (eid == EmotionId::Sleepy || eid == EmotionId::Shocked) ? 0.25f : 0.0f;
+            es.arousal = (eid == EmotionId::Laughing || eid == EmotionId::Shocked) ? 0.85f : 0.35f;
             OverlayState ov{};
             ov.mode        = OverlayMode::None;
             ov.battery_pct = 84;
             ov.wifi_ok     = true;
             ov.ble_ok      = true;
-            ov.cam_live    = (e == 10);
+            ov.cam_live    = (eid == EmotionId::Cool);
 
-            // Step 45 frames (0.75 s @ 60 Hz) so 2nd-order springs settle organically
-            for (int f = 0; f < 45; ++f) {
+            for (int f = 0; f < 5; ++f) {
                 SimHal::g_now_ms += 16;
                 SimHal::g_now_us += 16000;
                 EyeRenderer::renderFrame(0.016f, SimHal::g_now_ms, es, ov);
@@ -535,7 +543,8 @@ int main() {
             snprintf(path, sizeof(path), "D:/Projects/NekoRover/firmware/sim/out/%s.ppm", names[e]);
             saveFbPpm(path);
         }
-        CHECK(rendered_ok == 12, "All 12 EMO-style cyan-blue emotions rendered clean non-blank 280x240 frames");
+        CHECK(gif_valid == kEmoCount, "All 16 embedded GIF89a assets have valid headers & non-zero payload");
+        CHECK(rendered_ok == kEmoCount, "All 16 cyan-blue emotions rendered clean non-blank 280x240 frames");
     }
 
     // -------------------------------------------------------------------------

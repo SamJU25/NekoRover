@@ -143,7 +143,10 @@ void behaviorBrainTask(void* /*param*/) {
         return false;
     };
 
-    // Wake-up greeting chirp
+    bool          voice_listening = false;
+
+    // Wake-up greeting smile + chirp
+    setEmoHold(EmotionId::Happy, 2000u, millis());
     AudioFullDuplex::playCue(AudioCueId::WakeChirp, 1.0f);
 
     while (true) {
@@ -154,8 +157,9 @@ void behaviorBrainTask(void* /*param*/) {
 
         // 1. Apply external mode / emotion commands (from Web/BLE)
         if (g_ext.mode_dirty.exchange(false)) {
-            mood.mode = static_cast<PetMode>(g_ext.mode_req.load());
-            prim.type = PrimitiveType::None;
+            voice_listening = false;
+            mood.mode       = static_cast<PetMode>(g_ext.mode_req.load());
+            prim.type       = PrimitiveType::None;
             if (mood.mode == PetMode::Follow && !sens.charging &&
                 CameraOv2640::getRequestedMode() == CameraMode::Off) {
                 CameraOv2640::setMode(CameraMode::AutoCv);
@@ -167,13 +171,15 @@ void behaviorBrainTask(void* /*param*/) {
                 slept_from_dark = false;
                 emo_hold_active = false;
                 SafetySensors::setTofSleepMode(true);
-                mood.emotion = EmotionId::SleepingSnoring;
+                mood.emotion = EmotionId::Sleepy;
                 LedBar::setPattern(LedPattern::Breath, 0, 80, 180, 24);
             } else if (is_sleeping) {
                 is_sleeping     = false;
                 slept_from_dark = false;
                 SafetySensors::setTofSleepMode(false);
+                setEmoHold(EmotionId::Happy, 2200u, now_ms);
                 AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng));
+                LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
             }
         }
         if (g_ext.emo_dirty.exchange(false)) {
@@ -199,13 +205,17 @@ void behaviorBrainTask(void* /*param*/) {
 
         // Rising-edge USB-C Charging plug-in -> joyful Happy greeting, then cozy Relaxed!
         if (sens.charging && !was_charging) {
-            prim.type   = PrimitiveType::None;
-            is_sleeping = false;
+            voice_listening = false;
+            prim.type       = PrimitiveType::None;
+            is_sleeping     = false;
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
             setEmoHold(EmotionId::Happy, 3200u, now_ms);
             AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
             LedBar::setPattern(LedPattern::Breath, 0, 255, 160, 62);
+        } else if (!sens.charging && was_charging && !is_flipped && !in_air_lifted) {
+            setEmoHold(EmotionId::Happy, 1500u, now_ms);
+            LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
         }
         was_charging = sens.charging;
 
@@ -220,6 +230,7 @@ void behaviorBrainTask(void* /*param*/) {
         // 3. Process Tier-0 Safety Events (highest priority emotion & sound reaction)
         SafetyEvent sev{};
         while (EventQueues::recvSafety(sev)) {
+            voice_listening   = false;
             prim.type         = PrimitiveType::None;
             is_sleeping       = false;
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
@@ -314,6 +325,13 @@ void behaviorBrainTask(void* /*param*/) {
         // 4. Process Tier-1 Touch Events (TTP223 roof gestures)
         TouchEvent tev{};
         while (EventQueues::recvTouch(tev)) {
+            voice_listening = false;
+            // Ignore roof pet-touch gestures while upside-down (roof rests directly on desk!)
+            if (is_flipped && (tev.type == TouchEventType::Tap || tev.type == TouchEventType::Pet ||
+                               tev.type == TouchEventType::CuddleStart || tev.type == TouchEventType::CuddleEnd ||
+                               tev.type == TouchEventType::GrumpyPoke)) {
+                continue;
+            }
             mood.boredom = clamp01(mood.boredom - 0.45f);
             const bool gentle_touch = (tev.type == TouchEventType::Pet || tev.type == TouchEventType::CuddleStart ||
                                        tev.type == TouchEventType::CuddleEnd);
@@ -460,7 +478,8 @@ void behaviorBrainTask(void* /*param*/) {
                 continue;  // Tier-0 cliff/obstacle/stall reflex has absolute priority!
             }
             if (vev.cmd == VoiceCmdId::WakeWord) {
-                is_sleeping = false;
+                is_sleeping     = false;
+                voice_listening = true;
                 if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
                 SafetySensors::setTofSleepMode(false);
                 prim.type    = PrimitiveType::None;
@@ -472,13 +491,15 @@ void behaviorBrainTask(void* /*param*/) {
                 continue;
             }
             if (vev.cmd == VoiceCmdId::Timeout) {
-                if (mood.emotion == EmotionId::Happy) {
+                if (voice_listening) {
+                    voice_listening = false;
                     setEmoHold(EmotionId::Confused, 1400u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::CuriousWarble, 0.92f);
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 58);
                 }
                 continue;
             }
+            voice_listening = false;
 
             ++pending_voice_cmds;
             last_vad_ms  = now_ms;
@@ -610,8 +631,8 @@ void behaviorBrainTask(void* /*param*/) {
                 case VoiceCmdId::Explore:
                     mood.mode       = PetMode::Auto;
                     mood.trait_bold = clamp01(mood.trait_bold + 0.025f);
-                    setEmoHold(EmotionId::Confused, 2400u, now_ms);
-                    AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
+                    setEmoHold(EmotionId::Winking, 2400u, now_ms);
+                    AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng));
                     LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 72);
                     if (can_move) prim = {PrimitiveType::ScanDesk, now_ms, 2200u, 1, 0.45f};
                     break;
@@ -768,7 +789,7 @@ void behaviorBrainTask(void* /*param*/) {
                 mood.emotion = EmotionId::Crying;
             }
         } else if (in_air_lifted) {
-            gaze_y = 1.0f;
+            gaze_y = cuddling ? 0.0f : 1.0f;
             if (emoHoldExpired(now_ms)) {
                 mood.emotion = cuddling ? EmotionId::Relaxed : EmotionId::Embarrassed;
             }
@@ -992,6 +1013,7 @@ void behaviorBrainTask(void* /*param*/) {
                 if (!is_sleeping && should_sleep) {
                     is_sleeping     = true;
                     slept_from_dark = dark_sleep;
+                    emo_hold_active = false;
                     mood.emotion    = EmotionId::Sleepy;
                     SafetySensors::setTofSleepMode(true);
                     AudioFullDuplex::playCue(AudioCueId::SleepyYawn, randJitter(rng));
@@ -1030,7 +1052,7 @@ void behaviorBrainTask(void* /*param*/) {
                             LedBar::setPattern(LedPattern::Breath, 0, 160, 255, 56);
                             prim = {PrimitiveType::BegAttention, now_ms, 1800u, d, 0.35f};
                         } else if (habit == 0u) {
-                            setEmoHold(EmotionId::Confused, 2400u, now_ms);
+                            setEmoHold(EmotionId::Neutral, 2400u, now_ms);
                             AudioFullDuplex::playCue(AudioCueId::CuriousWarble, randJitter(rng));
                             LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 68);
                             prim = {PrimitiveType::ScanDesk, now_ms, 2200u, d, 0.45f};

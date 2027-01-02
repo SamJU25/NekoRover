@@ -62,7 +62,7 @@ const char* emotionName(EmotionId e) {
 
 EmotionId parseEmotion(const char* name) {
     if (!name) return EmotionId::Neutral;
-    if (strcmp(name, "happy") == 0 || strcmp(name, "delicious") == 0) return EmotionId::Happy;
+    if (strcmp(name, "happy") == 0 || strcmp(name, "delicious") == 0 || strcmp(name, "alert") == 0) return EmotionId::Happy;
     if (strcmp(name, "laughing") == 0 || strcmp(name, "excited") == 0 || strcmp(name, "funny") == 0) return EmotionId::Laughing;
     if (strcmp(name, "loving") == 0 || strcmp(name, "shy") == 0 || strcmp(name, "love") == 0) return EmotionId::Loving;
     if (strcmp(name, "kissy") == 0)       return EmotionId::Kissy;
@@ -71,7 +71,7 @@ EmotionId parseEmotion(const char* name) {
     if (strcmp(name, "relaxed") == 0)     return EmotionId::Relaxed;
     if (strcmp(name, "confused") == 0 || strcmp(name, "thinking") == 0 || strcmp(name, "curious") == 0) return EmotionId::Confused;
     if (strcmp(name, "dizzy") == 0)       return EmotionId::Dizzy;
-    if (strcmp(name, "shocked") == 0 || strcmp(name, "startled") == 0 || strcmp(name, "surprised") == 0 || strcmp(name, "alert") == 0) return EmotionId::Shocked;
+    if (strcmp(name, "shocked") == 0 || strcmp(name, "startled") == 0 || strcmp(name, "surprised") == 0) return EmotionId::Shocked;
     if (strcmp(name, "angry") == 0 || strcmp(name, "grumpy") == 0)     return EmotionId::Angry;
     if (strcmp(name, "embarrassed") == 0) return EmotionId::Embarrassed;
     if (strcmp(name, "sad") == 0)         return EmotionId::Sad;

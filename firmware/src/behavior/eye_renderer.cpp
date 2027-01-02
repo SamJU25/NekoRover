@@ -286,13 +286,15 @@ void gifDrawToPsramCb(GIFDRAW* pDraw) {
         for (int x = 0; x < w; ++x) {
             if (s[x] == transp) continue;
             const uint16_t raw = pal[s[x]];
-            const uint8_t  lum = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
+            const uint8_t  g6  = static_cast<uint8_t>((raw >> 5) & 0x3Fu);
+            const uint8_t  lum = static_cast<uint8_t>((g6 << 2) | (g6 >> 4));
             dst[x]             = g_blue_lut_sw[lum];
         }
     } else {
         for (int x = 0; x < w; ++x) {
             const uint16_t raw = pal[s[x]];
-            const uint8_t  lum = static_cast<uint8_t>(((raw >> 5) & 0x3Fu) << 2);
+            const uint8_t  g6  = static_cast<uint8_t>((raw >> 5) & 0x3Fu);
+            const uint8_t  lum = static_cast<uint8_t>((g6 << 2) | (g6 >> 4));
             dst[x]             = g_blue_lut_sw[lum];
         }
     }
@@ -482,14 +484,16 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
 
     // 4. Live Gaze Rules (EMO-accurate):
     //    - Idle Left/Center/Right glances ONLY during Neutral!
-    //    - Turn gaze (gaze_x) during driving/turning (Neutral, Cool, Happy, Confused, Angry)
-    //    - Look-down gaze (gaze_y > 0.5) when picked up in air or peeking at a cliff
+    //    - Turn gaze (gaze_x) during driving/turning/wave (Neutral, Cool, Happy, Winking, Confused, Angry)
+    //    - Look-down gaze (gaze_y > 0.15) when lifted/cliff, EXCEPT centered affectionate/dizzy/relaxed faces
     //    - All other expressive animations stay cleanly centered at (0, 0) so they never look awkward!
     const bool is_neutral   = (eye.emotion == EmotionId::Neutral);
     const bool allow_turn_x = is_neutral || (eye.emotion == EmotionId::Cool) ||
-                              (eye.emotion == EmotionId::Happy) || (eye.emotion == EmotionId::Confused) ||
-                              (eye.emotion == EmotionId::Angry);
-    const bool allow_gaze_y = (fabsf(eye.gaze_y) > 0.15f);
+                              (eye.emotion == EmotionId::Happy) || (eye.emotion == EmotionId::Winking) ||
+                              (eye.emotion == EmotionId::Confused) || (eye.emotion == EmotionId::Angry);
+    const bool lock_center_y = (eye.emotion == EmotionId::Loving) || (eye.emotion == EmotionId::Kissy) ||
+                               (eye.emotion == EmotionId::Relaxed) || (eye.emotion == EmotionId::Dizzy);
+    const bool allow_gaze_y = !lock_center_y && (fabsf(eye.gaze_y) > 0.15f);
 
     if (is_neutral && static_cast<int32_t>(now_ms - g_next_sacc_ms) >= 0) {
         g_sacc_rng ^= g_sacc_rng << 13;
@@ -533,8 +537,15 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     blitPsramCanvasDma(draw_dx, draw_dy, scale_y);
 #else
     auto& tft = Display::gfx();
-    tft.fillRect(50, 70, 60, 70, swap16(g_blue_lut_sw[230]));
-    tft.fillRect(170, 70, 60, 70, swap16(g_blue_lut_sw[230]));
+    tft.fillRect(Display::kEyeBandX, Display::kEyeBandY, Display::kEyeBandW, Display::kEyeBandH, 0x0000);
+    const uint8_t idx = static_cast<uint8_t>(eye.emotion);
+    if (idx < static_cast<uint8_t>(EmotionId::Count)) {
+        const OttoGifAsset& asset = getOttoGifAsset(static_cast<OttoGifId>(idx));
+        if (asset.data && asset.size > 6 && memcmp(asset.data, "GIF89a", 6) == 0) {
+            tft.fillRect(50, 70, 60, 70, swap16(g_blue_lut_sw[255]));
+            tft.fillRect(170, 70, 60, 70, swap16(g_blue_lut_sw[255]));
+        }
+    }
 #endif
 
     // 5. Low-rate Top HUD update (2 Hz max)

@@ -177,7 +177,7 @@
     <div class="card">
       <h3>Pet Interactions &amp; Sensors</h3>
       <div class="btn-grid">
-        <button id="tTap">Roof Tap (Curious)</button>
+        <button id="tTap">Roof Tap (Happy)</button>
         <button id="tPet">Pet ×2 (Purr ♥)</button>
         <button id="tCuddle">Cuddle (Love ♥♥)</button>
         <button id="tPoke">Poke (Grumpy 💢)</button>
@@ -603,14 +603,14 @@ function renderEyeCanvas(dt, nowMs, state) {
 
   const emo = animCurEmo;
 
-  // Clean Gaze Rules:
+  // Clean Gaze Rules (1:1 parity with firmware eye_renderer.cpp):
   // - Idle Left/Center/Right glances ONLY during 'neutral'
-  // - Turn gaze (gazeX) during driving/turning ('neutral','cool','happy','confused','angry')
-  // - Look-down gaze (gazeY > 0.5) when picked up in air or peeking at a cliff
-  // - All expressive animations stay centered at (0, 0) so they never look awkward!
+  // - Turn gaze (gazeX) during driving/turning/wave ('neutral','cool','happy','winking','confused','angry')
+  // - Look-down gaze (gazeY > 0.15) when lifted/cliff, EXCEPT centered affectionate/dizzy/relaxed faces
   const isNeutral = (emo === 'neutral');
-  const allowTurnX = isNeutral || emo === 'cool' || emo === 'happy' || emo === 'confused' || emo === 'angry';
-  const allowGazeY = Math.abs(state.gazeY || 0) > 0.15;
+  const allowTurnX = isNeutral || emo === 'cool' || emo === 'happy' || emo === 'winking' || emo === 'confused' || emo === 'angry';
+  const lockCenterY = emo === 'loving' || emo === 'kissy' || emo === 'relaxed' || emo === 'dizzy';
+  const allowGazeY = !lockCenterY && Math.abs(state.gazeY || 0) > 0.15;
 
   if (isNeutral && nowMs > nextSaccMs) {
     nextSaccMs = nowMs + 1600 + Math.random() * 1900;
@@ -661,7 +661,7 @@ function renderEyeCanvas(dt, nowMs, state) {
         }
       }
     } else if (meta.mode === 'loop') {
-      // Seamless loops (dizzy, sleepy, crying, loving, laughing) -> ZERO freeze!
+      // Seamless loops (dizzy, sleepy, crying, loving, laughing, shocked) -> ZERO freeze!
       const elapsedSec = Math.max(0, (nowMs - animStartMs) / 1000);
       frameIdx = Math.floor(elapsedSec * fps) % meta.frames;
     } else {
@@ -673,7 +673,7 @@ function renderEyeCanvas(dt, nowMs, state) {
 
     const fw = meta.fw || 164;
     const fh = meta.fh || 140;
-    const breathY = Math.sin(nowMs * 0.0028) * 2.0;
+    const breathY = isNeutral ? Math.sin(nowMs * 0.0028) * 2.0 : 0.0;
     const gxOff = Math.round(smoothGx);
     // Match firmware [-6, 14] vertical range so high-arousal kickY pop & smooth breathing work cleanly!
     const gyOff = Math.max(-6, Math.min(14, Math.round(smoothGy + breathY + kickY)));
@@ -681,7 +681,12 @@ function renderEyeCanvas(dt, nowMs, state) {
     const dh = Math.round(202 * scaleY);
     const dx = Math.round(140 - dw / 2 + gxOff);
     const dy = Math.round(135 - dh / 2 + gyOff);
-    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, dx, Math.max(24, dy), dw, dh);
+    eyeCtx.save();
+    eyeCtx.beginPath();
+    eyeCtx.rect(0, 26, 280, 214);
+    eyeCtx.clip();
+    eyeCtx.drawImage(img, frameIdx * fw, 0, fw, fh, dx, dy, dw, dh);
+    eyeCtx.restore();
   }
 
   // Rounded-corner-safe Top HUD (always crisp on top of black top margin)
@@ -699,7 +704,7 @@ function renderEyeCanvas(dt, nowMs, state) {
     eyeCtx.fillStyle = '#4f9dff';
     eyeCtx.beginPath(); eyeCtx.arc(62, 16, 3, 0, Math.PI * 2); eyeCtx.fill();
   }
-  const bcol = state.soc <= 10 ? '#ff4d5a' : (state.soc <= 20 ? '#ffb020' : '#00e5ff');
+  const bcol = state.charging ? '#2ee59d' : (state.soc <= 10 ? '#ff4d5a' : (state.soc <= 20 ? '#ffb020' : '#00e5ff'));
   eyeCtx.fillStyle = '#9ab0c4';
   eyeCtx.font = '11px "IBM Plex Mono", monospace';
   eyeCtx.textAlign = 'right';
@@ -708,6 +713,12 @@ function renderEyeCanvas(dt, nowMs, state) {
   eyeCtx.strokeRect(206, 10, 24, 12);
   eyeCtx.fillStyle = bcol;
   eyeCtx.fillRect(208, 12, Math.max(2, Math.round(20 * state.soc / 100)), 8);
+  if (state.charging) {
+    eyeCtx.strokeStyle = '#000000'; eyeCtx.lineWidth = 1.6;
+    eyeCtx.beginPath();
+    eyeCtx.moveTo(219, 12); eyeCtx.lineTo(215, 16); eyeCtx.lineTo(220, 16); eyeCtx.lineTo(216, 20);
+    eyeCtx.stroke();
+  }
 }
 
 // =============================================================================
@@ -823,7 +834,7 @@ gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
     obj.castShadow = true;
     obj.receiveShadow = true;
     if (obj.name === 'Eye_Arc_1' || obj.name === 'Eye_Arc_-1') {
-      obj.visible = false;  // Replaced by live animated 22-expression IPS screenMesh!
+      obj.visible = false;  // Replaced by live animated 16-expression IPS screenMesh!
     } else if (obj.name === 'Top_Bar_Diffuser') {
       obj.material = matLed;  // Dynamic glowing WS2812B LED mood bar!
     } else {
@@ -920,7 +931,7 @@ function startHabit(name, dur, now, thought, emo, voiceCue, ledHex = '#00e5ff') 
 }
 
 function pickNextLivingHabit(now) {
-  // Choose organically across all 22 XiaoZhi Otto expressions based on drives & state!
+  // Choose organically across the 16 core expressions based on drives & state!
   if (sim.soc <= 10) {
     startHabit('beg_attention', 2600, now, 'Battery critically low! Please charge me!', 'crying', 'beg', '#ff4d5a');
     return;
@@ -947,14 +958,13 @@ function pickNextLivingHabit(now) {
     startHabit('inspect_object', 2200, now, 'Hmm! What is that in front of me?', 'confused', 'curious', '#00e5ff');
     return;
   }
-  // Trait-weighted habit selection (mirrors firmware BehaviorBrain NVS traits!)
+  // Trait-weighted habit selection (1:1 parity with firmware BehaviorBrain NVS traits!)
   const weighted = [
     ['scan_desk',     0.8 + 1.4 * sim.traitBold],
-    ['zoomie',        0.6 + 1.6 * sim.traitPlayful],
-    ['idle_hum',      0.5 + 1.4 * (1 - sim.energy)],
-    ['cool_pose',     0.6 + 1.2 * sim.traitBold],
+    ['zoomie',        sim.energy > 0.45 ? (0.6 + 1.6 * sim.traitPlayful) : 0.0],
     ['wink_hello',    0.7 + 1.5 * sim.traitCuddly],
-    ['happy_roam',    0.7 + 1.2 * sim.traitPlayful],
+    ['happy_roam',    0.7 + 1.3 * sim.traitBold],
+    ['idle_hum',      0.5 + 1.4 * (1 - sim.energy)],
   ];
   const wTot = weighted.reduce((a, b) => a + b[1], 0);
   let rPick = Math.random() * wTot;
@@ -962,22 +972,19 @@ function pickNextLivingHabit(now) {
   for (const [name, w] of weighted) { if (rPick < w) { pick = name; break; } rPick -= w; }
   switch (pick) {
     case 'scan_desk':
-      startHabit('scan_desk', 2600, now, 'Scanning the desk left and right...', 'confused', 'curious', '#00e5ff');
+      startHabit('scan_desk', 2400, now, 'Scanning the desk left and right...', 'neutral', 'curious', '#00e5ff');
       break;
     case 'zoomie':
-      startHabit('zoomie', 1800, now, 'Playful zoomie spin!!', 'laughing', 'excited', '#00ffcc');
-      break;
-    case 'idle_hum':
-      startHabit('idle_hum', 2000, now, 'Feeling relaxed & humming a tune~', 'relaxed', 'hum', '#00ffc8');
-      break;
-    case 'cool_pose':
-      startHabit('curious_arc', 2000, now, 'Cruising in cool sunglasses mode!', 'cool', 'excited', '#00e5ff');
+      startHabit('zoomie', 1600, now, 'Playful zoomie spin!!', 'cool', 'excited', '#00ffcc');
       break;
     case 'wink_hello':
-      startHabit('happy_wiggle', 1600, now, 'Hey there! *wink*', 'winking', 'happy', '#00ffc8');
+      startHabit('happy_wiggle', 1800, now, 'Hey there! *wink*', 'winking', 'purr', '#00ffc8');
+      break;
+    case 'happy_roam':
+      startHabit('curious_arc', 1800, now, 'Happily exploring the desk!', 'happy', 'excited', '#00e5ff');
       break;
     default:
-      startHabit('curious_arc', 1800, now, 'Happily exploring the desk!', 'happy', null, '#00e5ff');
+      startHabit('idle_hum', 2000, now, 'Feeling relaxed & humming a tune~', 'relaxed', 'yawn', '#00ffc8');
   }
 }
 
@@ -1118,8 +1125,11 @@ function stepSimulation(now) {
             setEmotion('embarrassed', 1400);
             setThought('Phew, dodged that obstacle!');
           } else {
-            setEmotion('angry', 1200); playVoice('grumpy');
-            setThought('Phew... that edge was scary!');
+            const repeatCliff = (sim.lastCliffMs && (now - sim.lastCliffMs) < 15000);
+            sim.lastCliffMs = now;
+            setEmotion(repeatCliff ? 'angry' : 'embarrassed', 1700);
+            if (repeatCliff) playVoice('grumpy');
+            setThought(repeatCliff ? 'Hey! Stop sending me to the edge! 💢' : 'Whoa... that edge was close!');
           }
         }
       }
@@ -1158,9 +1168,9 @@ function stepSimulation(now) {
       } else if (sim.mode === 'dance' && sim.habit === 'none') {
         const beat = Math.floor(now / 300);
         cmdAng = (beat & 1) ? 0.56 : -0.56;
-        sim.gazeX = -cmdAng;
         if (now > sim.emoHoldUntil) {
-          sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : ((beat & 4) ? 'laughing' : 'cool'));
+          const danceEmos = ['laughing', 'cool', 'winking'];
+          sim.emotion = sim.soc <= 10 ? 'crying' : (sim.soc <= 20 ? 'sad' : danceEmos[(beat >> 2) % 3]);
           setThought('Grooving to the beat!');
         }
       } else if (sim.mode === 'follow' && sim.habit === 'none') {
@@ -1251,6 +1261,7 @@ function stepSimulation(now) {
           // Persistent low-battery Sad / Crying baseline (keep Neutral idle for lively glances & blinks!)
           if (sim.soc <= 10) sim.emotion = 'crying';
           else if (sim.soc <= 20) sim.emotion = 'sad';
+          else if (sim.energy < 0.28) sim.emotion = 'relaxed';
           else sim.emotion = 'neutral';
         }
       }
@@ -1406,7 +1417,8 @@ document.getElementById('mReset').onclick = () => {
 
 document.getElementById('tTap').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');
-  startHabit('scan_desk', 1800, performance.now(), 'Oh! Who tapped my roof?', 'happy', 'curious', '#00e5ff');
+  setEmotion('happy', 2200); setLed('#00e5ff', 'BREATH'); playVoice('curious');
+  setThought('Oh! Hi there! *happy tap*');
 };
 document.getElementById('tPet').onclick = () => {
   pokeStreak = 0;  // Petting forgives sulking!
@@ -1456,7 +1468,7 @@ document.getElementById('tPoke').onclick = () => {
 document.getElementById('tClap').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');
   sim.traitPlayful = Math.min(1, sim.traitPlayful + 0.04);
-  startHabit('zoomie', 1800, performance.now(), 'Double clap! Playtime zoomie!!', 'laughing', 'excited', '#00ffcc');
+  startHabit('happy_wiggle', 950, performance.now(), 'Double clap! Happy wiggle!!', 'laughing', 'excited', '#00ffcc');
 };
 document.getElementById('tStartle').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');
@@ -1523,7 +1535,7 @@ document.getElementById('btnChg').onclick = (ev) => {
   ev.target.classList.toggle('active', sim.charging);
   if (sim.charging) {
     if (sim.mode === 'sleep') setMode('auto');
-    setEmotion('happy', 3200); setLed('#00ffc8', 'BREATH'); playVoice('happy', true);
+    setEmotion('happy', 3200); setLed('#00ffc8', 'BREATH'); playVoice('purr', true);
     setThought('Yay! Plugged into USB-C power!');
     addLog('USB-C Charger ON -> Happy -> Cozy Relaxed (motors locked)', 'ev-ok');
   } else {
@@ -1621,7 +1633,12 @@ document.getElementById('vGood').onclick = () => {
   }
 };
 document.getElementById('vSleep').onclick = () => {
-  if (!canVoiceAct() || sim.pickedUp) return;
+  if (!canVoiceAct()) return;
+  if (sim.pickedUp) {
+    setEmotion('embarrassed', 1600); playVoice('curious');
+    setThought('Can\'t sleep while lifted in mid-air!');
+    return;
+  }
   setMode('sleep'); sim.habit = 'none';
   setEmotion('sleepy', 8000); setLed('#0055aa', 'BREATH'); playVoice('yawn');
   setThought('Voice: "Go to sleep" — goodnight...');

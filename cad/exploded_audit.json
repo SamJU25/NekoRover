@@ -1,0 +1,17 @@
+{
+  "part_groups": 33,
+  "exploded_overlaps": 1,
+  "floor_clips": 0,
+  "overlaps": [
+    {
+      "a": "05_internal_deck",
+      "b": "Deck_Screws",
+      "overlap_mm": [
+        55.4,
+        70.0,
+        6.4
+      ]
+    }
+  ],
+  "floor_clip_list": []
+}

@@ -602,19 +602,19 @@ def build_all_realistic_hardware(cfg, mats):
     ]
     out["cam"] = join_parts("INT_OV2640_Camera", ov_p)
 
-    # 9) RBD-3099 VL53L0X Laser ToF mounted behind Bezel_Cam_Win with foam pad
+    # 9) RBD-3099 VL53L0X Laser ToF mounted behind Bezel_Cam_Win with foam pad (X=12.0 clears OV2640 X_max=4.8 by 0.6mm!)
     tof_p = [
-        make_box("tf_mnt", (10.6, cam_y - 2.4 * ny, cam_z - 2.4 * nz), (12.8, 1.0, 9.6), mat=mats["sensor_dark"], rot=cam_rig_rot),
-        make_box("tf_pcb", (10.6, cam_y - 3.6 * ny, cam_z - 3.6 * nz), (13.2, 1.6, 10.4), mat=mats["pcb_purple"], rot=cam_rig_rot, bevel_mm=0.3),
-        make_box("tf_mod", (10.6, cam_y - 2.1 * ny, cam_z - 2.1 * nz), (4.6, 1.5, 2.6), mat=mats["sensor_dark"], rot=cam_rig_rot),
-        make_cyl("tf_e1",  ( 9.5, cam_y - 1.2 * ny, cam_z - 1.2 * nz), 0.72, 0.8, 'Y', 18, mat=mats["lens_blue"], rot=cam_cyl_rot),
-        make_cyl("tf_e2",  (11.7, cam_y - 1.2 * ny, cam_z - 1.2 * nz), 0.72, 0.8, 'Y', 18, mat=mats["lens_blue"], rot=cam_cyl_rot),
-        make_box("tf_ldo", (14.6, cam_y - 2.5 * ny, (cam_z - 3.6 * nz) + 2.2), (2.2, 0.9, 1.6), mat=mats["ic_epoxy"], rot=cam_rig_rot),
-        make_box("tf_hdr", (10.6, cam_y - 4.6 * ny, (cam_z - 3.6 * nz) - 3.8), (11.5, 1.4, 1.6), mat=mats["gold"], rot=cam_rig_rot),
+        make_box("tf_mnt", (12.0, cam_y - 2.4 * ny, cam_z - 2.4 * nz), (12.8, 1.0, 9.6), mat=mats["sensor_dark"], rot=cam_rig_rot),
+        make_box("tf_pcb", (12.0, cam_y - 3.6 * ny, cam_z - 3.6 * nz), (13.2, 1.6, 10.4), mat=mats["pcb_purple"], rot=cam_rig_rot, bevel_mm=0.3),
+        make_box("tf_mod", (12.0, cam_y - 2.1 * ny, cam_z - 2.1 * nz), (4.6, 1.5, 2.6), mat=mats["sensor_dark"], rot=cam_rig_rot),
+        make_cyl("tf_e1",  (10.9, cam_y - 1.2 * ny, cam_z - 1.2 * nz), 0.72, 0.8, 'Y', 18, mat=mats["lens_blue"], rot=cam_cyl_rot),
+        make_cyl("tf_e2",  (13.1, cam_y - 1.2 * ny, cam_z - 1.2 * nz), 0.72, 0.8, 'Y', 18, mat=mats["lens_blue"], rot=cam_cyl_rot),
+        make_box("tf_ldo", (16.0, cam_y - 2.5 * ny, (cam_z - 3.6 * nz) + 2.2), (2.2, 0.9, 1.6), mat=mats["ic_epoxy"], rot=cam_rig_rot),
+        make_box("tf_hdr", (12.0, cam_y - 4.6 * ny, (cam_z - 3.6 * nz) - 3.8), (11.5, 1.4, 1.6), mat=mats["gold"], rot=cam_rig_rot),
     ]
     out["tof"] = join_parts("INT_RBD3099_VL53L0X", tof_p)
-    pins["tof_SCL"] = ( 9.6, cam_y - 5.2 * ny, (cam_z - 3.6 * nz) - 3.8)
-    pins["tof_SDA"] = (11.6, cam_y - 5.2 * ny, (cam_z - 3.6 * nz) - 3.8)
+    pins["tof_SCL"] = (11.0, cam_y - 5.2 * ny, (cam_z - 3.6 * nz) - 3.8)
+    pins["tof_SDA"] = (13.0, cam_y - 5.2 * ny, (cam_z - 3.6 * nz) - 3.8)
 
     # 10) RBD-2789 ESP32-S3-CAM N16R8 seated FLUSH on printed ESP_Wall rails (rail top Z=44.7 -> PCB center Z=45.5!)
     esp_z = 45.5
@@ -846,12 +846,12 @@ def build_all_realistic_hardware(cfg, mats):
     pins["sw_IN"]  = (18.0, 52.6, 49.5)
     pins["sw_OUT"] = (21.0, 52.6, 49.5)
 
-    # 24) 1/4W Axial Resistors seated flat on 05_internal_deck (3x 15kΩ VBAT divider + 1x 220Ω WS2812B data)
+    # 24) 1/4W Axial Resistors seated flat on open rear-right deck bay (3x 15kΩ VBAT divider + 1x 220Ω WS2812B data; clears ESP_Wall_R X<=14.8 & MP1584 Y<=13.1!)
     res_p = [
-        make_resistor_14w("r_vb1", (13.2, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb2", (16.0, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb3", (18.8, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_led", ( 13.2, -14.0, 30.6), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
+        make_resistor_14w("r_vb1", (17.2, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb2", (19.8, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb3", (22.4, 20.5, 30.6), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_led", (25.0, 20.5, 30.6), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
     ]
     out["resistors"] = join_parts("INT_Resistors_15k_220", res_p)
 
@@ -870,7 +870,7 @@ def build_all_realistic_hardware(cfg, mats):
         for side in (-1, 1):
             for dy_m in (-8.2, 8.2):
                 out["deck_screws"].append(make_full_phillips_screw(
-                    f"INT_Deck_M2_Screw_{axle_tag}_{side}_{dy_m}", (side * 26.0, ay + dy_m, 29.7),
+                    f"INT_Deck_M2_Screw_{axle_tag}_{side}_{dy_m}", (side * 26.0, ay + dy_m, 28.8),
                     head_r_mm=1.7, head_h_mm=0.9, shank_r_mm=0.95, shank_l_mm=5.5,
                     axis='Z', sign=1, mat_head=mats["screw_blk"], mat_shank=mats["steel"],
                 ))
@@ -899,15 +899,22 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
         n = len(pts)
         res = []
         for i, p in enumerate(pts):
-            t = i / max(1, n - 1)
-            s = t * t * (3.0 - 2.0 * t)
+            # Keep the first leg (i=0,1 when n>=4) anchored to part A so wires exit sockets cleanly
+            # without slicing back through PCBs, RF shields, or Dupont housings during Explode!
+            if i == 0 or (n >= 4 and i == 1):
+                s = 0.0
+            elif i == n - 1:
+                s = 1.0
+            else:
+                t = (i - 1) / max(1, n - 2) if n >= 4 else i / max(1, n - 1)
+                s = t * t * (3.0 - 2.0 * t)
             res.append(tuple(Vector(p) + da.lerp(db, s)))
         return res
 
     wires = []
 
-    def add_w(name, pts_c, key_a, key_b, r_mm, mkey):
-        wires.append(make_morph_wire_tube(name, pts_c, exp_path(pts_c, key_a, key_b), r_mm, mats[mkey]))
+    def add_w(name, pts_c, key_a, key_b, r_mm, mkey, pts_e=None):
+        wires.append(make_morph_wire_tube(name, pts_c, pts_e if pts_e is not None else exp_path(pts_c, key_a, key_b), r_mm, mats[mkey]))
 
     # 1) 20 mm Kapton FPC Camera Ribbon: OV2640 Camera -> ESP32-S3-CAM FPC latch (clean open front cavity!)
     fpc_c = [(0.0, cam_y - 6.5 * ny, cam_z - 6.5 * nz), (0.0, -30.5, 56.0), (0.0, -25.5, 48.0), (0.0, -19.5, 44.3)]
@@ -918,14 +925,14 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     add_w("INT_W_LiPo_BM", [pins["lipo_BM"], (17.5, 50.2, 31.5), pins["bms_BM"]], "lipo", "bms", 0.50, "wire_yel")
     add_w("INT_W_LiPo_N",  [pins["lipo_B-"], (17.5, 52.6, 26.0), pins["bms_B-"]], "lipo", "bms", 0.65, "wire_blk")
 
-    # 3) BMS P+/P- -> SPDT Switch & USB-C Charger (strictly ABOVE LiPo Z=43.5 & THROUGH Batt_Wire_Notch!)
+    # 3) BMS P+/P- -> SPDT Switch & USB-C Charger (strictly ABOVE LiPo Z=43.5 & BEHIND deck Y>41.5!)
     add_w("INT_W_BMS_Sw",   [pins["bms_P+"], (23.0, 50.5, 42.5), (19.0, 52.0, 46.5), pins["sw_IN"]], "bms", "sw", 0.65, "wire_red")
     add_w("INT_W_BMS_ChgP", [pins["bms_P+"], (20.0, 44.5, 43.2), (-17.0, 44.5, 43.2), (-20.0, 26.0, 46.0), pins["chg_B+"]], "bms", "chg", 0.58, "wire_red")
-    add_w("INT_W_BMS_ChgN", [pins["bms_P-"], (22.0, 42.0, 24.5), (16.5, 39.2, 26.5), (-35.5, 38.0, 34.0), (-35.5, 22.0, 46.0), pins["chg_B-"]], "bms", "chg", 0.58, "wire_blk")
+    add_w("INT_W_BMS_ChgN", [pins["bms_P-"], (22.0, 43.0, 26.5), (16.5, 42.0, 35.0), (-35.5, 42.0, 36.5), (-35.5, 22.0, 46.0), pins["chg_B-"]], "bms", "chg", 0.58, "wire_blk")
 
-    # 4) SPDT Switch OUT -> MP1584EN IN+ -> DRV8833 VM (routed OUTSIDE ESP_Wall & BEHIND cap!)
+    # 4) SPDT Switch OUT -> MP1584EN IN+ -> DRV8833 VM (routed OVER ESP32 USB-C at Z=51.8, cleanly below Speaker Z=55.8!)
     add_w("INT_W_Sw_Buck",  [pins["sw_OUT"], (34.8, 48.0, 46.5), (34.8, 14.0, 35.0), pins["mp_IN+"]], "sw", "mp", 0.65, "wire_red")
-    add_w("INT_W_Buck_Drv", [pins["mp_IN+"], (31.0, 18.0, 34.0), (17.0, 27.5, 34.0), (17.0, 27.5, 48.5), (-17.0, 27.5, 48.5), (-31.0, 16.0, 36.0), pins["drv_VM"]], "mp", "drv", 0.62, "wire_red")
+    add_w("INT_W_Buck_Drv", [pins["mp_IN+"], (31.0, 18.0, 34.0), (17.0, 27.5, 34.0), (17.0, 27.5, 51.8), (-17.0, 27.5, 51.8), (-31.0, 16.0, 36.0), pins["drv_VM"]], "mp", "drv", 0.62, "wire_red")
 
     # 5) 5V Buck OUT+ -> 1000uF Cap+ -> ESP32 5V (OVER ESP_Clip!) & MPU6050 VCC & MAX98357A VIN
     p_5v = esp_pin_xyz("5V")
@@ -973,7 +980,7 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     ):
         p0 = esp_pin_xyz(gname)
         tp = pins[tpin]
-        add_w(f"INT_W_{gname}_tft", [p0, (p0[0], p0[1], 52.0), (x_lane, -28.5, 51.5), (x_lane, -31.0, 38.0), tp], "esp32", "disp", 0.42, col)
+        add_w(f"INT_W_{gname}_tft", [p0, (p0[0], p0[1], 53.5), (p0[0], -28.5, 53.5), (x_lane, -29.5, 48.0), (x_lane, -31.0, 38.0), tp], "esp32", "disp", 0.42, col)
 
     # 10) Full-Duplex I2S Audio (EXACT GPIO 21 LRC, GPIO 47 BCLK, GPIO 40 DIN -> OVER ESP32 -> left wing MAX98357A!)
     for gname, apin, z_arch, col in (
@@ -989,11 +996,18 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     add_w("INT_W_Spk_R", [pins["amp_SPK+"], (-26.4, -31.2, 34.0), (-35.8, -30.0, 35.0), (-35.8, 12.0, 51.0), pins["spk_+"]], "amp", "spk", 0.54, "wire_red")
     add_w("INT_W_Spk_B", [pins["amp_SPK-"], (-22.6, -31.8, 34.0), (-34.6, -30.8, 34.5), (-34.6, 14.0, 50.5), pins["spk_-"]], "amp", "spk", 0.54, "wire_blk")
 
-    # 12) 4x N20 Motor Leads (DRV8833 AOUT/BOUT -> off outer deck edge X=-34.8 down to Z=23.4 -> neatly into N20 rear tabs! ZERO deck-wall clash!)
-    add_w("INT_W_MFL", [pins["drv_AOUT1"], (-34.8, -4.5, 34.4), (-34.8, -14.0, 25.0), (-11.5, -14.0, 23.4), pins["n20_F_L_+"]], "drv", "n20_L", 0.48, "wire_red")
-    add_w("INT_W_MRL", [pins["drv_AOUT2"], (-34.8, -2.0, 34.4), (-34.8,  16.0, 25.0), (-11.5,  16.0, 23.4), pins["n20_R_L_-"]], "drv", "n20_L", 0.48, "wire_blk")
-    add_w("INT_W_MFR", [pins["drv_BOUT1"], (-34.8,  3.1, 34.4), (-34.8, -15.5, 24.5), ( 10.5, -15.5, 23.4), pins["n20_F_R_+"]], "drv", "n20_R", 0.48, "wire_red")
-    add_w("INT_W_MRR", [pins["drv_BOUT2"], (-34.8,  0.5, 34.4), (-34.8,  17.5, 24.5), ( 10.5,  17.5, 23.4), pins["n20_R_R_-"]], "drv", "n20_R", 0.48, "wire_blk")
+    # 12) 4x N20 Motor Leads (explicit exploded waypoints pass strictly OUTSIDE deck X=-38 and BELOW deck plate Z=48.0!)
+    def pt_exp(p, key):
+        return tuple(Vector(p) + d(key))
+
+    add_w("INT_W_MFL", [pins["drv_AOUT1"], (-34.8, -4.5, 34.4), (-34.8, -14.0, 25.0), (-11.5, -14.0, 23.4), pins["n20_F_L_+"]], "drv", "n20_L", 0.48, "wire_red",
+          pts_e=[pt_exp(pins["drv_AOUT1"], "drv"), (-39.5, -4.5, 86.0), (-41.5, -14.0, 50.0), (-44.0, -14.0, 38.0), pt_exp(pins["n20_F_L_+"], "n20_L")])
+    add_w("INT_W_MRL", [pins["drv_AOUT2"], (-34.8, -2.0, 34.4), (-34.8,  16.0, 25.0), (-11.5,  16.0, 23.4), pins["n20_R_L_-"]], "drv", "n20_L", 0.48, "wire_blk",
+          pts_e=[pt_exp(pins["drv_AOUT2"], "drv"), (-39.5, -2.0, 86.0), (-41.5,  16.0, 50.0), (-44.0,  16.0, 38.0), pt_exp(pins["n20_R_L_-"], "n20_L")])
+    add_w("INT_W_MFR", [pins["drv_BOUT1"], (-34.8,  3.1, 34.4), (-34.8, -15.5, 24.5), ( 10.5, -15.5, 23.4), pins["n20_F_R_+"]], "drv", "n20_R", 0.48, "wire_red",
+          pts_e=[pt_exp(pins["drv_BOUT1"], "drv"), (-39.5,  3.1, 86.0), (-39.5, -15.5, 48.0), ( 40.0, -15.5, 48.0), pt_exp(pins["n20_F_R_+"], "n20_R")])
+    add_w("INT_W_MRR", [pins["drv_BOUT2"], (-34.8,  0.5, 34.4), (-34.8,  17.5, 24.5), ( 10.5,  17.5, 23.4), pins["n20_R_R_-"]], "drv", "n20_R", 0.48, "wire_blk",
+          pts_e=[pt_exp(pins["drv_BOUT2"], "drv"), (-39.5,  0.5, 86.0), (-39.5,  17.5, 48.0), ( 40.0,  17.5, 48.0), pt_exp(pins["n20_R_R_-"], "n20_R")])
 
     # 13) Roof Sensor Harness (EXACT GPIO 3 INMP441 SD, GPIO 14 TTP223 I/O, GPIO 48 WS2812B DIN -> open front-upper air bay!)
     p_g3, p_g14, p_g48 = esp_pin_xyz("GPIO3"), esp_pin_xyz("GPIO14"), esp_pin_xyz("GPIO48")
@@ -1001,32 +1015,42 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     add_w("INT_W_TTP_IO", [p_g14, (-12.0, p_g14[1], 53.5), (18.0, -12.6, 56.0), pins["ttp_IO"]], "esp32", "roof", 0.42, "wire_org")
     add_w("INT_W_LED_DI", [p_g48, ( 12.0, p_g48[1], 53.0), (12.0, -20.0, 61.0), pins["led_DIN"]], "esp32", "roof", 0.44, "wire_grn")
 
-    # 14) 2x TCRT5000 Cliff IR Ladder (UP through center Deck_Wire_Slot -> hollow tunnel -> out front -> UP to EXACT GPIO 2!)
+    # 14) 2x TCRT5000 Cliff IR Ladder (UP through center Deck_Wire_Slot at t=0; cleanly IN FRONT of deck Y=-44 at t=1!)
     p_g2 = esp_pin_xyz("GPIO2")
-    add_w("INT_W_CLL", [pins["cliff_L_DO"], (-4.5, 2.2, 26.0), (-4.5, -27.5, 36.0), (15.5, -27.5, 52.0), (15.5, p_g2[1], 52.0), p_g2], "cliff_L", "esp32", 0.42, "wire_org")
-    add_w("INT_W_CLR", [pins["cliff_R_DO"], ( 4.5, 2.2, 26.0), ( 4.5, -27.5, 36.0), (16.5, -27.5, 52.0), (16.5, p_g2[1], 52.0), p_g2], "cliff_R", "esp32", 0.42, "wire_blu")
+    add_w("INT_W_CLL", [pins["cliff_L_DO"], (-4.5, 2.2, 26.0), (-4.5, -27.5, 36.0), (15.5, -27.5, 52.0), (15.5, p_g2[1], 52.0), p_g2], "cliff_L", "esp32", 0.42, "wire_org",
+          pts_e=[pt_exp(pins["cliff_L_DO"], "cliff_L"), (-12.0, -46.0, 42.0), (-12.0, -44.0, 82.0), (15.5, -42.0, 120.0), (15.5, p_g2[1], 120.0), pt_exp(p_g2, "esp32")])
+    add_w("INT_W_CLR", [pins["cliff_R_DO"], ( 4.5, 2.2, 26.0), ( 4.5, -27.5, 36.0), (16.5, -27.5, 52.0), (16.5, p_g2[1], 52.0), p_g2], "cliff_R", "esp32", 0.42, "wire_blu",
+          pts_e=[pt_exp(pins["cliff_R_DO"], "cliff_R"), ( 12.0, -46.0, 42.0), ( 12.0, -44.0, 82.0), (16.5, -42.0, 120.0), (16.5, p_g2[1], 120.0), pt_exp(p_g2, "esp32")])
 
     return wires
 
 
-def audit_wire_clearances(wires):
-    """Mathematically verifies ZERO wire vertices penetrate ESP_Wall_L/R, ESP_Clip_L/R, Speaker, or 1000uF Cap!"""
-    # Forbidden solid boxes in mm: (name, xmin, xmax, ymin, ymax, zmin, zmax)
+def audit_wire_clearances(wires, deltas_mm=None):
+    """Mathematically verifies ZERO wire vertices penetrate solid walls/USB-C/deck/speaker/cap at BOTH Basis (t=0) AND Exploded (t=1)!"""
+    # Forbidden solid boxes in mm at t=0: (name, dkey, xmin, xmax, ymin, ymax, zmin, zmax)
     boxes = [
-        ("ESP_Wall_L", -14.8, -11.2, -25.8,  25.8, 29.4, 44.5),
-        ("ESP_Wall_R",  11.2,  14.8, -25.8,  25.8, 29.4, 44.5),
-        ("ESP_Clip_L", -15.8, -14.6, -25.8,  25.8, 44.2, 46.8),
-        ("ESP_Clip_R",  14.6,  15.8, -25.8,  25.8, 44.2, 46.8),
-        ("Speaker",    -34.5,  34.5,   8.5,  37.5, 55.8, 70.8),
-        ("Cap_1000uF", -10.0,  10.0,  25.0,  37.0, 30.5, 42.5),
+        ("ESP_Wall_L",  "deck",  -14.8, -11.2, -25.8,  25.8, 29.4, 44.5),
+        ("ESP_Wall_R",  "deck",   11.2,  14.8, -25.8,  25.8, 29.4, 44.5),
+        ("ESP_Clip_L",  "deck",  -15.8, -14.6, -25.8,  25.8, 44.2, 46.8),
+        ("ESP_Clip_R",  "deck",   14.6,  15.8, -25.8,  25.8, 44.2, 46.8),
+        ("ESP_RF_Core", "esp32",  -9.0,   9.0, -17.5,  17.0, 44.8, 49.6),
+        ("ESP_USBC_L",  "esp32", -10.8,  -2.2,  22.0,  28.8, 46.3, 49.1),
+        ("ESP_USBC_R",  "esp32",   2.2,  10.8,  22.0,  28.8, 46.3, 49.1),
+        ("Speaker",     "spk",   -34.5,  34.5,   8.5,  37.5, 55.8, 70.8),
+        ("Cap_1000uF",  "cap",   -10.0,  10.0,  25.0,  37.0, 30.5, 42.5),
     ]
     hits = []
-    for w in wires:
-        sk = w.data.shape_keys.key_blocks["Basis"]
-        for v in sk.data:
-            x, y, z = v.co.x / MM, v.co.y / MM, v.co.z / MM
-            for bname, x0, x1, y0, y1, z0, z1 in boxes:
-                if x0 < x < x1 and y0 < y < y1 and z0 < z < z1:
-                    hits.append((w.name, bname, round(x, 1), round(y, 1), round(z, 1)))
-                    break
+    states = [("Basis", False)]
+    if deltas_mm is not None:
+        states.append(("Exploded", True))
+    for sk_name, is_exp in states:
+        for w in wires:
+            sk = w.data.shape_keys.key_blocks[sk_name]
+            for v in sk.data:
+                x, y, z = v.co.x / MM, v.co.y / MM, v.co.z / MM
+                for bname, dkey, x0, x1, y0, y1, z0, z1 in boxes:
+                    dx, dy, dz = deltas_mm[dkey] if (is_exp and deltas_mm) else (0.0, 0.0, 0.0)
+                    if (x0 + dx) < x < (x1 + dx) and (y0 + dy) < y < (y1 + dy) and (z0 + dz) < z < (z1 + dz):
+                        hits.append((sk_name, w.name, bname, round(x, 1), round(y, 1), round(z, 1)))
+                        break
     return hits

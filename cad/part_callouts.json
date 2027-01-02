@@ -118,12 +118,12 @@
       "wiring": "5V\u2190Buck \u00b7 GND\u2190Star \u00b7 Flash via UART USB-C (SW OFF)",
       "closed": [
         -0.0,
-        0.04505,
+        0.0472,
         -0.00025
       ],
       "exploded": [
         -0.0,
-        0.07505,
+        0.0772,
         -0.00025
       ]
     },

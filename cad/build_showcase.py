@@ -392,8 +392,12 @@ D = {
     "wheel_R":  ( 38.0,   0.0,   0.0),
 }
 
-# Build ALL morph-target animated wires from EXACT pin coordinates along collision-free corridors!
+# Build ALL morph-target animated wires from EXACT top-facing pin coordinates along collision-free corridors!
 morph_wires = hwp.build_morph_wires(cfg, mats, D, hw["pins"])
+wire_hits = hwp.audit_wire_clearances(morph_wires)
+with open(os.path.join(CAD_DIR, "wire_audit.json"), "w", encoding="utf-8") as f:
+    json.dump({"wire_count": len(morph_wires), "wall_collisions": len(wire_hits), "hits": wire_hits[:20]}, f, indent=2)
+print(f"WIRE CLEARANCE AUDIT: {len(morph_wires)} wires, {len(wire_hits)} wall collisions")
 
 # ===================== 6. FLATTEN HIERARCHY, APPLY TRANSFORMS & PRESERVE SILKSCREEN UVs =====================
 bpy.context.view_layer.update()

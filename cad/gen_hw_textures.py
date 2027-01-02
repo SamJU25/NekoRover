@@ -124,6 +124,8 @@ def main():
     make_pcb_silk_tex("pcb_tft.png", (20, 56, 128), "1.69\" IPS", "ST7789V 240x280",
                       pins_bot=["GND", "VCC", "SCL", "SDA", "RES", "DC", "CS", "BLK"])
     # Exact 44-pin (2x22) ESP32-S3-CAM N16R8 top silkscreen
+    # Note: In Blender top-view UV (u=X_left->right, v=Y_front->rear, PIL y=0 is top of image = v=1 = rear +Y!)
+    # So draw USB-C UART/OTG at TOP (small PIL y) and 3V3/ANTENNA at BOTTOM (large PIL y) so text reads upright from front!
     img = Image.new("RGB", (512, 1024), (16, 18, 22))
     d = ImageDraw.Draw(img)
     d.rectangle([8, 8, 504, 1016], outline=(210, 216, 224), width=3)
@@ -132,18 +134,17 @@ def main():
     used = {"3V3","RST","3","46","14","5V","GND","1","2","42","41","40","39","38","0","45","48","47","21","20","19"}
     fnt = get_font(20, True)
     for i in range(22):
-        y = 32 + i * 44
-        # Left column
+        # i=0 is Front (-Y -> PIL bottom y=968), i=21 is Rear (+Y -> PIL top y=44)
+        y = 968 - i * 44
         d.ellipse([16, y, 36, y + 20], fill=(215, 175, 62))
         col_l = (0, 220, 245) if left_pins[i] in used else (165, 172, 182)
         d.text((44, y), left_pins[i], fill=col_l, font=fnt)
-        # Right column
         d.ellipse([476, y, 496, y + 20], fill=(215, 175, 62))
         col_r = (0, 220, 245) if right_pins[i] in used else (165, 172, 182)
         d.text((426, y), right_pins[i], fill=col_r, font=fnt)
-    d.text((134, 620), "ESP32-S3-CAM", fill=(225, 230, 238), font=get_font(34, True))
-    d.text((168, 666), "N16R8 · RBD-2789", fill=(160, 170, 184), font=get_font(22, False))
-    d.text((120, 960), "UART          OTG", fill=(225, 230, 238), font=get_font(26, True))
+    d.text((134, 340), "ESP32-S3-CAM", fill=(225, 230, 238), font=get_font(34, True))
+    d.text((168, 386), "N16R8 · RBD-2789", fill=(160, 170, 184), font=get_font(22, False))
+    d.text((114, 18),  "UART          OTG", fill=(225, 230, 238), font=get_font(26, True))
     img.save(os.path.join(OUT_DIR, "pcb_esp32_top.png"))
     print("Generated 11 crisp hardware textures in", OUT_DIR)
 

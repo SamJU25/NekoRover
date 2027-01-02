@@ -562,7 +562,7 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.3 · 24 Parts</div>
+      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.4 · 24 Parts</div>
     </div>
 
     <div class="top-actions">
@@ -618,7 +618,7 @@
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=63"
+    src="cad/neko_rover_web.glb?v=64"
     poster="renders/hero.png"
     alt="NekoRover 4WD v6.3 3D Model with all 24 numbered parts, 13 screws, and exact pin-to-pin wiring"
     camera-controls
@@ -752,7 +752,7 @@
       }
     }
 
-    fetch("cad/part_callouts.json?v=63")
+    fetch("cad/part_callouts.json?v=64")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !Array.isArray(data.parts)) return;

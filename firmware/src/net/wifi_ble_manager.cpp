@@ -39,6 +39,8 @@ std::atomic<bool>     g_ble_authed{false};
 std::atomic<bool>     g_fpv_active{false};
 std::atomic<bool>     g_req_reconnect{false};
 std::atomic<bool>     g_req_pairing{false};
+std::atomic<bool>     g_req_direct_ap{false};
+std::atomic<bool>     g_direct_ap_active{false};
 std::atomic<uint32_t> g_pairing_until_ms{0};
 
 class NekoBleServerCallbacks : public NimBLEServerCallbacks {
@@ -247,11 +249,21 @@ void radioManagerTask(void* /*param*/) {
             const NekoConfig fresh = g_state.config.read();
             NimBLEDevice::setSecurityPasskey(static_cast<uint32_t>(strtoul(fresh.setup_pin_plain, nullptr, 10)));
             startWpa2SoftAp(fresh);
+            g_direct_ap_active.store(true);
             if (!g_ble_connected.load()) NimBLEDevice::startAdvertising();
             g_radio_state.store(static_cast<uint8_t>(RadioState::Provisioning));
         }
 
+        if (g_req_direct_ap.exchange(false)) {
+            const NekoConfig fresh = g_state.config.read();
+            g_pairing_until_ms.store(0u);  // Stay active until user disables Direct Wi-Fi
+            startWpa2SoftAp(fresh);
+            g_direct_ap_active.store(true);
+            g_radio_state.store(static_cast<uint8_t>(RadioState::Provisioning));
+        }
+
         if (g_req_reconnect.exchange(false)) {
+            g_direct_ap_active.store(false);
             const NekoConfig fresh = g_state.config.read();
             if (tryConnectSavedWifi(fresh)) {
                 g_radio_state.store(static_cast<uint8_t>(RadioState::WifiNormal));
@@ -300,6 +312,16 @@ void enterPairingMode(uint32_t duration_ms) {
     g_req_pairing.store(true);
 }
 
+void setDirectAp(bool enable) {
+    if (enable) {
+        g_req_direct_ap.store(true);
+    } else {
+        g_pairing_until_ms.store(0u);
+        g_direct_ap_active.store(false);
+        g_req_reconnect.store(true);
+    }
+}
+
 void requestWifiReconnect() {
     g_req_reconnect.store(true);
 }
@@ -334,6 +356,10 @@ bool isWifiConnected() {
 
 bool isBleConnected() {
     return g_ble_connected.load();
+}
+
+bool isDirectApActive() {
+    return g_direct_ap_active.load();
 }
 
 }  // namespace WifiBleManager

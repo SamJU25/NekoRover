@@ -7,6 +7,7 @@
 #include "drivers/camera_ov2640.h"
 #include "drivers/led_ws2812.h"
 #include "drivers/motor_drv8833.h"
+#include "drivers/voice_commands.h"
 #include "net/wifi_ble_manager.h"
 
 #include <Arduino.h>
@@ -17,6 +18,8 @@
 #include <string.h>
 
 namespace {
+
+constexpr const char* kFwVersion = "1.4.0";
 
 template <typename V>
 int clampJsonInt(const V& v, int lo, int hi, int fallback) {
@@ -291,6 +294,55 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
                 cam_sleep ? "true" : "false",
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024u),
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u)),
+            reply_cap);
+    } else if (strcmp(topic, "pet.mem") == 0 && out_reply && reply_cap > 128) {
+        const char* act = p["action"] | "get";
+        if (strcmp(act, "reset") == 0) {
+            BehaviorBrain::resetPersonality();
+            return clampSnprintf(
+                snprintf(out_reply, reply_cap,
+                         "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true,\"p\":{\"aff\":50,\"play\":50,\"cud\":50,"
+                         "\"bold\":50,\"bond\":0,\"pets\":0,\"voice\":0,\"up_m\":0}}",
+                         id),
+                reply_cap);
+        }
+        const PetMoodSnapshot m = g_state.mood.read();
+        const NekoConfig      c = g_state.config.read();
+        const unsigned aff      = static_cast<unsigned>(m.affection * 100.0f + 0.5f);
+        const unsigned play     = static_cast<unsigned>(m.trait_playful * 100.0f + 0.5f);
+        const unsigned cud      = static_cast<unsigned>(m.trait_cuddly * 100.0f + 0.5f);
+        const unsigned bold     = static_cast<unsigned>(m.trait_bold * 100.0f + 0.5f);
+        const uint8_t  bond     = (c.pet_count >= 45u && m.affection >= 0.78f) ? 2u
+                                : ((c.pet_count >= 12u && m.affection >= 0.55f) ? 1u : 0u);
+        return clampSnprintf(
+            snprintf(out_reply, reply_cap,
+                     "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true,\"p\":{\"aff\":%u,\"play\":%u,\"cud\":%u,"
+                     "\"bold\":%u,\"bond\":%u,\"pets\":%lu,\"voice\":%lu,\"up_m\":%lu}}",
+                     id, aff, play, cud, bold, static_cast<unsigned>(bond),
+                     static_cast<unsigned long>(c.pet_count),
+                     static_cast<unsigned long>(c.voice_cmd_count),
+                     static_cast<unsigned long>(c.uptime_minutes)),
+            reply_cap);
+    } else if (strcmp(topic, "sys.info") == 0 && out_reply && reply_cap > 128) {
+        const bool ap_on = WifiBleManager::isDirectApActive();
+        const String ip  = ap_on ? WiFi.softAPIP().toString()
+                                 : (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String(""));
+        return clampSnprintf(
+            snprintf(out_reply, reply_cap,
+                     "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true,\"p\":{\"fw\":\"%s\",\"board\":\"esp32s3-n16r8\","
+                     "\"up_s\":%lu,\"voice\":%s,\"ap\":%s,\"ip\":\"%s\"}}",
+                     id, kFwVersion, static_cast<unsigned long>(millis() / 1000u),
+                     VoiceCommands::isRunning() ? "true" : "false",
+                     ap_on ? "true" : "false", ip.c_str()),
+            reply_cap);
+    } else if (strcmp(topic, "wifi.ap") == 0 && out_reply && reply_cap > 128) {
+        const bool en = p["en"] | false;
+        WifiBleManager::setDirectAp(en);
+        return clampSnprintf(
+            snprintf(out_reply, reply_cap,
+                     "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true,\"p\":{\"ap\":%s,\"ssid\":\"NekoRover-Setup\","
+                     "\"ip\":\"192.168.4.1\"}}",
+                     id, en ? "true" : "false"),
             reply_cap);
     } else {
         if (id < 0 || !out_reply || reply_cap < 48) return 0;

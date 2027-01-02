@@ -15,6 +15,7 @@ namespace WifiBleManager {
 bool start();
 
 void enterPairingMode(uint32_t duration_ms = 180000u);
+void setDirectAp(bool enable);
 void requestWifiReconnect();
 void notifyFpvStreaming(bool streaming);
 void clearAllBonds();
@@ -22,5 +23,6 @@ void clearAllBonds();
 RadioState getState();
 bool       isWifiConnected();
 bool       isBleConnected();
+bool       isDirectApActive();
 
 }  // namespace WifiBleManager

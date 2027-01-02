@@ -64,6 +64,15 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 
 // Remote Hardware Self-Test (probes ToF, MPU6050 IMU, Cliff ADC, VBAT, OV2640 soft-sleep, RAM/PSRAM)
 {"v":1,"id":10,"t":"sys.selftest","p":{}}
+
+// Personality & Bond Memory Read / Reset ("get" | "reset") -> returns aff/play/cud/bold (0..100), bond (0..2), pets, voice, up_m
+{"v":1,"id":11,"t":"pet.mem","p":{"action":"get"}}
+
+// Firmware Version & System Info -> returns fw, board, up_s, voice, ap, ip
+{"v":1,"id":12,"t":"sys.info","p":{}}
+
+// Toggle Offline Direct Wi-Fi SoftAP ("NekoRover-Setup", 192.168.4.1) over BLE for router-free FPV & Live Audio
+{"v":1,"id":13,"t":"wifi.ap","p":{"en":true}}
 ```
 
 ---
@@ -97,7 +106,8 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 - **Live MJPEG FPV Stream:** `GET http://nekorover.local:81/stream?token=<token>` (shows red `LIVE` dot on NekoRover's screen!)
 - **High-Res Photo Snapshot:** `GET http://nekorover.local/api/capture` (with `Authorization: Bearer <token>`) → `image/jpeg`
 - **Live TTS Speaker Playback:** `POST http://nekorover.local:82/api/tts` (dedicated Port 82 so Port 80 `/ws` driving never stalls! Raw **16 kHz, 16-bit signed mono PCM**, `1..524288 B`, `Authorization: Bearer <token>`).
+- **Continuous Live Audio Stream (Music / Phone Audio Cast):** `WS ws://nekorover.local:82/audio?token=<token>` (dedicated Port 82 binary WebSocket; send **16 kHz, 16-bit signed mono PCM** frames up to `4096 B` continuously with zero 512 KB cap — works on both Home Wi-Fi and Offline Direct Wi-Fi SoftAP `192.168.4.1`).
 - **Live Mic Stream:** `GET http://nekorover.local:82/api/mic?ms=3000` (dedicated Port 82, `500..8000 ms`, `Authorization: Bearer <token>`) → streams raw **16 kHz, 16-bit signed mono PCM** from `INMP441`.
 - **Safe Wireless OTA Update:** `POST http://nekorover.local:82/api/ota` (dedicated Port 82 Media/OTA server so Port 80 `/ws` driving and telemetry never block during upload; clients must POST directly to `:82/api/ota` because cross-port HTTP `307` redirects strip `Authorization` headers. Raw `.bin` body + `Authorization: Bearer <token>`, requires `battery >= 25%` or confirmed charging `>= 7.20 V` + **physical tap on NekoRover's roof within 15 s**).
-- **Query Token Restriction:** `?token=<token>` is accepted **only** on WebSocket (`/ws`) and MJPEG FPV (`:81/stream`). All REST/media/OTA endpoints require `Authorization: Bearer <token>` or `Cookie: neko_sid=<token>`.
+- **Query Token Restriction:** `?token=<token>` is accepted **only** on WebSocket (`/ws`, `:82/audio`) and MJPEG FPV (`:81/stream`). All REST/media/OTA endpoints require `Authorization: Bearer <token>` or `Cookie: neko_sid=<token>`.
 - **USB Serial Bench Console (`115200` baud):** Send any newline-terminated JSON command above over the `UART` USB-C cable for Day-1 calibration and self-testing without Wi-Fi or BLE.

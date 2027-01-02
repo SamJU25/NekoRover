@@ -33,12 +33,18 @@ std::atomic<bool> g_fpv_live{false};
 std::atomic<bool> g_tts_busy{false};
 std::atomic<bool> g_mic_busy{false};
 std::atomic<int>  g_ws_fd{-1};
+std::atomic<int>  g_audio_ws_fd{-1};
 
 void noopFreeCtx(void* /*ctx*/) {}
 
 void onHttpdClose(httpd_handle_t /*hd*/, int sockfd) {
     int expected = sockfd;
     g_ws_fd.compare_exchange_strong(expected, -1);
+}
+
+void onAudioHttpdClose(httpd_handle_t /*hd*/, int sockfd) {
+    int expected = sockfd;
+    g_audio_ws_fd.compare_exchange_strong(expected, -1);
 }
 
 // Runs safely on the Port 80 httpd task thread via httpd_queue_work()
@@ -401,6 +407,61 @@ esp_err_t handleTts(httpd_req_t* req) {
     return ok ? ESP_OK : ESP_FAIL;
 }
 
+// WS :82/audio?token=<token> — Continuous live 16 kHz, 16-bit signed mono PCM audio stream
+// (Live Phone Audio Cast & Local Music playback over Wi-Fi / Direct AP, zero 512 KB cap!)
+esp_err_t handleAudioWs(httpd_req_t* req) {
+    if (req->method == HTTP_GET) {
+        if (!isWsOriginAllowed(req) || !AuthSession::isRequestAuthorized(req, true) ||
+            !AudioFullDuplex::isAudioBridgeReady()) {
+            httpd_ws_frame_t close_pkt{};
+            close_pkt.type = HTTPD_WS_TYPE_CLOSE;
+            httpd_ws_send_frame(req, &close_pkt);
+            return ESP_FAIL;
+        }
+        req->sess_ctx = reinterpret_cast<void*>(static_cast<uintptr_t>(1));
+        req->free_ctx = noopFreeCtx;
+        g_audio_ws_fd.store(httpd_req_to_sockfd(req));
+        return ESP_OK;
+    }
+
+    if (req->sess_ctx == nullptr) {
+        return ESP_FAIL;
+    }
+
+    httpd_ws_frame_t pkt{};
+    if (httpd_ws_recv_frame(req, &pkt, 0) != ESP_OK) {
+        return ESP_FAIL;
+    }
+    if (pkt.type == HTTPD_WS_TYPE_CLOSE) {
+        int expected = httpd_req_to_sockfd(req);
+        g_audio_ws_fd.compare_exchange_strong(expected, -1);
+        return ESP_OK;
+    }
+    if (pkt.len == 0 || pkt.len > 4096u) {
+        return ESP_OK;
+    }
+
+    uint8_t* buf = static_cast<uint8_t*>(
+        heap_caps_malloc(pkt.len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!buf) {
+        return ESP_ERR_NO_MEM;
+    }
+    pkt.payload = buf;
+    const esp_err_t r = httpd_ws_recv_frame(req, &pkt, pkt.len);
+    if (r == ESP_OK && pkt.type == HTTPD_WS_TYPE_BINARY && pkt.len >= sizeof(int16_t)) {
+        const size_t   n_samp = pkt.len / sizeof(int16_t);
+        const int16_t* pcm    = reinterpret_cast<const int16_t*>(buf);
+        size_t         sent   = 0;
+        const uint32_t t0     = millis();
+        while (sent < n_samp && (millis() - t0) < 250u) {
+            sent += AudioFullDuplex::writeTtsPcm(pcm + sent, n_samp - sent);
+            if (sent < n_samp) vTaskDelay(pdMS_TO_TICKS(5));
+        }
+    }
+    heap_caps_free(buf);
+    return r;
+}
+
 // GET :82/api/mic?ms=3000 — Streams live 16 kHz, 16-bit signed mono INMP441 mic PCM (500..8000 ms)!
 esp_err_t handleMic(httpd_req_t* req) {
     addCorsHeaders(req);
@@ -528,6 +589,7 @@ bool start() {
     cfg82.send_wait_timeout  = 4;
     cfg82.recv_wait_timeout  = 4;
     cfg82.lru_purge_enable   = true;
+    cfg82.close_fn           = onAudioHttpdClose;
 
     if (httpd_start(&g_srv_audio, &cfg82) == ESP_OK) {
         const httpd_uri_t media_uris[] = {
@@ -537,6 +599,7 @@ bool start() {
             {"/api/mic", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
             {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
             {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+            {"/audio", HTTP_GET, handleAudioWs, nullptr, true, false, nullptr},
         };
         for (const auto& u : media_uris) {
             httpd_register_uri_handler(g_srv_audio, &u);

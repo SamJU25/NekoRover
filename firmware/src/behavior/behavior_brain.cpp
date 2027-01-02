@@ -52,6 +52,7 @@ struct ExternalCmd {
     std::atomic<float>    teleop_lin{0.0f};
     std::atomic<float>    teleop_ang{0.0f};
     std::atomic<uint32_t> teleop_ms{0};
+    std::atomic<bool>     mem_reset_dirty{false};
 };
 
 ExternalCmd       g_ext;
@@ -197,7 +198,26 @@ void behaviorBrainTask(void* /*param*/) {
         const VisionSnapshot     vis    = g_state.vision.read();
         const AudioSenseSnapshot aud    = g_state.audio_sense.read();
 
-        // 1. Apply external mode / emotion commands (from Web/BLE)
+        // 1. Apply external mode / emotion / personality-reset commands (from Web/BLE)
+        if (g_ext.mem_reset_dirty.exchange(false)) {
+            mood.affection     = 0.50f;
+            mood.trait_playful = 0.50f;
+            mood.trait_cuddly  = 0.50f;
+            mood.trait_bold    = 0.50f;
+            total_pets         = 0u;
+            total_voice        = 0u;
+            pending_pet_count  = 0u;
+            pending_voice_cmds = 0u;
+            NvsStore::updateLive([](NekoConfig& cfg, void*) {
+                cfg.affection       = 0.50f;
+                cfg.trait_playful   = 0.50f;
+                cfg.trait_cuddly    = 0.50f;
+                cfg.trait_bold      = 0.50f;
+                cfg.pet_count       = 0u;
+                cfg.voice_cmd_count = 0u;
+            });
+            force_mem_flush = true;
+        }
         if (g_ext.mode_dirty.exchange(false)) {
             last_interaction_ms = now_ms;
             cancelVoiceListening();
@@ -1364,6 +1384,10 @@ void setTeleopVelocity(float linear, float angular, uint32_t now_ms) {
     g_ext.teleop_lin.store(linear);
     g_ext.teleop_ang.store(angular);
     g_ext.teleop_ms.store(now_ms == 0u ? 1u : now_ms);
+}
+
+void resetPersonality() {
+    g_ext.mem_reset_dirty.store(true);
 }
 
 bool wantsAutoCv() {

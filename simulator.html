@@ -1984,7 +1984,7 @@ const sim = {
   pwmL1: 0, pwmL2: 0, pwmR1: 0, pwmR2: 0, bridgeState: 'Coast',
   cliffL: false, cliffR: false, cliffMv: 300, tofMm: 640,
   reflex: 'none', reflexUntil: 0, reflexDir: 1, reflexCause: 'cliff',
-  habit: 'none', habitStart: bootNow, habitDur: 1800, habitDir: 1, nextHabitAt: bootNow + 2400,
+  habit: 'none', lastHabit: '', habitStart: bootNow, habitDur: 1800, habitDir: 1, nextHabitAt: bootNow + 1800,
   thought: 'Waking up on the desk',
   keys: { w:false, a:false, s:false, d:false },
   driveToCliff: false, handActive: false, mugActive: false, pickedUp: false, liftY: 0, autoSlept: false,
@@ -2096,7 +2096,7 @@ function switchSimMode(target) {
     sim.nextHabitAt = performance.now() + 1400;
     camera.position.set(0.68, 0.62, 0.96);
     controls.target.set(0, 0.03, 0);
-    document.getElementById('vpHint').textContent = 'Drag hand/mug to move · Orbit empty space · W/A/S/D drive';
+    document.getElementById('vpHint').textContent = 'Click rover to pet · Drag hand/mug · W/A/S/D drive';
     addLog('Switched to Roam mode', 'ev-ok');
   } else {
     sim.lowBattHalt = false;
@@ -2120,10 +2120,12 @@ document.getElementById('tabRoam').onclick = () => switchSimMode('roam');
 // =============================================================================
 function startHabit(name, dur, now, thought, emo, voiceCue, ledHex = '#00d8f5') {
   sim.habit = name;
+  sim.lastHabit = name;
   sim.habitStart = now;
   sim.habitDur = dur;
   sim.habitDir = Math.random() > 0.5 ? 1 : -1;
-  sim.nextHabitAt = now + dur + 4800 + Math.random() * 4200;
+  const paceScale = 1.20 - 0.45 * sim.traitPlayful;
+  sim.nextHabitAt = now + dur + Math.round((2400 + Math.random() * 2400) * paceScale);
   setThought(thought);
   if (emo) setEmotion(emo, dur);
   if (voiceCue) playVoice(voiceCue);
@@ -2154,35 +2156,41 @@ function pickNextLivingHabit(now) {
   }
   if (sim.boredom > 0.62) {
     sim.boredom = Math.max(0.2, sim.boredom - 0.35);
-    startHabit('beg_attention', 2400, now, 'Asking for attention', 'sad', 'beg', '#00d8f5');
+    const cuddly = sim.traitCuddly > 0.56;
+    startHabit('beg_attention', 2200, now, cuddly ? 'Wants a cuddle' : 'Asking for attention', cuddly ? 'loving' : 'sad', cuddly ? 'affection' : 'beg', '#00d8f5');
     return;
   }
-  if (sim.tofMm > 110 && sim.tofMm < 360) {
-    startHabit('inspect_object', 2200, now, 'Inspecting nearby object', 'confused', 'curious', '#00d8f5');
+  if (sim.tofMm > 110 && sim.tofMm < 340 && sim.lastHabit !== 'inspect_object') {
+    startHabit('inspect_object', 2400, now, 'Inspecting nearby object', 'confused', 'curious', '#00d8f5');
     return;
   }
   const weighted = [
-    ['scan_desk',    0.8 + 1.4 * sim.traitBold],
-    ['zoomie',       sim.energy > 0.45 ? (0.6 + 1.6 * sim.traitPlayful) : 0.0],
-    ['wink_hello',   0.7 + 1.5 * sim.traitCuddly],
-    ['happy_roam',   0.7 + 1.3 * sim.traitBold],
-    ['idle_hum',     0.5 + 1.4 * (1 - sim.energy)],
+    ['explore_patrol', sim.lastHabit === 'explore_patrol' ? 0.0 : (1.5 + 1.6 * sim.traitBold)],
+    ['happy_roam',     sim.lastHabit === 'curious_arc'    ? 0.0 : (1.3 + 1.4 * sim.traitBold)],
+    ['scan_desk',      sim.lastHabit === 'scan_desk'      ? 0.0 : (0.7 + 0.8 * sim.traitBold)],
+    ['zoomie',         (sim.lastHabit === 'zoomie' || sim.energy <= 0.45) ? 0.0 : (0.6 + 1.8 * sim.traitPlayful)],
+    ['wink_hello',     sim.lastHabit === 'happy_wiggle'   ? 0.0 : (0.6 + 1.6 * sim.traitCuddly)],
+    ['idle_hum',       sim.lastHabit === 'idle_hum'       ? 0.0 : (0.4 + 1.2 * (1 - sim.energy))],
   ];
   const wTot = weighted.reduce((a, b) => a + b[1], 0);
   let rPick = Math.random() * wTot;
   let pick = weighted[0][0];
   for (const [name, w] of weighted) { if (rPick < w) { pick = name; break; } rPick -= w; }
   switch (pick) {
+    case 'explore_patrol':
+      sim.traitBold = Math.min(1, sim.traitBold + 0.015);
+      startHabit('explore_patrol', 2600, now, 'Trotting across the desk', 'happy', 'curious', '#00d8f5'); break;
     case 'scan_desk':
-      startHabit('scan_desk', 2400, now, 'Scanning the desk', 'neutral', 'curious', '#00d8f5'); break;
+      startHabit('scan_desk', 2200, now, 'Scanning the desk', 'neutral', 'curious', '#00d8f5'); break;
     case 'zoomie':
-      startHabit('zoomie', 1600, now, 'Playful spin', 'cool', 'excited', '#38c98a'); break;
+      startHabit('zoomie', 1700, now, 'Playful zoomie spin', 'cool', 'excited', '#38c98a'); break;
     case 'wink_hello':
-      startHabit('happy_wiggle', 1800, now, 'Checking in with a wink', 'winking', 'purr', '#38c98a'); break;
+      startHabit('happy_wiggle', 1700, now, 'Checking in with a wink', 'winking', 'purr', '#38c98a'); break;
     case 'happy_roam':
-      startHabit('curious_arc', 1800, now, 'Exploring the desk', 'happy', 'excited', '#00d8f5'); break;
+      sim.traitBold = Math.min(1, sim.traitBold + 0.015);
+      startHabit('curious_arc', 2400, now, 'Exploring a curious arc', 'happy', 'excited', '#00d8f5'); break;
     default:
-      startHabit('idle_hum', 2000, now, 'Relaxing in place', 'relaxed', 'yawn', '#38c98a');
+      startHabit('idle_hum', 1900, now, 'Relaxing in place', 'relaxed', 'yawn', '#38c98a');
   }
 }
 
@@ -2413,9 +2421,16 @@ function stepSimulation(now) {
       if (sim.reflex === 'lockout') {
         // Matches firmware ReflexPhase::LedgeTrapLockout (coast stop, zero double-reverse)
         cmdLin = 0; cmdAng = 0;
-        if (now >= sim.reflexUntil && !sim.cliffL && !sim.cliffR) {
-          sim.reflex = 'none';
-          setLed('#00d8f5', 'BREATH');
+        if (now >= sim.reflexUntil) {
+          if (sim.cliffL || sim.cliffR) {
+            // Pivot cleanly away from the corner instead of freezing forever
+            sim.reflex = 'turn';
+            sim.reflexDir = sim.cliffL ? 1 : -1;
+            sim.reflexUntil = now + 520;
+          } else {
+            sim.reflex = 'none';
+            setLed('#00d8f5', 'BREATH');
+          }
         }
       } else if (sim.reflex === 'brake') {
         emergencyBrake = true;
@@ -2524,8 +2539,20 @@ function stepSimulation(now) {
             else if (step === 4) cmdLin = 0.28;
           } else if (sim.habit === 'inspect_object') {
             sim.gazeY = 0.20;
-            if (el < 700 && sim.tofMm > 130) cmdLin = 0.28;
-            else if (el > 1100 && el < 1700) cmdAng = (Math.floor(el / 200) & 1) ? 0.38 : -0.38;
+            if (el < 650 && sim.tofMm > 140) cmdLin = 0.28;
+            else if (el < 1450) cmdAng = (Math.floor(el / 200) & 1) ? 0.36 : -0.36;
+            else {
+              // Turn ~110 deg away after inspecting so rover never gets stuck staring at one prop!
+              sim.gazeX = -sim.habitDir * 0.85;
+              cmdAng = sim.habitDir * 0.68;
+            }
+          } else if (sim.habit === 'explore_patrol') {
+            const steer = (sim.tofMm < 240) ? (sim.habitDir * 0.62) : (Math.sin(el * 0.0028) * 0.22 * sim.habitDir);
+            sim.gazeX = -Math.max(-1, Math.min(1, steer * 1.4));
+            if (el >= 90) {
+              cmdAng = steer;
+              cmdLin = (sim.tofMm < 140) ? 0.0 : ((0.44 + 0.14 * sim.traitBold) * (sim.tofMm < 240 ? 0.55 : 1.0));
+            }
           } else if (sim.habit === 'beg_attention') {
             sim.gazeY = -0.25;
             if (el < 440 || (el > 900 && el < 1340)) cmdAng = ((Math.floor(el / 220)) & 1) ? 0.38 : -0.38;
@@ -2553,8 +2580,12 @@ function stepSimulation(now) {
               cmdLin = Math.abs(sim.visHumanX) < 0.45 ? 0.32 : 0.0;
             }
           } else if (sim.habit === 'curious_arc') {
-            sim.gazeX = -sim.habitDir * 0.65;
-            if (el >= 110) { cmdLin = 0.42; cmdAng = sim.habitDir * 0.24; }
+            const avoid = (sim.tofMm < 220) ? (sim.habitDir * 0.65) : (sim.habitDir * 0.26);
+            sim.gazeX = -Math.max(-1, Math.min(1, avoid * 1.4));
+            if (el >= 90) {
+              cmdLin = (sim.tofMm < 135) ? 0.0 : (0.46 + 0.12 * sim.traitBold);
+              cmdAng = avoid;
+            }
           } else if (sim.habit === 'shake') {
             const sgn = (Math.floor(el / 200) & 1) ? -1 : 1;
             sim.gazeX = -sgn * 0.65;
@@ -2806,21 +2837,42 @@ function clampPropPos(x, z, otherProp) {
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (sim.simMode !== 'roam') return;
+  getPointerNdc(e);
+  raycaster.setFromCamera(ptrNdc, camera);
   const targets = [];
   if (sim.handActive) targets.push(handMesh);
   if (sim.mugActive)  targets.push(mugMesh);
-  if (!targets.length) return;
-  getPointerNdc(e);
-  raycaster.setFromCamera(ptrNdc, camera);
-  const hits = raycaster.intersectObjects(targets, true);
-  if (hits.length > 0) {
-    let obj = hits[0].object;
-    while (obj && obj !== handMesh && obj !== mugMesh) obj = obj.parent;
-    if (obj === handMesh || obj === mugMesh) {
-      draggingProp = obj;
-      controls.enabled = false;
-      renderer.domElement.style.cursor = 'grabbing';
-      e.stopImmediatePropagation();
+  if (targets.length) {
+    const hits = raycaster.intersectObjects(targets, true);
+    if (hits.length > 0) {
+      let obj = hits[0].object;
+      while (obj && obj !== handMesh && obj !== mugMesh) obj = obj.parent;
+      if (obj === handMesh || obj === mugMesh) {
+        draggingProp = obj;
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'grabbing';
+        e.stopImmediatePropagation();
+        return;
+      }
+    }
+  }
+  // Click/tap directly on NekoRover in 3D to Pet it (evolves Cuddly personality!)
+  if (!sim.lowBattHalt && raycaster.intersectObject(rover, true).length > 0) {
+    const now = performance.now();
+    sim.affection = Math.min(1, sim.affection + 0.16);
+    sim.boredom = 0;
+    sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.06);
+    if (sim.mode === 'sleep') {
+      setEmotion('relaxed', 2400); playVoice('happy_purr', true);
+      setThought('Sleepy purr');
+      addLog('Petted while sleeping', 'ev-pet');
+    } else if (sim.charging || sim.pickedUp) {
+      setEmotion('loving', 2600); setLed('#38c98a', 'BREATH'); playVoice('affection', true);
+      setThought('Happy cuddle purr');
+      addLog('Petted · Cuddly +', 'ev-ok');
+    } else {
+      const em = sim.affection > 0.76 ? 'loving' : 'laughing';
+      startHabit('happy_wiggle', 1300, now, 'Happy pet wiggle', em, 'happy_purr', '#38c98a');
     }
   }
 }, { capture: true });

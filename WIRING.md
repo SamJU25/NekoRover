@@ -26,6 +26,7 @@ This guide covers the **exact 17/17 conflict-free wiring** for the **ESP32-S3-CA
                                                              OUT+ (5.00 V) ──┬── [1000µF 50V Cap + / -]
                                                                              ├──► ESP32-S3 5V Pin
                                                                              ├──► MAX98357A VIN
+                                                                             ├──► GY-521 MPU6050 VCC (onboard 3.3V LDO)
                                                                              └──► 2× WS2812B VCC (5V)
 
 ESP32-S3 3.3V Pin ──► ST7789V2 VCC & BLK, DRV8833 EEP, VL53L0X VCC,
@@ -33,7 +34,8 @@ ESP32-S3 3.3V Pin ──► ST7789V2 VCC & BLK, DRV8833 EEP, VL53L0X VCC,
 
 Star Ground (GND) ──► Tie Battery-, Buck GND, 1000µF-, ESP32 GND, DRV8833 GND,
                       MAX98357A GND, ST7789V2 GND & CS, INMP441 GND & L/R,
-                      VL53L0X GND, 2× TCRT5000 GND, TTP223 GND, WS2812B GND together.
+                      VL53L0X GND, GY-521 MPU6050 GND, 2× TCRT5000 GND,
+                      TTP223 GND, WS2812B GND together.
 ```
 
 ---
@@ -74,8 +76,8 @@ ESP32-S3 GPIO 48 ──[ 220Ω ]──► LED #1 DIN  |  LED #1 DOUT ──► L
 | **`GPIO 2`** | `2×` TCRT5000 Ladder | Ladder node | `15kΩ` Left + `30kΩ` Right (`ADC1_CH1`) |
 | **`GPIO 3`** | INMP441 Mic | `SD` | Tie INMP441 `L/R` → `GND` |
 | **`GPIO 14`** | TTP223 Touch | `I/O` | Active HIGH roof touch |
-| **`GPIO 19`** | VL53L0X ToF | `SDA` | Dedicated `Wire1` (keep OTG USB-C unplugged) |
-| **`GPIO 20`** | VL53L0X ToF | `SCL` | Dedicated `Wire1` (keep OTG USB-C unplugged) |
+| **`GPIO 19`** | VL53L0X ToF + GY-521 MPU6050 | `SDA` | Shared `Wire1` (`0x29` + `0x68`, keep OTG USB-C unplugged) |
+| **`GPIO 20`** | VL53L0X ToF + GY-521 MPU6050 | `SCL` | Shared `Wire1` (`0x29` + `0x68`, keep OTG USB-C unplugged) |
 | **`GPIO 21`** | MAX98357A + INMP441 | `LRC` + `WS` | Shared full-duplex I2S Word Select |
 | **`GPIO 38`** | `1.69"` ST7789V2 IPS | `SDA` (MOSI) | Keep Micro-SD slot empty |
 | **`GPIO 39`** | `1.69"` ST7789V2 IPS | `SCL` (SCLK) | Keep Micro-SD slot empty |
@@ -104,4 +106,5 @@ ESP32-S3 GPIO 48 ──[ 220Ω ]──► LED #1 DIN  |  LED #1 DOUT ──► L
 3. Verify `GPIO 1` battery divider output = **`≤ 2.85 V`** with battery connected.
 4. Verify both `TCRT5000` `VCC` pins measure **`3.3 V`** (not `5 V`).
 5. **TCRT5000 Potentiometer Calibration:** Place NekoRover flat on your desk and adjust both blue sensitivity pots until `GPIO 2` reads **`< 0.50 V`** on the desk, and jumps to **`~0.97 V`** (right lifted), **`~1.85 V`** (left lifted), or **`~3.30 V`** (both lifted).
-6. **Safe UART Flashing:** Turn the **SPDT power switch OFF** (prevents USB-5V vs MP1584EN back-feed and bench motor spin) and ensure `ST7789V2 VCC` is connected if `GPIO 0 (TFT_DC)` is wired. Plug USB-C into the **`UART`** port (not `OTG`), run `pio run -e nekorover_s3_n16r8 -t upload`, then run `firmware\flash_voice_models.ps1 -Port COMx` once to flash offline ESP-SR voice models to `0xC90000`!
+6. **GY-521 MPU6050 (`RBD-0104`) Mounting:** Do **not** solder vertical pin headers — solder 4 thin wires directly to `VCC` (`5V`), `GND`, `SCL` (`GPIO 20`), and `SDA` (`GPIO 19`), leave `AD0/XDA/XCL/INT` unconnected, and mount flat on the empty **Front-Right bay of `05_internal_deck`** (mirror side of `MAX98357A`) using 1–2 mm double-sided foam tape (damps N20 gear vibration).
+7. **Safe UART Flashing:** Turn the **SPDT power switch OFF** (prevents USB-5V vs MP1584EN back-feed and bench motor spin) and ensure `ST7789V2 VCC` is connected if `GPIO 0 (TFT_DC)` is wired. Plug USB-C into the **`UART`** port (not `OTG`), run `pio run -e nekorover_s3_n16r8 -t upload`, then run `firmware\flash_voice_models.ps1 -Port COMx` once to flash offline ESP-SR voice models to `0xC90000`!

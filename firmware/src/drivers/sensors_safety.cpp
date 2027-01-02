@@ -52,6 +52,80 @@ std::atomic<bool> g_tof_sleep_req{false};
 uint8_t  g_cliff_l_streak  = 0;
 uint8_t  g_cliff_r_streak  = 0;
 
+// Auto-detected GY-521 MPU6050 (RBD-0104) on shared Wire1 (GPIO 19/20, 0x68/0x69)
+bool     g_imu_ok            = false;
+uint8_t  g_imu_addr          = 0x68;
+uint8_t  g_imu_err_streak    = 0;
+float    g_imu_gz_bias_dps   = 0.0f;
+bool     g_imu_flipped       = false;
+uint32_t g_imu_flip_since_ms = 0;
+uint32_t g_imu_up_since_ms   = 0;
+
+bool mpuWriteReg(uint8_t addr, uint8_t reg, uint8_t val) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(reg);
+    Wire1.write(val);
+    return Wire1.endTransmission(true) == 0;
+}
+
+bool mpuReadRegs(uint8_t addr, uint8_t start_reg, uint8_t* buf, size_t len) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(start_reg);
+    if (Wire1.endTransmission(false) != 0) return false;
+    const size_t got = Wire1.requestFrom(addr, static_cast<uint8_t>(len), static_cast<uint8_t>(true));
+    if (got != len) return false;
+    for (size_t i = 0; i < len; ++i) {
+        buf[i] = static_cast<uint8_t>(Wire1.read());
+    }
+    return true;
+}
+
+bool initMpu6050() {
+    const uint8_t addrs[2] = {0x68, 0x69};
+    for (uint8_t a : addrs) {
+        uint8_t who = 0;
+        if (!mpuReadRegs(a, 0x75, &who, 1)) continue;
+        // Genuine MPU6050 (0x68) + common GY-521 compatible clones (0x70/0x72/0x98)
+        if (who == 0x68 || who == 0x70 || who == 0x72 || who == 0x98) {
+            g_imu_addr = a;
+            if (!mpuWriteReg(a, 0x6B, 0x01)) return false;  // Wake up, PLL X-gyro clock
+            delay(15);
+            mpuWriteReg(a, 0x1A, 0x03);  // 44 Hz hardware DLPF (rejects N20 gear vibration)
+            mpuWriteReg(a, 0x1B, 0x08);  // Gyro +/-500 deg/s (65.5 LSB/(deg/s))
+            mpuWriteReg(a, 0x1C, 0x10);  // Accel +/-8g (4096 LSB/g)
+
+            // Quick stationary gyro-Z bias calibration (~32 ms)
+            float sum_gz = 0.0f;
+            float min_gz = 1e6f;
+            float max_gz = -1e6f;
+            int   valid  = 0;
+            uint8_t raw[14];
+            for (int i = 0; i < 32; ++i) {
+                if (mpuReadRegs(a, 0x3B, raw, sizeof(raw))) {
+                    const int16_t gz_raw = static_cast<int16_t>((static_cast<uint16_t>(raw[12]) << 8) | raw[13]);
+                    const float   gz_dps = static_cast<float>(gz_raw) / 65.5f;
+                    sum_gz += gz_dps;
+                    if (gz_dps < min_gz) min_gz = gz_dps;
+                    if (gz_dps > max_gz) max_gz = gz_dps;
+                    ++valid;
+                }
+                delay(1);
+            }
+            if (valid >= 20 && (max_gz - min_gz) < 15.0f) {
+                g_imu_gz_bias_dps = sum_gz / static_cast<float>(valid);
+            } else {
+                g_imu_gz_bias_dps = 0.0f;
+            }
+            g_imu_err_streak = 0;
+            Serial.printf("[IMU] MPU6050 detected at 0x%02X (WHO=0x%02X, gz_bias=%.2f dps)\n",
+                          a, who, g_imu_gz_bias_dps);
+            return true;
+        }
+    }
+    Serial.println("[IMU] MPU6050 not detected on Wire1 (optional — running without IMU).");
+    return false;
+}
+
 // Battery EMA, sag-immunity & false-positive-proof charging state
 float    g_vbat_ema        = 7.80f;
 float    g_vbat_idle_ref   = 7.80f;
@@ -231,6 +305,9 @@ bool init(const NekoConfig& cfg) {
         Serial.println("[WARN] VL53L0X init failed on Wire1 (GPIO 19/20)!");
     }
 
+    // 3b. Auto-detect optional GY-521 MPU6050 IMU on the same Wire1 bus (0x68/0x69)
+    g_imu_ok = initMpu6050();
+
     // 4. Seed initial VBAT reading
     const float v_init = (static_cast<float>(readAdcTrimmedMv(Pins::VBAT_ADC)) * 0.003f) * cfg.vbat_cal_mult;
     g_vbat_ema         = v_init;
@@ -348,6 +425,75 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
     const bool raw_touch = (digitalRead(Pins::TOUCH_IN) == HIGH);
     out.touch_active     = raw_touch;
     updateTouchFsm(now_ms, raw_touch, ota_confirm_pending);
+
+    // 5. Optional GY-521 MPU6050 IMU (100 Hz burst read on shared Wire1, < 0.35 ms)
+    out.imu_ok         = false;
+    out.imu_accel_g    = 1.0f;
+    out.imu_gyro_z_dps = 0.0f;
+    out.imu_tilt_deg   = 0.0f;
+    out.imu_flipped    = false;
+
+    if (g_imu_ok) {
+        uint8_t raw[14];
+        if (mpuReadRegs(g_imu_addr, 0x3B, raw, sizeof(raw))) {
+            g_imu_err_streak = 0;
+            const int16_t ax_r = static_cast<int16_t>((static_cast<uint16_t>(raw[0]) << 8) | raw[1]);
+            const int16_t ay_r = static_cast<int16_t>((static_cast<uint16_t>(raw[2]) << 8) | raw[3]);
+            const int16_t az_r = static_cast<int16_t>((static_cast<uint16_t>(raw[4]) << 8) | raw[5]);
+            const int16_t gz_r = static_cast<int16_t>((static_cast<uint16_t>(raw[12]) << 8) | raw[13]);
+
+            const float ax_g   = static_cast<float>(ax_r) / 4096.0f;
+            const float ay_g   = static_cast<float>(ay_r) / 4096.0f;
+            const float az_g   = static_cast<float>(az_r) / 4096.0f;
+            const float amag   = sqrtf(ax_g * ax_g + ay_g * ay_g + az_g * az_g);
+            const float gz_raw = static_cast<float>(gz_r) / 65.5f;
+
+            // Ultra-slow bias tracking while completely stationary
+            if (!motors_moving && fabsf(gz_raw - g_imu_gz_bias_dps) < 3.5f && fabsf(amag - 1.0f) < 0.12f) {
+                g_imu_gz_bias_dps = g_imu_gz_bias_dps * 0.998f + gz_raw * 0.002f;
+            }
+            const float gz_dps = gz_raw - g_imu_gz_bias_dps;
+
+            float cos_t = (amag > 0.15f) ? (az_g / amag) : 1.0f;
+            if (cos_t > 1.0f) cos_t = 1.0f;
+            if (cos_t < -1.0f) cos_t = -1.0f;
+            const float tilt_deg = acosf(cos_t) * 57.2957795f;
+
+            // Hysteretic upside-down / tipped-over latch (>115 deg for 250 ms; clears <75 deg for 300 ms)
+            if (!g_imu_flipped) {
+                if (tilt_deg > 115.0f && amag > 0.45f) {
+                    if (g_imu_flip_since_ms == 0u) g_imu_flip_since_ms = now_ms;
+                    if (now_ms - g_imu_flip_since_ms >= 250u) {
+                        g_imu_flipped     = true;
+                        g_imu_up_since_ms = 0u;
+                    }
+                } else {
+                    g_imu_flip_since_ms = 0u;
+                }
+            } else {
+                if (tilt_deg < 75.0f && amag > 0.45f) {
+                    if (g_imu_up_since_ms == 0u) g_imu_up_since_ms = now_ms;
+                    if (now_ms - g_imu_up_since_ms >= 300u) {
+                        g_imu_flipped       = false;
+                        g_imu_flip_since_ms = 0u;
+                    }
+                } else {
+                    g_imu_up_since_ms = 0u;
+                }
+            }
+
+            out.imu_ok         = true;
+            out.imu_accel_g    = amag;
+            out.imu_gyro_z_dps = gz_dps;
+            out.imu_tilt_deg   = tilt_deg;
+            out.imu_flipped    = g_imu_flipped;
+        } else {
+            if (++g_imu_err_streak >= 10u) {
+                g_imu_ok = false;
+                Serial.println("[WARN] MPU6050 I2C lost (>10 NACKs) -> disabling IMU cleanly.");
+            }
+        }
+    }
 
     out.timestamp_ms = now_ms;
 }

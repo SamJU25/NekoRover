@@ -62,7 +62,7 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
 // Live Movement & Sensor Calibration (saved in NVS immediately, no reboot!)
 {"v":1,"id":9,"t":"sys.cal","p":{"trim_l":0,"trim_r":0,"inv_l":0,"inv_r":0,"min_pwm":330,"turn90_ms":340,"tof_stop":75,"tof_off":0,"cliff_en":true,"vbat_cal":1.0}}
 
-// Remote Hardware Self-Test (probes ToF, Cliff ADC, VBAT, OV2640 soft-sleep, RAM/PSRAM)
+// Remote Hardware Self-Test (probes ToF, MPU6050 IMU, Cliff ADC, VBAT, OV2640 soft-sleep, RAM/PSRAM)
 {"v":1,"id":10,"t":"sys.selftest","p":{}}
 ```
 
@@ -77,6 +77,7 @@ NekoRover speaks the **exact same JSON protocol** over **Wi-Fi (WebSocket + HTTP
   "p": {
     "tof": 245,
     "cl": [0, 0],
+    "imu": 1,
     "bat": { "v": 7.82, "pct": 76, "chg": 0 },
     "emo": "happy",
     "drv": [82, 55, 74, 30, 18],

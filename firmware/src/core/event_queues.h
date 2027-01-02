@@ -31,7 +31,11 @@ enum class SafetyEventType : uint8_t {
     LowBattery20,
     LowBattery10,
     LowBatteryHalt,
-    PickedUp
+    PickedUp,
+    FreeFall,
+    Flipped,
+    ImpactBump,
+    ShakeDetected
 };
 
 struct SafetyEvent {

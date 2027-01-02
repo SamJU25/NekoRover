@@ -118,6 +118,7 @@ void behaviorBrainTask(void* /*param*/) {
     enum class ReflexCause : uint8_t { None = 0, Cliff, Obstacle, StallOrTrap };
     ReflexCause     last_reflex_cause  = ReflexCause::None;
     bool            in_air_lifted      = false;
+    bool            is_flipped         = false;
     bool            cuddling           = false;
     bool            is_sleeping        = false;
 
@@ -240,6 +241,37 @@ void behaviorBrainTask(void* /*param*/) {
                         AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
                     }
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 130, 30, 82);
+                    break;
+                case SafetyEventType::FreeFall:
+                    last_reflex_cause = ReflexCause::None;
+                    setEmoHold(EmotionId::Shocked, 2400u, now_ms);
+                    if ((now_ms - last_gasp_ms) > 400u) {
+                        last_gasp_ms = now_ms;
+                        AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
+                    }
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 70, 20, 92);
+                    break;
+                case SafetyEventType::Flipped:
+                    is_flipped        = true;
+                    last_reflex_cause = ReflexCause::None;
+                    setEmoHold(EmotionId::Crying, 3200u, now_ms);
+                    AudioFullDuplex::playCue(AudioCueId::DizzyWhimper, randJitter(rng));
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 50, 30, 80);
+                    break;
+                case SafetyEventType::ImpactBump:
+                    last_reflex_cause = ReflexCause::None;
+                    setEmoHold(EmotionId::Embarrassed, 1800u, now_ms);
+                    if ((now_ms - last_gasp_ms) > 400u) {
+                        last_gasp_ms = now_ms;
+                        AudioFullDuplex::playCue(AudioCueId::StartledGasp, randJitter(rng));
+                    }
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 150, 30, 78);
+                    break;
+                case SafetyEventType::ShakeDetected:
+                    last_reflex_cause = ReflexCause::StallOrTrap;
+                    setEmoHold(EmotionId::Dizzy, 3200u, now_ms);
+                    AudioFullDuplex::playCue(AudioCueId::DizzyWhimper, randJitter(rng));
+                    LedBar::setPattern(LedPattern::AlertFlash, 255, 90, 30, 84);
                     break;
                 case SafetyEventType::LedgeTrap:
                 case SafetyEventType::MotorStall:
@@ -657,6 +689,14 @@ void behaviorBrainTask(void* /*param*/) {
         }
         was_reflex = reflex_now;
 
+        // Track upright recovery after upside-down flip (MPU6050)
+        if (is_flipped && !sens.imu_flipped) {
+            is_flipped = false;
+            setEmoHold(EmotionId::Happy, 2200u, now_ms);
+            AudioFullDuplex::playCue(AudioCueId::HappyPurr, randJitter(rng));
+            LedBar::setPattern(LedPattern::Breath, 0, 255, 190, 72);
+        }
+
         // Debounced put-down detection (200 ms continuous desk contact)
         if (in_air_lifted) {
             if (!sens.cliff_left && !sens.cliff_right) {
@@ -673,7 +713,14 @@ void behaviorBrainTask(void* /*param*/) {
             }
         }
 
-        if (in_air_lifted) {
+        if (is_flipped) {
+            out_lin = 0.0f;
+            out_ang = 0.0f;
+            gaze_y  = 0.0f;
+            if (emoHoldExpired(now_ms)) {
+                mood.emotion = EmotionId::Crying;
+            }
+        } else if (in_air_lifted) {
             gaze_y = 1.0f;
             if (emoHoldExpired(now_ms)) {
                 mood.emotion = cuddling ? EmotionId::Relaxed : EmotionId::Embarrassed;

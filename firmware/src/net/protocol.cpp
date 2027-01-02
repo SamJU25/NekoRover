@@ -260,9 +260,11 @@ size_t handleCommand(const char* json_in, size_t len, char* out_reply, size_t re
             snprintf(
                 out_reply, reply_cap,
                 "{\"v\":1,\"id\":%d,\"t\":\"ack\",\"ok\":true,\"p\":{\"tof_ok\":%s,\"tof_mm\":%d,"
-                "\"cliff_mv\":%u,\"vbat\":%.2f,\"cam_sleep_ok\":%s,\"heap_kb\":%u,\"psram_kb\":%u}}",
+                "\"imu_ok\":%s,\"tilt\":%d,\"cliff_mv\":%u,\"vbat\":%.2f,\"cam_sleep_ok\":%s,"
+                "\"heap_kb\":%u,\"psram_kb\":%u}}",
                 id,
                 s.tof_fault ? "false" : "true", static_cast<int>(s.tof_mm),
+                s.imu_ok ? "true" : "false", static_cast<int>(s.imu_tilt_deg + 0.5f),
                 static_cast<unsigned>(s.cliff_mv), s.vbat_v,
                 cam_sleep ? "true" : "false",
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024u),
@@ -282,14 +284,15 @@ size_t buildTelemetryJson(char* out_buf, size_t cap) {
     const unsigned        heap = static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024u);
     const unsigned        ps   = static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u);
 
-    // Compact JSON (~200 bytes) fits inside a single BLE MTU 247 Notify packet!
+    // Compact JSON (~212 bytes) fits inside a single BLE MTU 247 Notify packet!
     return clampSnprintf(
         snprintf(
             out_buf, cap,
-            "{\"v\":1,\"t\":\"tel\",\"p\":{\"tof\":%d,\"cl\":[%d,%d],\"bat\":{\"v\":%.2f,\"pct\":%u,\"chg\":%d},"
+            "{\"v\":1,\"t\":\"tel\",\"p\":{\"tof\":%d,\"cl\":[%d,%d],\"imu\":%d,\"bat\":{\"v\":%.2f,\"pct\":%u,\"chg\":%d},"
             "\"emo\":\"%s\",\"drv\":[%u,%u,%u,%u,%u],\"mode\":\"%s\",\"rssi\":%d,\"fps\":%u,\"heap\":%u,\"psram\":%u}}",
             static_cast<int>(s.tof_mm),
             s.cliff_left ? 1 : 0, s.cliff_right ? 1 : 0,
+            s.imu_ok ? (s.imu_flipped ? 2 : 1) : 0,
             s.vbat_v, static_cast<unsigned>(s.battery_pct), s.charging ? 1 : 0,
             emotionName(m.emotion),
             static_cast<unsigned>(m.energy * 100.0f),

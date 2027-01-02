@@ -84,6 +84,11 @@ struct SensorSnapshot {
     uint8_t  battery_pct;
     bool     charging;
     bool     touch_active;
+    bool     imu_ok;           // Auto-detected GY-521 MPU6050 on Wire1 (0x68/0x69)
+    float    imu_accel_g;      // Total acceleration magnitude in g (~1.00g at rest)
+    float    imu_gyro_z_dps;   // Yaw rate in deg/s (bias-compensated)
+    float    imu_tilt_deg;     // Tilt angle from upright (0 deg = flat, 180 deg = upside-down)
+    bool     imu_flipped;      // Debounced upside-down / tipped-over (>115 deg for 250 ms)
     uint32_t timestamp_ms;
 };
 

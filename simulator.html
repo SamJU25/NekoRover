@@ -834,7 +834,7 @@ const sim = {
   habit: 'waking', habitStart: 0, habitDur: 1800, habitDir: 1, nextHabitAt: 1900,
   thought: 'Waking up on the desk...',
   keys: { w:false, a:false, s:false, d:false },
-  driveToCliff: false, handActive: false, mugActive: false, pickedUp: false, liftY: 0,
+  driveToCliff: false, handActive: false, mugActive: false, pickedUp: false, liftY: 0, autoSlept: false,
   visHuman: false, visHumanX: 0, visLabel: 'OFF (IDLE)',
   ledHex: '#00e5ff', ledMode: 'BREATH'
 };
@@ -879,7 +879,12 @@ function pickNextLivingHabit(now) {
     return;
   }
   if (sim.energy < 0.22) {
-    startHabit('stretch_yawn', 2200, now, 'Getting sleepy... big stretch & yawn!', 'sleepy', 'yawn', '#0088b8');
+    // Really fall asleep (not a 2.2s fake yawn that pops right back awake!)
+    sim.autoSlept = true;
+    setMode('sleep');
+    setEmotion('sleepy', 6000); setLed('#0055aa', 'BREATH'); playVoice('yawn');
+    setThought('Energy low — curling up for a real nap... Zzz');
+    addLog('Auto-Sleep triggered (Energy < 22%) — stays asleep until 85%!', 'ev-pet');
     return;
   }
   if (sim.boredom > 0.62) {
@@ -1082,7 +1087,16 @@ function stepSimulation(now) {
   } else if (!sim.lowBattHalt && !sim.charging && !sim.pickedUp) {
     if (sim.mode === 'sleep') {
       sim.energy = Math.min(1, sim.energy + dt * 0.04);
-      if (now > sim.emoHoldUntil) { sim.emotion = 'sleepy'; setThought('Zzz... recharging energy'); }
+      if (sim.autoSlept && sim.energy >= 0.85) {
+        sim.autoSlept = false;
+        setMode('auto');
+        setEmotion('happy', 2400); setLed('#00e5ff', 'BREATH'); playVoice('wake');
+        setThought('All rested (85%)! Good morning!');
+        addLog('Auto-Wake (Energy 85%) -> Happy + WakeChirp!', 'ev-ok');
+      } else if (now > sim.emoHoldUntil) {
+        sim.emotion = 'sleepy';
+        setThought('Zzz... deeply asleep & recharging energy');
+      }
     } else {
       sim.energy = Math.max(0.05, sim.energy - dt * 0.004);
       sim.boredom = Math.min(1, sim.boredom + dt * 0.015);

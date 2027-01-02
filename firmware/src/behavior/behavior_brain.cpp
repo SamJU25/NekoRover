@@ -277,6 +277,7 @@ void behaviorBrainTask(void* /*param*/) {
                 case SafetyEventType::Flipped:
                     is_flipped        = true;
                     last_reflex_cause = ReflexCause::None;
+                    cuddling          = false;
                     setEmoHold(EmotionId::Crying, 3200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::DizzyWhimper, randJitter(rng));
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 50, 30, 80);
@@ -310,6 +311,7 @@ void behaviorBrainTask(void* /*param*/) {
                     break;
                 case SafetyEventType::LowBattery10:
                     force_mem_flush = true;
+                    cuddling          = false;
                     setEmoHold(EmotionId::Crying, 3200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::LowBatteryChime, 0.92f);
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 60, 20, 72);
@@ -474,8 +476,8 @@ void behaviorBrainTask(void* /*param*/) {
         // 4b. Process Tier-1 Offline Voice Commands (ESP-SR WakeNet "Hi ESP" + MultiNet)
         VoiceEvent vev{};
         while (EventQueues::recvVoice(vev)) {
-            if (reflex_now) {
-                continue;  // Tier-0 cliff/obstacle/stall reflex has absolute priority!
+            if (reflex_now || is_flipped) {
+                continue;  // Tier-0 cliff/obstacle/stall/flip safety has absolute priority!
             }
             if (vev.cmd == VoiceCmdId::WakeWord) {
                 is_sleeping     = false;
@@ -642,10 +644,11 @@ void behaviorBrainTask(void* /*param*/) {
         }
 
         // 5. Process Tier-1 Acoustic Events (Startle / Double-Clap / Voice Activity / Beat)
-        const bool audio_can_move = !in_air_lifted && !sens.charging && !reflex_now && !low_batt_10 &&
+        const bool audio_can_move = !in_air_lifted && !is_flipped && !sens.charging && !reflex_now && !low_batt_10 &&
                                     (mood.mode != PetMode::Manual);
         if (aud.startle_seq != last_startle_seq) {
             last_startle_seq = aud.startle_seq;
+            voice_listening  = false;
             is_sleeping      = false;
             if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
             SafetySensors::setTofSleepMode(false);
@@ -657,8 +660,9 @@ void behaviorBrainTask(void* /*param*/) {
             if (audio_can_move) prim = {PrimitiveType::StartledRecoil, now_ms, 520u, 1, 0.68f};
         } else if (aud.clap_seq != last_clap_seq) {
             last_clap_seq = aud.clap_seq;
-            if (mood.mode != PetMode::Dance) {
-                is_sleeping = false;
+            if (!is_flipped && mood.mode != PetMode::Dance) {
+                voice_listening = false;
+                is_sleeping     = false;
                 if (mood.mode == PetMode::Sleep) mood.mode = PetMode::Auto;
                 SafetySensors::setTofSleepMode(false);
                 mood.arousal       = clamp01(mood.arousal + 0.35f);
@@ -670,7 +674,7 @@ void behaviorBrainTask(void* /*param*/) {
                 const int8_t d = (vis.motion_detected && vis.motion_x < -0.15f) ? -1 : 1;
                 if (audio_can_move) prim = {PrimitiveType::HappyWiggle, now_ms, 880u, d, 0.48f};
             }
-        } else if (!VoiceCommands::isRunning() && aud.vad_active && !is_sleeping &&
+        } else if (!VoiceCommands::isRunning() && !is_flipped && aud.vad_active && !is_sleeping &&
                    (now_ms - last_vad_ms) > 3500u && emoHoldExpired(now_ms)) {
             // Generic VAD chirp runs ONLY when ESP-SR is disabled so echo-gate never cuts off "Hi ESP"!
             last_vad_ms = now_ms;
@@ -797,7 +801,7 @@ void behaviorBrainTask(void* /*param*/) {
             gaze_y = 0.75f;
         } else if (sens.charging) {
             if (emoHoldExpired(now_ms)) {
-                mood.emotion = EmotionId::Relaxed;
+                mood.emotion = is_sleeping ? EmotionId::Sleepy : EmotionId::Relaxed;
             }
         } else if (mood.mode == PetMode::Manual) {
             prim.type           = PrimitiveType::None;  // Never leak stale primitives (keeps NVS saves working!)

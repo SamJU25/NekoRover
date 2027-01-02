@@ -498,18 +498,18 @@ void audioFullDuplexTask(void* /*param*/) {
         const uint32_t   now_ms = millis();
         const NekoConfig cfg    = g_state.config.read();
 
-        // 1. Peek queue: interrupt idle synth immediately for StartledGasp / ResetBeep / ListeningHmm!
+        // 1. Drain queue to latest vocal cue so every new expression's voice starts immediately at t=0 (zero stale delay!)
         AudioCueEvent ev{};
-        if (EventQueues::peekAudioCue(ev)) {
-            const bool high_prio = (ev.id == AudioCueId::StartledGasp ||
-                                    ev.id == AudioCueId::ResetBeep ||
-                                    ev.id == AudioCueId::ListeningHmm);
-            if ((!g_synth.active && !g_adpcm.active) || high_prio) {
-                EventQueues::recvAudioCue(ev);
-                if (ev.id != AudioCueId::None) {
-                    loadCue(ev.id, ev.pitch_jitter);
-                }
+        AudioCueEvent latest{};
+        bool          got_ev = false;
+        while (EventQueues::recvAudioCue(ev)) {
+            if (ev.id != AudioCueId::None) {
+                latest = ev;
+                got_ev = true;
             }
+        }
+        if (got_ev) {
+            loadCue(latest.id, latest.pitch_jitter);
         }
 
         // 2. Render TX block (Live TTS drains unconditionally even when muted -> zero 170s deadlock!)

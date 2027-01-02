@@ -438,34 +438,66 @@ const VOICE_PACK_MAP = {
   love: 'affection', dizzy: 'dizzy', hum: 'pairing', beg: 'low_batt',
   listening: 'listening'
 };
+const voiceRawBuffers = {};
 const voiceBuffers = {};
-let voicePackLoaded = false;
+let activeVoiceSrc = null;
 
-function preloadVoicePack() {
-  if (!audioCtx || voicePackLoaded) return;
-  voicePackLoaded = true;
-  const uniqueFiles = [...new Set(Object.values(VOICE_PACK_MAP))];
-  uniqueFiles.forEach(name => {
-    fetch(`./assets/voice_pack/${name}.wav`)
-      .then(r => r.ok ? r.arrayBuffer() : null)
-      .then(ab => ab ? audioCtx.decodeAudioData(ab) : null)
-      .then(buf => { if (buf) voiceBuffers[name] = buf; })
-      .catch(() => {});
-  });
+// Prefetch raw WAV bytes immediately on page load so even the very first click plays the real Klatt voice!
+[...new Set(Object.values(VOICE_PACK_MAP))].forEach(name => {
+  fetch(`./assets/voice_pack/${name}.wav`)
+    .then(r => r.ok ? r.arrayBuffer() : null)
+    .then(ab => {
+      if (!ab) return;
+      voiceRawBuffers[name] = ab;
+      if (audioCtx && !voiceBuffers[name]) {
+        audioCtx.decodeAudioData(ab.slice(0)).then(buf => { voiceBuffers[name] = buf; }).catch(() => {});
+      }
+    })
+    .catch(() => {});
+});
+
+function decodeAllVoiceBuffers() {
+  if (!audioCtx) return;
+  for (const [name, ab] of Object.entries(voiceRawBuffers)) {
+    if (!voiceBuffers[name]) {
+      audioCtx.decodeAudioData(ab.slice(0)).then(buf => { voiceBuffers[name] = buf; }).catch(() => {});
+    }
+  }
 }
+
+// Unlock AudioContext on the very first pointer tap anywhere so NO button click silently drops sound!
+window.addEventListener('pointerdown', () => {
+  if (!soundEnabled) return;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().then(() => { audioUnlocked = true; updateAudioBtn(); decodeAllVoiceBuffers(); }).catch(() => {});
+  } else if (audioCtx) {
+    audioUnlocked = true; updateAudioBtn(); decodeAllVoiceBuffers();
+  }
+}, { capture: true });
 
 function playVoiceNow(cue) {
   if (!audioCtx || audioCtx.state !== 'running') return;
-  preloadVoicePack();
+  decodeAllVoiceBuffers();
   const now = audioCtx.currentTime + 0.01;
   const j = 0.96 + Math.random() * 0.08; // subtle musical pitch variation
   voiceActiveUntil = performance.now() + 450;
   document.getElementById('elVoice').textContent = cue.toUpperCase();
 
+  // Stop previous voice immediately so every new expression's sound starts cleanly at t=0 (zero overlap!)
+  if (activeVoiceSrc) {
+    try { activeVoiceSrc.stop(); } catch (_) {}
+    activeVoiceSrc = null;
+  }
+
   // Play 100% offline Klatt vocal-tract WAV clip (exact 1:1 match with ESP32-S3 IMA-ADPCM voice pack!)
   const clipName = VOICE_PACK_MAP[cue] || 'listening';
-  const clipBuf = voiceBuffers[clipName];
-  if (clipBuf) {
+  const playBuf = (clipBuf) => {
+    if (!clipBuf || !audioCtx) return;
+    if (activeVoiceSrc) { try { activeVoiceSrc.stop(); } catch (_) {} }
     const src = audioCtx.createBufferSource();
     src.buffer = clipBuf;
     src.playbackRate.value = j;
@@ -473,8 +505,18 @@ function playVoiceNow(cue) {
     g.gain.value = 0.78;
     src.connect(g);
     g.connect(audioCtx.destination);
-    src.start(now);
+    src.start(audioCtx.currentTime + 0.005);
+    activeVoiceSrc = src;
     voiceActiveUntil = performance.now() + Math.round((clipBuf.duration / j) * 1000);
+  };
+  if (voiceBuffers[clipName]) {
+    playBuf(voiceBuffers[clipName]);
+    return;
+  }
+  if (voiceRawBuffers[clipName]) {
+    audioCtx.decodeAudioData(voiceRawBuffers[clipName].slice(0))
+      .then(buf => { voiceBuffers[clipName] = buf; playBuf(buf); })
+      .catch(() => {});
     return;
   }
 
@@ -1437,7 +1479,7 @@ EMOTIONS.forEach(e => {
   b.textContent = e[0].toUpperCase() + e.slice(1);
   b.onclick = () => {
     setEmotion(e, 3800);
-    playVoice(EMO_VOICE[e]);
+    playVoice(EMO_VOICE[e], true);
     setThought(`Showing ${e.toUpperCase()} expression!`);
     addLog(`Emotion -> ${e.toUpperCase()}`, 'ev-pet');
   };
@@ -1468,7 +1510,7 @@ document.getElementById('mReset').onclick = () => {
 
 document.getElementById('tTap').onclick = () => {
   if (sim.mode === 'sleep') setMode('auto');
-  setEmotion('happy', 2200); setLed('#00e5ff', 'BREATH'); playVoice('curious');
+  setEmotion('happy', 2200); setLed('#00e5ff', 'BREATH'); playVoice('curious', true);
   setThought('Oh! Hi there! *happy tap*');
 };
 document.getElementById('tPet').onclick = () => {
@@ -1594,7 +1636,7 @@ document.getElementById('btnChg').onclick = (ev) => {
     setThought('Yay! Plugged into USB-C power!');
     addLog('USB-C Charger ON -> Happy -> Cozy Relaxed (motors locked)', 'ev-ok');
   } else {
-    setEmotion('happy', 1500); setLed('#00e5ff', 'BREATH');
+    setEmotion('happy', 1500); setLed('#00e5ff', 'BREATH'); playVoice('wake', true);
     setThought('Unplugged & ready to play!');
   }
 };

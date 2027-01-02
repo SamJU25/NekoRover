@@ -245,6 +245,7 @@ void behaviorBrainTask(void* /*param*/) {
             LedBar::setPattern(LedPattern::Breath, 0, 255, 160, 62);
         } else if (!sens.charging && was_charging && !is_flipped && !in_air_lifted) {
             setEmoHold(EmotionId::Happy, 1500u, now_ms);
+            AudioFullDuplex::playCue(AudioCueId::WakeChirp, randJitter(rng, mood.trait_playful));
             LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 64);
         }
         was_charging = sens.charging;
@@ -424,7 +425,10 @@ void behaviorBrainTask(void* /*param*/) {
                     break;
                 case TouchEventType::CuddleEnd:
                     cuddling = false;
-                    if (!is_sleeping) setEmoHold(EmotionId::Kissy, 1800u, now_ms);
+                    if (!is_sleeping) {
+                        setEmoHold(EmotionId::Kissy, 1800u, now_ms);
+                        AudioFullDuplex::playCue(AudioCueId::AffectionSigh, randJitter(rng, mood.trait_playful));
+                    }
                     break;
                 case TouchEventType::GrumpyPoke:
                     // Escalating annoyance memory (decays after 25s): 1st=Confused, 2nd=Angry, 3rd+=Sad sulk!
@@ -964,6 +968,7 @@ void behaviorBrainTask(void* /*param*/) {
                                 LedBar::setPattern(LedPattern::Breath, 100, 235, 255, 76);
                             } else {
                                 setEmoHold(EmotionId::Confused, 1400u, now_ms);
+                                AudioFullDuplex::playCue(AudioCueId::CuriousWarble, 0.92f);
                             }
                         } else if (vis.cam_active && vis.human_detected) {
                             const float sx = vis.human_x;
@@ -1132,6 +1137,7 @@ void behaviorBrainTask(void* /*param*/) {
                                 mood.curiosity = clamp01(mood.curiosity - 0.10f);
                                 evolveTrait(mood.trait_bold, +0.0005f);
                                 setEmoHold(EmotionId::Happy, 2000u, now_ms);
+                                AudioFullDuplex::playCue(AudioCueId::ExcitedChirp, randJitter(rng, mood.trait_playful));
                                 LedBar::setPattern(LedPattern::Breath, 0, 229, 255, 62);
                                 prim       = {PrimitiveType::CuriousRoamArc, now_ms, 1100u, d, 0.30f + 0.18f * mood.trait_bold};
                                 hab_dur_ms = 1100u;

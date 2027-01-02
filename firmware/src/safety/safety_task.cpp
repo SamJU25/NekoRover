@@ -1,4 +1,5 @@
 #include "safety/safety_task.h"
+#include "safety/imu_reflex.h"
 #include "core/event_queues.h"
 #include "core/shared_state.h"
 #include "drivers/motor_drv8833.h"
@@ -76,15 +77,9 @@ void safetyMotorTask(void* /*param*/) {
     bool     picked_up_was_mov = false;
 
     // Optional MPU6050 IMU safety trackers (free-fall, upside-down flip, impact, shake, gyro yaw)
-    uint32_t freefall_since_ms = 0;
-    uint32_t last_fall_ms      = 0;
-    uint32_t last_impact_ms    = 0;
-    uint32_t shake_win_ms      = 0;
-    uint32_t last_shake_pk_ms  = 0;
-    uint32_t last_shake_ev_ms  = 0;
-    uint8_t  shake_peaks       = 0;
-    bool     was_flipped       = false;
-    float    turn_yaw_deg      = 0.0f;
+    ImuReflex imu_reflex;
+    bool      was_flipped  = false;
+    float     turn_yaw_deg = 0.0f;
 
     // 3-Tier low-battery sustained 5s timers
     uint32_t low20_since_ms = 0;
@@ -183,6 +178,43 @@ void safetyMotorTask(void* /*param*/) {
             stall_since_ms = 0;
         }
 
+        // 5b. Optional GY-521 MPU6050 IMU Safety Reflexes (Free-Fall, Upside-Down Flip, Impact & Shake)
+        const ImuReflexEvents iev = imu_reflex.update(now_ms, snap.imu_ok, snap.imu_accel_g);
+        if (iev.freefall) {
+            // Instant motor cut + 2.5 s lockout (wheels must never spin while airborne / after landing)
+            MotorDrive::activeBrake();
+            phase          = ReflexPhase::LedgeTrapLockout;
+            phase_until_ms = now_ms + 2500u;
+            g_reflex_active.store(true);
+            EventQueues::sendSafety({SafetyEventType::FreeFall, static_cast<int16_t>(iev.value_g * 100.0f)});
+        }
+        if (iev.impact) {
+            if (phase == ReflexPhase::Idle && MotorDrive::isMoving()) {
+                MotorDrive::activeBrake();
+                phase          = ReflexPhase::LedgeTrapLockout;
+                phase_until_ms = now_ms + 350u;
+                g_reflex_active.store(true);
+            }
+            EventQueues::sendSafety({SafetyEventType::ImpactBump, static_cast<int16_t>(iev.value_g * 100.0f)});
+        }
+        if (iev.shake) {
+            EventQueues::sendSafety({SafetyEventType::ShakeDetected, static_cast<int16_t>(iev.value_g * 100.0f)});
+        }
+        if (snap.imu_ok && snap.imu_flipped) {
+            // Upside-down / tipped-over: hard motor coast lock until set upright again
+            if (!was_flipped) {
+                was_flipped = true;
+                EventQueues::sendSafety({SafetyEventType::Flipped, static_cast<int16_t>(snap.imu_tilt_deg)});
+            }
+            phase = ReflexPhase::Idle;
+            g_reflex_active.store(false);
+            MotorDrive::coast();
+            esp_task_wdt_reset();
+            vTaskDelayUntil(&last_wake, period);
+            continue;
+        }
+        was_flipped = false;
+
         // 5. Picked-Up / In-Air Detection (zero reverse-spin in hand + no LedgeTrap pollution!)
         if (snap.cliff_left && snap.cliff_right) {
             if (both_air_ms == 0u) {
@@ -207,72 +239,7 @@ void safetyMotorTask(void* /*param*/) {
             picked_up_air = false;
         }
 
-        // 5b. Optional GY-521 MPU6050 IMU Safety Reflexes (Free-Fall, Upside-Down Flip, Impact & Shake)
-        if (snap.imu_ok) {
-            // Free-fall (< 0.35g sustained >= 120 ms -> instant motor cut + 2.5s lockout!)
-            if (snap.imu_accel_g < 0.35f) {
-                if (freefall_since_ms == 0u) freefall_since_ms = now_ms;
-                if ((now_ms - freefall_since_ms) >= 120u && (now_ms - last_fall_ms) >= 2000u) {
-                    last_fall_ms      = now_ms;
-                    freefall_since_ms = 0u;
-                    MotorDrive::activeBrake();
-                    phase          = ReflexPhase::LedgeTrapLockout;
-                    phase_until_ms = now_ms + 2500u;
-                    g_reflex_active.store(true);
-                    EventQueues::sendSafety({SafetyEventType::FreeFall, static_cast<int16_t>(snap.imu_accel_g * 100.0f)});
-                }
-            } else {
-                freefall_since_ms = 0u;
-            }
 
-            // Hard impact / bump (> 3.2g, 1.5s cooldown)
-            if (snap.imu_accel_g > 3.2f && (now_ms - last_impact_ms) >= 1500u) {
-                last_impact_ms = now_ms;
-                if (phase == ReflexPhase::Idle) {
-                    MotorDrive::activeBrake();
-                    phase          = ReflexPhase::LedgeTrapLockout;
-                    phase_until_ms = now_ms + 350u;
-                    g_reflex_active.store(true);
-                }
-                EventQueues::sendSafety({SafetyEventType::ImpactBump, static_cast<int16_t>(snap.imu_accel_g * 100.0f)});
-            }
-
-            // Shake-to-Dizzy (4 vigor peaks |a - 1g| > 0.85g spaced >= 90ms inside 1.0s window)
-            const float jerk = fabsf(snap.imu_accel_g - 1.0f);
-            if (jerk > 0.85f && snap.imu_accel_g <= 3.2f && (now_ms - last_shake_pk_ms) >= 90u) {
-                last_shake_pk_ms = now_ms;
-                if (shake_peaks == 0u || (now_ms - shake_win_ms) > 1000u) {
-                    shake_win_ms = now_ms;
-                    shake_peaks  = 1u;
-                } else {
-                    ++shake_peaks;
-                }
-                if (shake_peaks >= 4u && (now_ms - last_shake_ev_ms) >= 2500u) {
-                    last_shake_ev_ms = now_ms;
-                    shake_peaks      = 0u;
-                    EventQueues::sendSafety({SafetyEventType::ShakeDetected, static_cast<int16_t>(jerk * 100.0f)});
-                }
-            }
-
-            // Upside-down / Flipped hard motor lock
-            if (snap.imu_flipped) {
-                if (!was_flipped) {
-                    was_flipped = true;
-                    EventQueues::sendSafety({SafetyEventType::Flipped, static_cast<int16_t>(snap.imu_tilt_deg)});
-                }
-                phase = ReflexPhase::Idle;
-                g_reflex_active.store(false);
-                MotorDrive::coast();
-                esp_task_wdt_reset();
-                vTaskDelayUntil(&last_wake, period);
-                continue;
-            } else {
-                was_flipped = false;
-            }
-        } else {
-            freefall_since_ms = 0u;
-            was_flipped       = false;
-        }
 
         if (picked_up_air) {
             phase = ReflexPhase::Idle;
@@ -356,7 +323,11 @@ void safetyMotorTask(void* /*param*/) {
                     } else {
                         MotorDrive::update(0.0f, static_cast<float>(escape_dir) * 0.65f, dt_sec, cfg, batt_cap_scale);
                         if (snap.imu_ok) {
-                            turn_yaw_deg += fabsf(snap.imu_gyro_z_dps) * dt_sec;
+                            const float yaw_abs = fabsf(snap.imu_gyro_z_dps);
+                            const float dt_c    = (dt_sec > 0.05f) ? 0.05f : ((dt_sec < 0.0f) ? 0.0f : dt_sec);
+                            if (yaw_abs >= 2.0f) {
+                                turn_yaw_deg += yaw_abs * dt_c;
+                            }
                         }
                         const float target_deg = double_cliff ? 175.0f : 88.0f;
                         const bool  yaw_done   = snap.imu_ok && (turn_yaw_deg >= target_deg);

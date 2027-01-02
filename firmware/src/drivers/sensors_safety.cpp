@@ -53,13 +53,27 @@ uint8_t  g_cliff_l_streak  = 0;
 uint8_t  g_cliff_r_streak  = 0;
 
 // Auto-detected GY-521 MPU6050 (RBD-0104) on shared Wire1 (GPIO 19/20, 0x68/0x69)
-bool     g_imu_ok            = false;
-uint8_t  g_imu_addr          = 0x68;
-uint8_t  g_imu_err_streak    = 0;
-float    g_imu_gz_bias_dps   = 0.0f;
-bool     g_imu_flipped       = false;
-uint32_t g_imu_flip_since_ms = 0;
-uint32_t g_imu_up_since_ms   = 0;
+bool     g_imu_ok              = false;
+bool     g_imu_seen            = false;   // Detected at least once -> allow periodic re-probe after bus loss
+uint32_t g_imu_reprobe_ms      = 0;
+uint8_t  g_imu_addr            = 0x68;
+uint8_t  g_imu_err_streak      = 0;
+float    g_imu_gbias[3]        = {0.0f, 0.0f, 0.0f};  // 3-axis gyro bias (deg/s)
+// Mounting-agnostic "up" reference (unit gravity vector in sensor frame). Captured ONLY while both
+// cliff IR sensors see the desk + stationary ~1 g, so chip-up / chip-down / any yaw mounting works
+// and a robot booted upside-down can never learn "upside-down" as upright.
+float    g_imu_up[3]           = {0.0f, 0.0f, 1.0f};
+bool     g_imu_ref_ok          = false;
+uint32_t g_imu_ref_since_ms    = 0;
+float    g_imu_ref_acc[3]      = {0.0f, 0.0f, 0.0f};
+uint16_t g_imu_ref_n           = 0;
+bool     g_imu_flipped         = false;
+uint32_t g_imu_flip_since_ms   = 0;
+uint32_t g_imu_up_since_ms     = 0;
+// Last valid reading held across transient I2C glitches (1..9 NACKs) so flipped state never flickers
+float    g_last_imu_amag       = 1.0f;
+float    g_last_imu_yaw_dps    = 0.0f;
+float    g_last_imu_tilt_deg   = 0.0f;
 
 bool mpuWriteReg(uint8_t addr, uint8_t reg, uint8_t val) {
     Wire1.beginTransmission(addr);
@@ -80,7 +94,7 @@ bool mpuReadRegs(uint8_t addr, uint8_t start_reg, uint8_t* buf, size_t len) {
     return true;
 }
 
-bool initMpu6050() {
+bool initMpu6050(bool calibrate_bias = true) {
     const uint8_t addrs[2] = {0x68, 0x69};
     for (uint8_t a : addrs) {
         uint8_t who = 0;
@@ -90,35 +104,45 @@ bool initMpu6050() {
             g_imu_addr = a;
             if (!mpuWriteReg(a, 0x6B, 0x01)) return false;  // Wake up, PLL X-gyro clock
             delay(15);
-            mpuWriteReg(a, 0x1A, 0x03);  // 44 Hz hardware DLPF (rejects N20 gear vibration)
-            mpuWriteReg(a, 0x1B, 0x08);  // Gyro +/-500 deg/s (65.5 LSB/(deg/s))
-            mpuWriteReg(a, 0x1C, 0x10);  // Accel +/-8g (4096 LSB/g)
-
-            // Quick stationary gyro-Z bias calibration (~32 ms)
-            float sum_gz = 0.0f;
-            float min_gz = 1e6f;
-            float max_gz = -1e6f;
-            int   valid  = 0;
-            uint8_t raw[14];
-            for (int i = 0; i < 32; ++i) {
-                if (mpuReadRegs(a, 0x3B, raw, sizeof(raw))) {
-                    const int16_t gz_raw = static_cast<int16_t>((static_cast<uint16_t>(raw[12]) << 8) | raw[13]);
-                    const float   gz_dps = static_cast<float>(gz_raw) / 65.5f;
-                    sum_gz += gz_dps;
-                    if (gz_dps < min_gz) min_gz = gz_dps;
-                    if (gz_dps > max_gz) max_gz = gz_dps;
-                    ++valid;
-                }
-                delay(1);
+            // Verify ALL config writes & ACCEL_CONFIG readback so a NACK can never leave +/-2g scale active!
+            uint8_t accel_rb = 0;
+            if (!mpuWriteReg(a, 0x1A, 0x03) ||              // 44 Hz hardware DLPF (rejects N20 gear vibration)
+                !mpuWriteReg(a, 0x1B, 0x08) ||              // Gyro +/-500 deg/s (65.5 LSB/(deg/s))
+                !mpuWriteReg(a, 0x1C, 0x10) ||              // Accel +/-8g (4096 LSB/g)
+                !mpuReadRegs(a, 0x1C, &accel_rb, 1) ||
+                (accel_rb & 0x18u) != 0x10u) {
+                Serial.printf("[WARN] MPU6050 config/readback failed at 0x%02X (ACCEL_CONFIG=0x%02X)\n", a, accel_rb);
+                return false;
             }
-            if (valid >= 20 && (max_gz - min_gz) < 15.0f) {
-                g_imu_gz_bias_dps = sum_gz / static_cast<float>(valid);
-            } else {
-                g_imu_gz_bias_dps = 0.0f;
+
+            if (calibrate_bias) {
+                // Quick stationary 3-axis gyro bias calibration (~40 ms). Rejected if robot is being moved.
+                float   sum[3] = {0.0f, 0.0f, 0.0f};
+                float   mn[3]  = {1e6f, 1e6f, 1e6f};
+                float   mx[3]  = {-1e6f, -1e6f, -1e6f};
+                int     valid  = 0;
+                uint8_t raw[14];
+                for (int i = 0; i < 32; ++i) {
+                    if (mpuReadRegs(a, 0x3B, raw, sizeof(raw))) {
+                        for (int k = 0; k < 3; ++k) {
+                            const int16_t g_raw = static_cast<int16_t>((static_cast<uint16_t>(raw[8 + 2 * k]) << 8) | raw[9 + 2 * k]);
+                            const float   dps   = static_cast<float>(g_raw) / 65.5f;
+                            sum[k] += dps;
+                            if (dps < mn[k]) mn[k] = dps;
+                            if (dps > mx[k]) mx[k] = dps;
+                        }
+                        ++valid;
+                    }
+                    delay(1);
+                }
+                const bool still = (valid >= 20) && (mx[0] - mn[0] < 15.0f) && (mx[1] - mn[1] < 15.0f) && (mx[2] - mn[2] < 15.0f);
+                for (int k = 0; k < 3; ++k) {
+                    g_imu_gbias[k] = still ? (sum[k] / static_cast<float>(valid)) : 0.0f;
+                }
             }
             g_imu_err_streak = 0;
-            Serial.printf("[IMU] MPU6050 detected at 0x%02X (WHO=0x%02X, gz_bias=%.2f dps)\n",
-                          a, who, g_imu_gz_bias_dps);
+            Serial.printf("[IMU] MPU6050 detected at 0x%02X (WHO=0x%02X, gbias=%.2f/%.2f/%.2f dps)\n",
+                          a, who, g_imu_gbias[0], g_imu_gbias[1], g_imu_gbias[2]);
             return true;
         }
     }
@@ -294,6 +318,7 @@ bool init(const NekoConfig& cfg) {
     // 3. Dedicated Wire1 I2C for VL53L0X (NEVER call legacy i2c_driver_install on IDF 5.3!)
     clearI2cBus(Pins::TOF_SDA, Pins::TOF_SCL);
     Wire1.begin(Pins::TOF_SDA, Pins::TOF_SCL, 400000);
+    Wire1.setTimeOut(25);  // Prevent stuck I2C bus from stalling 100 Hz safety loop (default is 50 ms)
     g_tof.setBus(&Wire1);
     g_tof.setTimeout(25);
     g_tof_ok = g_tof.init();
@@ -306,7 +331,22 @@ bool init(const NekoConfig& cfg) {
     }
 
     // 3b. Auto-detect optional GY-521 MPU6050 IMU on the same Wire1 bus (0x68/0x69)
-    g_imu_ok = initMpu6050();
+    // Reset all runtime IMU state so re-init (or tests) always starts clean
+    g_imu_ref_ok        = false;
+    g_imu_ref_n         = 0u;
+    g_imu_ref_acc[0]    = g_imu_ref_acc[1] = g_imu_ref_acc[2] = 0.0f;
+    g_imu_up[0]         = 0.0f;
+    g_imu_up[1]         = 0.0f;
+    g_imu_up[2]         = 1.0f;
+    g_imu_flipped       = false;
+    g_imu_flip_since_ms = 0u;
+    g_imu_up_since_ms   = 0u;
+    g_last_imu_amag     = 1.0f;
+    g_last_imu_yaw_dps  = 0.0f;
+    g_last_imu_tilt_deg = 0.0f;
+    g_imu_reprobe_ms    = millis();
+    g_imu_ok            = initMpu6050(true);
+    g_imu_seen          = g_imu_ok;
 
     // 4. Seed initial VBAT reading
     const float v_init = (static_cast<float>(readAdcTrimmedMv(Pins::VBAT_ADC)) * 0.003f) * cfg.vbat_cal_mult;
@@ -433,34 +473,80 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
     out.imu_tilt_deg   = 0.0f;
     out.imu_flipped    = false;
 
+    if (!g_imu_ok && g_imu_seen && (now_ms - g_imu_reprobe_ms) >= 5000u) {
+        // Bus glitch recovery: re-probe a previously detected IMU every 5 s without 32 ms re-bias stall
+        g_imu_reprobe_ms = now_ms;
+        g_imu_ok         = initMpu6050(false);
+    }
+
     if (g_imu_ok) {
         uint8_t raw[14];
-        if (mpuReadRegs(g_imu_addr, 0x3B, raw, sizeof(raw))) {
+        bool    valid_pkt = mpuReadRegs(g_imu_addr, 0x3B, raw, sizeof(raw));
+        if (valid_pkt) {
+            // Reject all-zero corrupt burst packet (e.g. chip brownout/reset) so it never fakes 0g FreeFall!
+            uint8_t any_nz = 0;
+            for (size_t i = 0; i < sizeof(raw); ++i) any_nz |= raw[i];
+            if (any_nz == 0u) valid_pkt = false;
+        }
+        if (valid_pkt) {
             g_imu_err_streak = 0;
-            const int16_t ax_r = static_cast<int16_t>((static_cast<uint16_t>(raw[0]) << 8) | raw[1]);
-            const int16_t ay_r = static_cast<int16_t>((static_cast<uint16_t>(raw[2]) << 8) | raw[3]);
-            const int16_t az_r = static_cast<int16_t>((static_cast<uint16_t>(raw[4]) << 8) | raw[5]);
-            const int16_t gz_r = static_cast<int16_t>((static_cast<uint16_t>(raw[12]) << 8) | raw[13]);
-
-            const float ax_g   = static_cast<float>(ax_r) / 4096.0f;
-            const float ay_g   = static_cast<float>(ay_r) / 4096.0f;
-            const float az_g   = static_cast<float>(az_r) / 4096.0f;
-            const float amag   = sqrtf(ax_g * ax_g + ay_g * ay_g + az_g * az_g);
-            const float gz_raw = static_cast<float>(gz_r) / 65.5f;
-
-            // Ultra-slow bias tracking while completely stationary
-            if (!motors_moving && fabsf(gz_raw - g_imu_gz_bias_dps) < 3.5f && fabsf(amag - 1.0f) < 0.12f) {
-                g_imu_gz_bias_dps = g_imu_gz_bias_dps * 0.998f + gz_raw * 0.002f;
+            float a[3];
+            float g[3];
+            for (int k = 0; k < 3; ++k) {
+                const int16_t ar = static_cast<int16_t>((static_cast<uint16_t>(raw[2 * k]) << 8) | raw[2 * k + 1]);
+                const int16_t gr = static_cast<int16_t>((static_cast<uint16_t>(raw[8 + 2 * k]) << 8) | raw[9 + 2 * k]);
+                a[k] = static_cast<float>(ar) / 4096.0f;   // +/-8g
+                g[k] = static_cast<float>(gr) / 65.5f;     // +/-500 dps
             }
-            const float gz_dps = gz_raw - g_imu_gz_bias_dps;
+            const float amag = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
 
-            float cos_t = (amag > 0.15f) ? (az_g / amag) : 1.0f;
+            // Ultra-slow 3-axis bias tracking while completely stationary at ~1 g
+            const bool rest = !motors_moving && fabsf(amag - 1.0f) < 0.10f &&
+                              fabsf(g[0] - g_imu_gbias[0]) < 3.5f && fabsf(g[1] - g_imu_gbias[1]) < 3.5f &&
+                              fabsf(g[2] - g_imu_gbias[2]) < 3.5f;
+            if (rest) {
+                for (int k = 0; k < 3; ++k) g_imu_gbias[k] = g_imu_gbias[k] * 0.998f + g[k] * 0.002f;
+            }
+
+            // Capture mounting "up" reference: 500 ms at rest with BOTH cliff sensors seeing the desk
+            const bool on_desk = !out.cliff_left && !out.cliff_right;
+            if (!g_imu_ref_ok) {
+                if (rest && on_desk) {
+                    if (g_imu_ref_n == 0u) g_imu_ref_since_ms = now_ms;
+                    for (int k = 0; k < 3; ++k) g_imu_ref_acc[k] += a[k];
+                    ++g_imu_ref_n;
+                    if (g_imu_ref_n >= 50u && (now_ms - g_imu_ref_since_ms) >= 450u) {
+                        const float m = sqrtf(g_imu_ref_acc[0] * g_imu_ref_acc[0] + g_imu_ref_acc[1] * g_imu_ref_acc[1] +
+                                              g_imu_ref_acc[2] * g_imu_ref_acc[2]);
+                        if (m > 1e-3f) {
+                            for (int k = 0; k < 3; ++k) g_imu_up[k] = g_imu_ref_acc[k] / m;
+                            g_imu_ref_ok = true;
+                            Serial.printf("[IMU] Up-reference locked (%.2f, %.2f, %.2f)\n", g_imu_up[0], g_imu_up[1], g_imu_up[2]);
+                        }
+                    }
+                } else {
+                    g_imu_ref_n      = 0u;
+                    g_imu_ref_acc[0] = g_imu_ref_acc[1] = g_imu_ref_acc[2] = 0.0f;
+                }
+            }
+
+            // Yaw rate = bias-corrected gyro projected onto the "up" axis (correct for ANY flat mounting)
+            const float yaw_dps = (g[0] - g_imu_gbias[0]) * g_imu_up[0] + (g[1] - g_imu_gbias[1]) * g_imu_up[1] +
+                                  (g[2] - g_imu_gbias[2]) * g_imu_up[2];
+
+            // Tilt = angle between measured gravity and the learned "up" reference
+            float cos_t = 1.0f;
+            if (amag > 0.15f) cos_t = (a[0] * g_imu_up[0] + a[1] * g_imu_up[1] + a[2] * g_imu_up[2]) / amag;
             if (cos_t > 1.0f) cos_t = 1.0f;
             if (cos_t < -1.0f) cos_t = -1.0f;
             const float tilt_deg = acosf(cos_t) * 57.2957795f;
 
-            // Hysteretic upside-down / tipped-over latch (>115 deg for 250 ms; clears <75 deg for 300 ms)
-            if (!g_imu_flipped) {
+            // Hysteretic upside-down / tipped-over latch (>115 deg for 250 ms; clears <75 deg for 300 ms).
+            // Disabled until the up-reference is locked so a chip-down mount can never false-lock the motors.
+            if (!g_imu_ref_ok) {
+                g_imu_flipped       = false;
+                g_imu_flip_since_ms = 0u;
+            } else if (!g_imu_flipped) {
                 if (tilt_deg > 115.0f && amag > 0.45f) {
                     if (g_imu_flip_since_ms == 0u) g_imu_flip_since_ms = now_ms;
                     if (now_ms - g_imu_flip_since_ms >= 250u) {
@@ -482,15 +568,28 @@ void poll(uint32_t now_ms, bool motors_moving, bool ota_confirm_pending, const N
                 }
             }
 
-            out.imu_ok         = true;
-            out.imu_accel_g    = amag;
-            out.imu_gyro_z_dps = gz_dps;
-            out.imu_tilt_deg   = tilt_deg;
-            out.imu_flipped    = g_imu_flipped;
+            g_last_imu_amag     = amag;
+            g_last_imu_yaw_dps  = yaw_dps;
+            g_last_imu_tilt_deg = tilt_deg;
+            out.imu_ok          = true;
+            out.imu_accel_g     = amag;
+            out.imu_gyro_z_dps  = yaw_dps;
+            out.imu_tilt_deg    = tilt_deg;
+            out.imu_flipped     = g_imu_flipped;
         } else {
             if (++g_imu_err_streak >= 10u) {
-                g_imu_ok = false;
-                Serial.println("[WARN] MPU6050 I2C lost (>10 NACKs) -> disabling IMU cleanly.");
+                g_imu_ok            = false;
+                g_imu_flipped       = false;
+                g_imu_flip_since_ms = 0u;
+                g_imu_reprobe_ms    = now_ms;
+                Serial.println("[WARN] MPU6050 I2C lost (>10 NACKs/zero packets) -> IMU paused, re-probing every 5 s.");
+            } else {
+                // Hold last valid reading across brief I2C glitches (prevents flipped->upright->flipped flicker!)
+                out.imu_ok         = true;
+                out.imu_accel_g    = g_last_imu_amag;
+                out.imu_gyro_z_dps = g_last_imu_yaw_dps;
+                out.imu_tilt_deg   = g_last_imu_tilt_deg;
+                out.imu_flipped    = g_imu_flipped;
             }
         }
     }

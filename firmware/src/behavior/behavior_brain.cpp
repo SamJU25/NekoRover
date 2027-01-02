@@ -268,7 +268,7 @@ void behaviorBrainTask(void* /*param*/) {
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 150, 30, 78);
                     break;
                 case SafetyEventType::ShakeDetected:
-                    last_reflex_cause = ReflexCause::StallOrTrap;
+                    last_reflex_cause = ReflexCause::None;
                     setEmoHold(EmotionId::Dizzy, 3200u, now_ms);
                     AudioFullDuplex::playCue(AudioCueId::DizzyWhimper, randJitter(rng));
                     LedBar::setPattern(LedPattern::AlertFlash, 255, 90, 30, 84);

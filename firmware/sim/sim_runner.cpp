@@ -23,6 +23,7 @@
 #include "drivers/led_ws2812.h"
 #include "drivers/motor_drv8833.h"
 #include "drivers/sensors_safety.h"
+#include "safety/imu_reflex.h"
 #include "net/auth_session.h"
 #include "net/protocol.h"
 #include "net/wifi_ble_manager.h"
@@ -40,6 +41,12 @@ int16_t  g_tof_mm          = 250;
 uint8_t  g_tof_last_status = 0;
 bool     g_tof_ready       = true;
 bool     g_tof_init_ok     = true;
+bool     g_mpu_present     = false;
+bool     g_mpu_nack        = false;
+uint8_t  g_mpu_whoami      = 0x68;
+float    g_mpu_accel_g[3]  = {0.0f, 0.0f, 1.0f};
+float    g_mpu_gyro_dps[3] = {0.0f, 0.0f, 0.0f};
+uint8_t  g_mpu_regs[128]{};
 }  // namespace SimHal
 
 SimSerial Serial;
@@ -486,6 +493,116 @@ int main() {
         }
         writeWav16("D:/Projects/NekoRover/firmware/sim/out/wake_chirp.wav", chirp, sr);
         CHECK(chirp.size() == 4000, "Synthesized 16 kHz WakeChirp cue to firmware/sim/out/wake_chirp.wav");
+    }
+
+    // -------------------------------------------------------------------------
+    // SUITE 8: GY-521 MPU6050 Driver + Mounting-Agnostic Up-Ref + ImuReflex
+    // -------------------------------------------------------------------------
+    printf("\n[Suite 8] GY-521 MPU6050 Driver & ImuReflex Verification\n");
+    {
+        const NekoConfig cfg = g_state.config.read();
+        SensorSnapshot snap{};
+        SimHal::g_adc_mv[Pins::CLIFF_ADC] = 300;   // Desk present (both cliffs safe)
+        SimHal::g_adc_mv[Pins::VBAT_ADC]  = 2600;
+
+        // 8.1 Absent chip -> imu_ok stays false
+        SimHal::g_mpu_present = false;
+        SafetySensors::init(cfg);
+        SimHal::g_now_ms += 10;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        CHECK(!snap.imu_ok && !snap.imu_flipped, "Absent MPU6050 leaves imu_ok=false cleanly");
+
+        // 8.2 Present chip -> registers written & read back accurately (+/-8g, +/-500 dps, 44 Hz DLPF)
+        memset(SimHal::g_mpu_regs, 0, sizeof(SimHal::g_mpu_regs));
+        SimHal::g_mpu_present     = true;
+        SimHal::g_mpu_nack        = false;
+        SimHal::g_mpu_whoami      = 0x68;
+        SimHal::g_mpu_accel_g[0]  = 0.0f;
+        SimHal::g_mpu_accel_g[1]  = 0.0f;
+        SimHal::g_mpu_accel_g[2]  = -1.0f;  // Mounted CHIP-DOWN!
+        SimHal::g_mpu_gyro_dps[0] = 0.0f;
+        SimHal::g_mpu_gyro_dps[1] = 0.0f;
+        SimHal::g_mpu_gyro_dps[2] = 1.5f;   // Small 1.5 dps static bias
+        SafetySensors::init(cfg);
+        CHECK(SimHal::g_mpu_regs[0x6B] == 0x01 && SimHal::g_mpu_regs[0x1A] == 0x03 &&
+              SimHal::g_mpu_regs[0x1B] == 0x08 && SimHal::g_mpu_regs[0x1C] == 0x10,
+              "MPU6050 registers written accurately (0x6B=0x01, 0x1A=0x03, 0x1B=0x08, 0x1C=0x10)");
+
+        // 8.3 Chip-down mounting learns (0,0,-1) as upright -> tilt ~0 deg, NEVER false-flipped!
+        for (int i = 0; i < 60; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        CHECK(snap.imu_ok && snap.imu_tilt_deg < 3.0f && !snap.imu_flipped,
+              "Chip-down mount learns true upright (tilt < 3 deg, no false flip)");
+
+        // 8.4 Bias-cancelled yaw rate on chip-down mount (120 dps real - 1.5 bias, projected onto -Z)
+        SimHal::g_mpu_gyro_dps[2] = 121.5f;
+        SimHal::g_now_ms += 10;
+        SafetySensors::poll(SimHal::g_now_ms, true, false, cfg, snap);
+        CHECK(fabsf(fabsf(snap.imu_gyro_z_dps) - 120.0f) < 1.5f,
+              "Yaw rate bias-calibrated & projected onto learned up-axis (120 dps)");
+        SimHal::g_mpu_gyro_dps[2] = 1.5f;
+
+        // 8.5 Real flip (>115 deg for 250 ms) latches; 5 transient I2C NACKs hold flip without flicker!
+        SimHal::g_mpu_accel_g[2] = +1.0f;  // Now upside-down relative to chip-down mount!
+        for (int i = 0; i < 30; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        CHECK(snap.imu_flipped && snap.imu_tilt_deg > 175.0f,
+              "Upside-down flip latches cleanly after 250 ms (tilt > 175 deg)");
+
+        SimHal::g_mpu_nack = true;
+        bool stayed_flipped = true;
+        for (int i = 0; i < 5; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+            if (!snap.imu_ok || !snap.imu_flipped) stayed_flipped = false;
+        }
+        CHECK(stayed_flipped, "5 transient I2C NACKs hold last flip state (zero Happy/Cry flicker)");
+
+        // 8.6 10 consecutive NACKs pause IMU; 5 s re-probe recovers automatically!
+        for (int i = 0; i < 6; ++i) {
+            SimHal::g_now_ms += 10;
+            SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        }
+        const bool paused = !snap.imu_ok && !snap.imu_flipped;
+        SimHal::g_mpu_nack = false;
+        SimHal::g_mpu_accel_g[2] = -1.0f;
+        SimHal::g_now_ms += 5100;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        CHECK(paused && snap.imu_ok, "10 NACKs pause IMU safely & 5 s re-probe auto-recovers");
+
+        // 8.7 All-zero corrupt burst packet rejected (never triggers fake 0g FreeFall)
+        SimHal::g_mpu_accel_g[0] = SimHal::g_mpu_accel_g[1] = SimHal::g_mpu_accel_g[2] = 0.0f;
+        SimHal::g_mpu_gyro_dps[0] = SimHal::g_mpu_gyro_dps[1] = SimHal::g_mpu_gyro_dps[2] = 0.0f;
+        SimHal::g_now_ms += 10;
+        SafetySensors::poll(SimHal::g_now_ms, false, false, cfg, snap);
+        CHECK(snap.imu_ok && snap.imu_accel_g > 0.5f,
+              "All-zero corrupt burst packet rejected (never fakes 0g free-fall)");
+
+        // 8.8 ImuReflex pure physics checks (FreeFall, Impact, Shake-without-Impact-spam)
+        ImuReflex rf;
+        uint32_t  t = 1000;
+        bool      got_ff = false;
+        for (int i = 0; i < 15; ++i) {
+            t += 10;
+            if (rf.update(t, true, 0.15f).freefall) got_ff = true;
+        }
+        t += 2200;
+        const bool got_imp = rf.update(t, true, 2.85f).impact;
+        t += 2000;
+        bool got_shake = false;
+        int  shake_imp = 0;
+        for (int p = 0; p < 4; ++p) {
+            t += 150;
+            const auto ev = rf.update(t, true, (p == 0) ? 2.1f : 2.9f);
+            if (ev.shake) got_shake = true;
+            if (ev.impact) ++shake_imp;
+        }
+        CHECK(got_ff && got_imp && got_shake && shake_imp == 0,
+              "ImuReflex fires FreeFall (0.15g), Impact (2.85g), and Shake (0 spurious impacts)");
     }
 
     printf("\n=================================================================\n");

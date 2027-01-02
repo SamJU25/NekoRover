@@ -290,6 +290,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // =============================================================================
 // 1. Expressive EMO / Vector Multi-Syllable Formant Pet Voice Synthesizer
@@ -346,12 +347,13 @@ function scheduleSyllable(t0, fStart, fEnd, dur, type = 'triangle', vol = 0.16, 
     lfo.start(t0); lfo.stop(t0 + dur + 0.02);
   }
 
-  filt.type = 'bandpass';
-  filt.frequency.setValueAtTime(Math.min(2800, fStart * 1.8), t0);
-  filt.Q.value = 2.2;
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(Math.min(3400, fStart * 2.6), t0);
+  filt.Q.value = 1.4;
 
+  const peakVol = Math.min(0.45, vol * 2.1);
   gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.025, dur * 0.25));
+  gain.gain.linearRampToValueAtTime(peakVol, t0 + Math.min(0.02, dur * 0.25));
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
   const mix2 = audioCtx.createGain();
@@ -367,7 +369,25 @@ function scheduleSyllable(t0, fStart, fEnd, dur, type = 'triangle', vol = 0.16, 
 
 function playVoice(cue) {
   if (!soundEnabled) return;
-  unlockAudio();
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().then(() => {
+      audioUnlocked = true;
+      updateAudioBtn();
+      playVoiceNow(cue);
+    }).catch(() => {});
+    return;
+  }
+  audioUnlocked = true;
+  updateAudioBtn();
+  playVoiceNow(cue);
+}
+
+function playVoiceNow(cue) {
   if (!audioCtx || audioCtx.state !== 'running') return;
   const now = audioCtx.currentTime + 0.01;
   const j = 0.94 + Math.random() * 0.12; // organic pitch jitter
@@ -714,61 +734,72 @@ const mugMesh = new THREE.Mesh(
 mugMesh.visible = false; mugMesh.castShadow = true;
 scene.add(mugMesh);
 
-// 3D NekoRover 4WD Model
+// 3D NekoRover 4WD — Real CAD Model (cad/neko_rover_web.glb) + Live Animated IPS Screen!
 const rover = new THREE.Group();
 scene.add(rover);
 
-const matWhite = new THREE.MeshStandardMaterial({ color: 0xf0f2f5, roughness: 0.62, metalness: 0.02 });
-const matBlack = new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.52, metalness: 0.08 });
-const matTire  = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.88, metalness: 0.02 });
-const matHub   = new THREE.MeshStandardMaterial({ color: 0xd8dce3, roughness: 0.45 });
-const matBrass = new THREE.MeshStandardMaterial({ color: 0xc9a24b, roughness: 0.35, metalness: 0.75 });
-const matLed   = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.4, roughness: 0.3 });
-
-const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.017, 0.107), matBlack);
-baseMesh.position.y = 0.0175; baseMesh.castShadow = true; rover.add(baseMesh);
-
-const shellMesh = new THREE.Mesh(new THREE.BoxGeometry(0.0776, 0.0545, 0.1083), matWhite);
-shellMesh.position.y = 0.05325; shellMesh.castShadow = true; rover.add(shellMesh);
-
-const visorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.047, 0.004), matBlack);
-visorMesh.position.set(0, 0.046, 0.0535); rover.add(visorMesh);
+const matLed = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.5, roughness: 0.28 });
 
 const eyeTex = new THREE.CanvasTexture(eyeCanvas);
 eyeTex.colorSpace = THREE.SRGBColorSpace;
-const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.031), new THREE.MeshBasicMaterial({ map: eyeTex }));
-screenMesh.position.set(0, 0.041, 0.0558); rover.add(screenMesh);
-
-const camRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.003, 20), matHub);
-camRing.rotation.x = Math.PI / 2; camRing.position.set(0, 0.062, 0.0555); rover.add(camRing);
-
-const ledBarMesh = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.003, 0.007), matLed);
-ledBarMesh.position.set(0, 0.0808, 0.033); rover.add(ledBarMesh);
+// Exact CAD IPS_169_Glass pose: center (0, 0.0410, 0.0416), tilted back 15.8° (-0.275 rad)
+const screenMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.0346, 0.0296),
+  new THREE.MeshBasicMaterial({ map: eyeTex })
+);
+screenMesh.position.set(0, 0.0412, 0.0422);
+screenMesh.rotation.x = -0.275;
+rover.add(screenMesh);
 
 const wheelsL = [], wheelsR = [];
-const wheelPos = [
-  [-0.049, 0.022,  0.033, wheelsL], [-0.049, 0.022, -0.029, wheelsL],
-  [ 0.049, 0.022,  0.033, wheelsR], [ 0.049, 0.022, -0.029, wheelsR],
-];
-for (const [wx, wy, wz, arr] of wheelPos) {
-  const wg = new THREE.Group();
-  wg.position.set(wx, wy, wz);
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 32), matTire);
-  tire.rotation.z = Math.PI / 2; tire.castShadow = true; wg.add(tire);
-  for (let i = 0; i < 8; ++i) {
-    const a = (i / 8) * Math.PI * 2;
-    const lug = new THREE.Mesh(new THREE.BoxGeometry(0.0185, 0.003, 0.005), matHub);
-    lug.position.set(0, Math.cos(a) * 0.021, Math.sin(a) * 0.021); lug.rotation.x = a; wg.add(lug);
+const gltfLoader = new GLTFLoader();
+gltfLoader.load('cad/neko_rover_web.glb?v=54', (gltf) => {
+  const model = gltf.scene;
+  const wheelBuckets = {
+    'F_-1': { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsL, parts: [] },
+    'R_-1': { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsL, parts: [] },
+    'F_1':  { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsR, parts: [] },
+    'R_1':  { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsR, parts: [] },
+  };
+  model.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    if (obj.name === 'Eye_Arc_1' || obj.name === 'Eye_Arc_-1') {
+      obj.visible = false;  // Replaced by live animated 22-expression IPS screenMesh!
+    } else if (obj.name === 'Top_Bar_Diffuser') {
+      obj.material = matLed;  // Dynamic glowing WS2812B LED mood bar!
+    } else {
+      for (const key of Object.keys(wheelBuckets)) {
+        if (obj.name.endsWith('_' + key) && obj.name.startsWith('Wheel_')) {
+          wheelBuckets[key].parts.push(obj);
+          break;
+        }
+      }
+    }
+  });
+  rover.add(model);
+  // Reparent real 44x18 mm treaded wheels into axle-centered spin pivots!
+  for (const b of Object.values(wheelBuckets)) {
+    b.piv.position.set(0, b.cy, b.cz);
+    rover.add(b.piv);
+    for (const part of b.parts) {
+      part.position.y -= b.cy;
+      part.position.z -= b.cz;
+      b.piv.add(part);
+    }
+    b.arr.push(b.piv);
   }
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.016, 12), matBrass);
-  axle.rotation.z = Math.PI / 2; axle.position.x = wx > 0 ? -0.010 : 0.010; wg.add(axle);
-  rover.add(wg); arr.push(wg);
-}
+}, undefined, () => {
+  // Fallback simple chassis only if GLB fails to load
+  const fb = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.056, 0.108), new THREE.MeshStandardMaterial({ color: 0xf0f2f5 }));
+  fb.position.y = 0.044; rover.add(fb);
+});
 
 const tofRayMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 });
 const tofRayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0.3)]);
 const tofRayLine = new THREE.Line(tofRayGeo, tofRayMat);
-tofRayLine.position.set(0.010, 0.062, 0.056); rover.add(tofRayLine);
+tofRayLine.position.set(0.010, 0.0615, 0.039); rover.add(tofRayLine);
 
 const cliffConeGeo = new THREE.ConeGeometry(0.008, 0.016, 12);
 const cliffLMat = new THREE.MeshBasicMaterial({ color: 0x2ee59d, transparent: true, opacity: 0.55 });

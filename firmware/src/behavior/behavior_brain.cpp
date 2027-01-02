@@ -155,7 +155,8 @@ void behaviorBrainTask(void* /*param*/) {
                 cam_auto_off_ms    = 0;
             }
             if (mood.mode == PetMode::Sleep) {
-                is_sleeping = true;
+                is_sleeping     = true;
+                emo_hold_active = false;
                 SafetySensors::setTofSleepMode(true);
                 mood.emotion = EmotionId::SleepingSnoring;
                 LedBar::setPattern(LedPattern::Breath, 0, 80, 180, 24);
@@ -597,12 +598,12 @@ void behaviorBrainTask(void* /*param*/) {
             }
         }
 
-        // Dance Mode beat-reactive wiggles (respects safety emoHold, cycles Laughing/Cool/Funny!)
+        // Dance Mode beat-reactive wiggles (respects safety & low-batt overrides!)
         if (mood.mode == PetMode::Dance && aud.beat_seq != last_beat_seq) {
             last_beat_seq = aud.beat_seq;
-            if (emoHoldExpired(now_ms)) {
+            if (emoHoldExpired(now_ms) && !low_batt_10 && !low_batt_20) {
                 static constexpr EmotionId kDanceEmos[3] = {EmotionId::Laughing, EmotionId::Cool, EmotionId::Funny};
-                setEmoHold(kDanceEmos[(aud.beat_seq >> 2) % 3u], 1800u, now_ms);
+                setEmoHold(kDanceEmos[(aud.beat_seq >> 2) % 3u], 2400u, now_ms);
             }
             LedBar::setPattern(LedPattern::Chase, 0, 240, 255, 88);
             if (prim.type == PrimitiveType::None && !in_air_lifted && !sens.charging) {
@@ -825,7 +826,12 @@ void behaviorBrainTask(void* /*param*/) {
             }
         } else if (mood.mode == PetMode::Dance) {
             if (emoHoldExpired(now_ms) && !cuddling) {
-                mood.emotion = low_batt_10 ? EmotionId::Crying : (low_batt_20 ? EmotionId::Sad : EmotionId::Happy);
+                if (low_batt_10) mood.emotion = EmotionId::Crying;
+                else if (low_batt_20) mood.emotion = EmotionId::Sad;
+                else if (mood.emotion != EmotionId::Laughing && mood.emotion != EmotionId::Cool &&
+                         mood.emotion != EmotionId::Funny) {
+                    mood.emotion = EmotionId::Happy;
+                }
             }
         } else if (mood.mode == PetMode::Follow) {
             // Smooth Human Follow: 400 ms target-loss hold, pivot-first heading alignment,

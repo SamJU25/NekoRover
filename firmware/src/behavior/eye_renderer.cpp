@@ -222,9 +222,11 @@ int         g_prev_h       = 0;
 float       g_gx_smooth    = 0.0f;
 float       g_gy_smooth    = 0.0f;
 float       g_idle_sx      = 0.0f;
-float       g_idle_sy      = 0.0f;
-uint32_t    g_next_sacc_ms = 1800u;
-uint32_t    g_sacc_rng     = 0x7A31C95Eu;
+float       g_idle_sy            = 0.0f;
+uint32_t    g_next_sacc_ms       = 1800u;
+uint32_t    g_sacc_rng           = 0x7A31C95Eu;
+bool        g_drew_this_call     = false;
+bool        g_loop_reset_pending = false;
 
 void clearCanvasRect(int x0, int y0, int w, int h) {
     if (!g_psram_canvas) return;
@@ -240,6 +242,7 @@ void clearCanvasRect(int x0, int y0, int w, int h) {
 
 void gifDrawToPsramCb(GIFDRAW* pDraw) {
     if (!g_psram_canvas) return;
+    g_drew_this_call = true;
     if (pDraw->y == 0) {
         if (g_prev_disp2) {
             clearCanvasRect(g_prev_x, g_prev_y, g_prev_w, g_prev_h);
@@ -294,7 +297,8 @@ void openEmotionGif(EmotionId emo) {
     if (g_psram_canvas) {
         memset(g_psram_canvas, 0, Display::kScreenW * Display::kScreenH * sizeof(uint16_t));
     }
-    g_prev_disp2 = false;
+    g_prev_disp2         = false;
+    g_loop_reset_pending = false;
 
     if (g_gif.open(const_cast<uint8_t*>(asset.data), static_cast<int>(asset.size), gifDrawToPsramCb)) {
         g_gif_open = true;
@@ -403,16 +407,33 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
         g_next_gif_ms = now_ms;
     }
 
-    // 3. Advance GIF frame into persistent PSRAM canvas (zero flicker, 100% delta-safe!)
+    // 3. Advance GIF frame into persistent PSRAM canvas (zero black flash, zero stale-pixel bleed!)
     if (g_gif_open && static_cast<int32_t>(now_ms - g_next_gif_ms) >= 0) {
-        int       frame_delay_ms = 65;
-        const int rc             = g_gif.playFrame(false, &frame_delay_ms);
-        if (rc == 0) {
-            if (g_prev_disp2) {
-                clearCanvasRect(g_prev_x, g_prev_y, g_prev_w, g_prev_h);
+        if (g_loop_reset_pending) {
+            if (g_psram_canvas) {
+                memset(g_psram_canvas, 0, Display::kScreenW * Display::kScreenH * sizeof(uint16_t));
             }
             g_gif.reset();
-            g_prev_disp2 = false;
+            g_prev_disp2         = false;
+            g_loop_reset_pending = false;
+        }
+        int frame_delay_ms = 65;
+        g_drew_this_call   = false;
+        int rc             = g_gif.playFrame(false, &frame_delay_ms);
+        if (rc == 0 && !g_drew_this_call && isSeamlessLoop(g_cur_emo)) {
+            if (g_psram_canvas) {
+                memset(g_psram_canvas, 0, Display::kScreenW * Display::kScreenH * sizeof(uint16_t));
+            }
+            g_gif.reset();
+            g_prev_disp2     = false;
+            frame_delay_ms   = 65;
+            g_drew_this_call = false;
+            rc               = g_gif.playFrame(false, &frame_delay_ms);
+        }
+        const int paced = (frame_delay_ms < 60) ? 65 : frame_delay_ms;
+        if (rc == 0) {
+            // Keep final frame visible for its pause/delay; clear & reset on the NEXT scheduled tick!
+            g_loop_reset_pending = true;
             if (g_cur_emo == EmotionId::Neutral) {
                 g_sacc_rng ^= g_sacc_rng << 13;
                 g_sacc_rng ^= g_sacc_rng >> 17;
@@ -420,12 +441,11 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
                 const bool dbl_blink = ((g_sacc_rng & 0xFFu) < 38u);  // 15% natural double-blink
                 g_next_gif_ms        = now_ms + (dbl_blink ? 180u : (1100u + (g_sacc_rng % 1400u)));
             } else if (isSeamlessLoop(g_cur_emo)) {
-                g_next_gif_ms = now_ms;  // Seamless loop -> ZERO freeze!
+                g_next_gif_ms = now_ms + static_cast<uint32_t>(paced);
             } else {
                 g_next_gif_ms = now_ms + 220u;
             }
         } else {
-            int paced = (frame_delay_ms < 60) ? 65 : frame_delay_ms;
             g_next_gif_ms = now_ms + static_cast<uint32_t>(paced);
         }
     }

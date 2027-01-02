@@ -514,6 +514,10 @@ function renderEyeCanvas(dt, nowMs, state) {
     if (transHighArousal) {
       animCurEmo = wantEmo;
       animStartMs = nowMs;
+      if (animCurEmo === 'neutral') {
+        neutralBlinking = false;
+        neutralNextBlinkMs = nowMs + 1600 + Math.random() * 2400;
+      }
       transPhase = 2;
     } else {
       transPhase = 1;  // 40 ms blink close -> swap -> 60 ms open
@@ -528,6 +532,10 @@ function renderEyeCanvas(dt, nowMs, state) {
     if (u >= 1) {
       animCurEmo = animTargetEmo;
       animStartMs = nowMs;
+      if (animCurEmo === 'neutral') {
+        neutralBlinking = false;
+        neutralNextBlinkMs = nowMs + 1600 + Math.random() * 2400;
+      }
       transPhase = 2;
       transStartMs = nowMs;
     }
@@ -561,8 +569,9 @@ function renderEyeCanvas(dt, nowMs, state) {
   // - Look-down gaze (gazeY > 0.5) when picked up in air or peeking at a cliff
   // - All expressive animations stay centered at (0, 0) so they never look awkward!
   const isNeutral = (emo === 'neutral');
-  const allowTurnX = isNeutral || emo === 'confident' || emo === 'cool' || emo === 'thinking';
-  const lookDown = (state.gazeY || 0) > 0.50;
+  const allowTurnX = isNeutral || emo === 'confident' || emo === 'cool' || emo === 'thinking' ||
+                     emo === 'happy' || emo === 'surprised' || emo === 'angry';
+  const allowGazeY = Math.abs(state.gazeY || 0) > 0.15;
 
   if (isNeutral && nowMs > nextSaccMs) {
     nextSaccMs = nowMs + 1600 + Math.random() * 1900;
@@ -571,7 +580,7 @@ function renderEyeCanvas(dt, nowMs, state) {
     idleSy = (Math.random() - 0.5) * 0.25;
   }
   const tgtGx = (allowTurnX && Math.abs(state.gazeX || 0) > 0.05) ? state.gazeX : (isNeutral ? idleSx : 0);
-  const tgtGy = lookDown ? state.gazeY : (isNeutral ? idleSy : 0);
+  const tgtGy = allowGazeY ? state.gazeY : (isNeutral ? idleSy : 0);
   const alpha = Math.min(1, dt * 13);
   smoothGx += (tgtGx * 22 - smoothGx) * alpha;
   smoothGy += (tgtGy * 12 - smoothGy) * alpha;
@@ -614,10 +623,12 @@ function renderEyeCanvas(dt, nowMs, state) {
       }
     } else if (meta.mode === 'loop') {
       // Seamless loops (dizzy, sleepy, crying, loving, laughing) -> ZERO freeze!
-      frameIdx = Math.floor(((nowMs - animStartMs) / 1000) * fps) % meta.frames;
+      const elapsedSec = Math.max(0, (nowMs - animStartMs) / 1000);
+      frameIdx = Math.floor(elapsedSec * fps) % meta.frames;
     } else {
       const animSec = meta.frames / fps;
-      const cycleT = ((nowMs - animStartMs) / 1000) % (animSec + 0.25);
+      const elapsedSec = Math.max(0, (nowMs - animStartMs) / 1000);
+      const cycleT = elapsedSec % (animSec + 0.25);
       frameIdx = (cycleT < animSec) ? Math.min(meta.frames - 1, Math.floor(cycleT * fps)) : 0;
     }
 
@@ -625,8 +636,8 @@ function renderEyeCanvas(dt, nowMs, state) {
     const fh = meta.fh || 140;
     const breathY = Math.sin(nowMs * 0.0028) * 2.0;
     const gxOff = Math.round(smoothGx);
-    // Clamp top Y cleanly below the 26px HUD so shocked/confused/sleepy/dizzy never clip!
-    const gyOff = Math.max(0, Math.min(14, Math.round(smoothGy + breathY + kickY)));
+    // Match firmware [-6, 14] vertical range so high-arousal kickY pop & smooth breathing work cleanly!
+    const gyOff = Math.max(-6, Math.min(14, Math.round(smoothGy + breathY + kickY)));
     const dw = Math.round(244 * scaleX);
     const dh = Math.round(202 * scaleY);
     const dx = Math.round(140 - dw / 2 + gxOff);
@@ -818,9 +829,10 @@ const cliffRCone = new THREE.Mesh(cliffConeGeo, cliffRMat); cliffRCone.position.
 // =============================================================================
 // 4. Living 10-Habit EMO Personality Engine + Electrical & Safety Simulation
 // =============================================================================
+const bootNow = performance.now();
 const sim = {
   x: 0, z: 0, hdg: 0,
-  mode: 'auto', emotion: 'happy', emoHoldUntil: 2000,
+  mode: 'auto', emotion: 'happy', emoHoldUntil: bootNow + 2000,
   gazeX: 0, gazeY: 0,
   energy: 0.85, curiosity: 0.65, affection: 0.55, arousal: 0.35, boredom: 0.15,
   traitPlayful: 0.50, traitCuddly: 0.50, traitBold: 0.50,
@@ -831,7 +843,7 @@ const sim = {
   cliffL: false, cliffR: false, cliffMv: 300, tofMm: 640,
   reflex: 'none', reflexUntil: 0, reflexDir: 1, reflexCause: 'cliff',
   // Living Pet Habit Sequencer (10 Distinct Habits!)
-  habit: 'waking', habitStart: 0, habitDur: 1800, habitDir: 1, nextHabitAt: 1900,
+  habit: 'waking', habitStart: bootNow, habitDur: 1800, habitDir: 1, nextHabitAt: bootNow + 2600,
   thought: 'Waking up on the desk...',
   keys: { w:false, a:false, s:false, d:false },
   driveToCliff: false, handActive: false, mugActive: false, pickedUp: false, liftY: 0, autoSlept: false,
@@ -1341,7 +1353,8 @@ EMOTIONS.forEach(e => {
 });
 
 function setMode(m) {
-  sim.mode = m; sim.driveToCliff = false;
+  sim.mode = m; sim.driveToCliff = false; sim.habit = 'none';
+  if (m !== 'sleep') sim.autoSlept = false;
   ['mAuto','mManual','mFollow','mDance','mSleep'].forEach(id => document.getElementById(id).classList.remove('active'));
   const map = { auto:'mAuto', manual:'mManual', follow:'mFollow', dance:'mDance', sleep:'mSleep' };
   if (map[m]) document.getElementById(map[m]).classList.add('active');
@@ -1350,8 +1363,12 @@ function setMode(m) {
 document.getElementById('mAuto').onclick = () => setMode('auto');
 document.getElementById('mManual').onclick = () => setMode('manual');
 document.getElementById('mFollow').onclick = () => setMode('follow');
-document.getElementById('mDance').onclick = () => { setMode('dance'); playVoice('excited'); };
-document.getElementById('mSleep').onclick = () => { setMode('sleep'); playVoice('yawn'); };
+document.getElementById('mDance').onclick = () => { setMode('dance'); playVoice('excited', true); };
+document.getElementById('mSleep').onclick = () => {
+  sim.autoSlept = false;
+  setMode('sleep'); setEmotion('sleepy', 0); setLed('#0055aa', 'BREATH'); playVoice('yawn', true);
+  setThought('Zzz... deeply asleep & recharging energy');
+};
 document.getElementById('mReset').onclick = () => {
   sim.x = 0; sim.z = 0; sim.hdg = 0; sim.reflex = 'none'; sim.driveToCliff = false;
   addLog('Pose reset to desk center', 'ev-ok');
@@ -1371,22 +1388,27 @@ document.getElementById('tPet').onclick = () => {
     startHabit('happy_wiggle', 1800, performance.now(), 'Hehe~ Purrrr! That feels great!', sim.affection > 0.78 ? 'laughing' : 'happy', 'purr', '#00ffc8');
   }
 };
+let cuddleTimer = null;
 document.getElementById('tCuddle').onclick = () => {
   pokeStreak = 0;
   sim.affection = Math.min(1, sim.affection + 0.25); sim.boredom = 0;
   sim.traitCuddly = Math.min(1, sim.traitCuddly + 0.05);
+  if (cuddleTimer) { clearTimeout(cuddleTimer); cuddleTimer = null; }
   if (sim.mode === 'sleep') {
-    setEmotion('relaxed', 2800); playVoice('love'); setThought('Cozy sleepy cuddle~');
+    setEmotion('relaxed', 2800); playVoice('love', true); setThought('Cozy sleepy cuddle~');
   } else {
-    startHabit('idle_hum', 2600, performance.now(), 'Aww I love cuddles! ♥♥', 'loving', 'love', '#00e5ff');
-    setTimeout(() => {
-      if (!sim.pickedUp && sim.reflex === 'none' && sim.mode !== 'sleep') {
+    startHabit('idle_hum', 2700, performance.now(), 'Aww I love cuddles! ♥♥', 'loving', 'love', '#00e5ff');
+    cuddleTimer = setTimeout(() => {
+      cuddleTimer = null;
+      if (!sim.pickedUp && !sim.lowBattHalt && !sim.charging && sim.reflex === 'none' &&
+          sim.mode !== 'sleep' && sim.emotion === 'loving') {
         setEmotion('kissy', 1800); playVoice('love'); setThought('Mwah! ♥');
       }
-    }, 2650);
+    }, 2550);
   }
 };
 document.getElementById('tPoke').onclick = () => {
+  if (sim.mode === 'sleep') setMode('auto');
   const now = performance.now();
   if (now - lastPokeMs > 20000) pokeStreak = 0;
   lastPokeMs = now; pokeStreak++;
@@ -1441,6 +1463,7 @@ document.getElementById('tCliffTest').onclick = () => {
   addLog('Driving straight toward desk cliff edge...', 'ev-safe');
 };
 document.getElementById('tDizzy').onclick = () => {
+  if (sim.mode === 'sleep') setMode('auto');
   startHabit('shake', 1200, performance.now(), 'Whoa... everything is spinning! @ @', 'dizzy', 'dizzy', '#00e5ff');
   addLog('Shake / Bump detected -> Dizzy (@ @) + wobble!', 'ev-safe');
 };
@@ -1449,7 +1472,8 @@ document.getElementById('tPickUp').onclick = (ev) => {
   ev.target.classList.toggle('active', sim.pickedUp);
   ev.target.textContent = sim.pickedUp ? 'Put Down on Desk' : 'Pick Up in Air (Lift)';
   if (sim.pickedUp) {
-    setEmotion('shocked', 1600); setLed('#ff8020', 'ALERT'); playVoice('gasp');
+    if (sim.mode === 'sleep') setMode('auto');
+    setEmotion('shocked', 1600); setLed('#ff8020', 'ALERT'); playVoice('gasp', true);
     setThought('WHOA!! You lifted me up! Looking down...');
     addLog('Picked Up in Air (Both Cliff IRs 3020mV) -> Wheels OFF + Look Down!', 'ev-safe');
   } else {
@@ -1468,7 +1492,8 @@ document.getElementById('btnChg').onclick = (ev) => {
   ev.target.textContent = `USB-C Charger: ${sim.charging ? 'ON' : 'OFF'}`;
   ev.target.classList.toggle('active', sim.charging);
   if (sim.charging) {
-    setEmotion('delicious', 3200); setLed('#00ffc8', 'BREATH'); playVoice('happy');
+    if (sim.mode === 'sleep') setMode('auto');
+    setEmotion('delicious', 3200); setLed('#00ffc8', 'BREATH'); playVoice('happy', true);
     setThought('Yum! Plugged into USB-C power!');
     addLog('USB-C Charger ON -> Delicious -> Cozy Relaxed (motors locked)', 'ev-ok');
   } else {

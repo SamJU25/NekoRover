@@ -25,6 +25,58 @@ StreamBufferHandle_t g_voice_sb = nullptr;
 std::atomic<bool>   g_ducking{false};
 std::atomic<bool>   g_tx_gated{false};
 std::atomic<bool>   g_voice_tap{false};
+std::atomic<bool>   g_mic_stream_on{false};
+
+// Lock-free SPSC ring buffers in 8 MB Octal PSRAM (0 B internal SRAM!) for Live TTS & Mic Bridge
+constexpr size_t    kAudioRingMask = 8191u;  // 8192 int16 samples = 16 KB = 512 ms @ 16 kHz
+struct PsramPcmRing {
+    int16_t*            buf = nullptr;
+    std::atomic<size_t> head{0};
+    std::atomic<size_t> tail{0};
+
+    bool init() {
+        if (!buf) {
+            buf = static_cast<int16_t*>(
+                heap_caps_calloc(kAudioRingMask + 1u, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        }
+        return buf != nullptr;
+    }
+    void clear() {
+        tail.store(head.load(std::memory_order_acquire), std::memory_order_release);
+    }
+    size_t write(const int16_t* src, size_t n) {
+        if (!buf || !src || n == 0) return 0;
+        size_t h = head.load(std::memory_order_relaxed);
+        const size_t t = tail.load(std::memory_order_acquire);
+        size_t free_sp = kAudioRingMask - ((h - t) & kAudioRingMask);
+        if (n > free_sp) n = free_sp;
+        for (size_t i = 0; i < n; ++i) {
+            buf[h & kAudioRingMask] = src[i];
+            ++h;
+        }
+        head.store(h, std::memory_order_release);
+        return n;
+    }
+    size_t read(int16_t* dst, size_t n) {
+        if (!buf || !dst || n == 0) return 0;
+        const size_t h = head.load(std::memory_order_acquire);
+        size_t t = tail.load(std::memory_order_relaxed);
+        size_t avail = (h - t) & kAudioRingMask;
+        if (n > avail) n = avail;
+        for (size_t i = 0; i < n; ++i) {
+            dst[i] = buf[t & kAudioRingMask];
+            ++t;
+        }
+        tail.store(t, std::memory_order_release);
+        return n;
+    }
+    size_t available() const {
+        return (head.load(std::memory_order_acquire) - tail.load(std::memory_order_relaxed)) & kAudioRingMask;
+    }
+};
+
+PsramPcmRing g_tts_ring;
+PsramPcmRing g_mic_ring;
 
 // =============================================================================
 // 1. Procedural EMO / Anki Vector Voice Synthesizer (Zero SD Card!)
@@ -284,13 +336,27 @@ void audioFullDuplexTask(void* /*param*/) {
             }
         }
 
-        // 2. Render TX block (volume + 5V peak limiter + -6 dB ducking)
+        // 2. Render TX block (Live TTS PCM takes priority over idle synth; both share 5V peak limiter & echo gate!)
         float gain = cfg.audio_mute ? 0.0f : (static_cast<float>(cfg.audio_volume) * 0.0085f);
         if (gain > kHardGainCap) gain = kHardGainCap;
         if (g_ducking.load()) gain *= 0.50f;
 
-        const bool playing_now = g_synth.active && (gain > 0.001f);
-        renderSynthBlock(tx_buf, kBlockSamples, gain);
+        bool playing_now = false;
+        if (g_tts_ring.available() > 0 && gain > 0.001f) {
+            int16_t tts_blk[kBlockSamples];
+            const size_t got = g_tts_ring.read(tts_blk, kBlockSamples);
+            for (size_t i = 0; i < kBlockSamples; ++i) {
+                float s = (i < got) ? (static_cast<float>(tts_blk[i]) * gain) : 0.0f;
+                if (s > 30400.0f) s = 30400.0f;
+                if (s < -30400.0f) s = -30400.0f;
+                tx_buf[i] = static_cast<int32_t>(static_cast<uint32_t>(static_cast<int32_t>(s)) << 16);
+            }
+            g_synth.active = false;  // Silence idle chirp while speaking TTS
+            playing_now    = true;
+        } else {
+            playing_now = g_synth.active && (gain > 0.001f);
+            renderSynthBlock(tx_buf, kBlockSamples, gain);
+        }
         if (playing_now) {
             last_tx_ms = now_ms;
             has_tx     = true;
@@ -307,7 +373,8 @@ void audioFullDuplexTask(void* /*param*/) {
         // 4. INMP441 Mic DSP (DC blocker -> RMS & transient peak -> gated clap/VAD/startle/beat)
         const size_t n_read = bytes_read / sizeof(int32_t);
         if (n_read > 0) {
-            const bool tap_on = g_voice_tap.load() && (g_voice_sb != nullptr);
+            const bool tap_on    = g_voice_tap.load() && (g_voice_sb != nullptr);
+            const bool mic_st_on = g_mic_stream_on.load();
             double sum_sq = 0.0;
             float  peak   = 0.0f;
             for (size_t i = 0; i < n_read; ++i) {
@@ -320,11 +387,11 @@ void audioFullDuplexTask(void* /*param*/) {
                 if (a > peak) peak = a;
                 sum_sq += static_cast<double>(y) * static_cast<double>(y);
 
-                if (tap_on) {
+                if (tap_on || mic_st_on) {
                     if (tx_gated) {
-                        pcm16_tap[i] = 0;  // Echo-gate: silence while speaker chirps!
+                        pcm16_tap[i] = 0;  // Echo-gate: silence while speaker chirps or plays TTS!
                     } else {
-                        // +24 dB net gain (>> 12) so 65 dB SPL speech at 1m hits WakeNet9 sweet spot!
+                        // +24 dB net gain (>> 12) so 65 dB SPL speech at 1m hits WakeNet9 & STT sweet spot!
                         float s = y * 4.0f;
                         if (s > 32767.0f) s = 32767.0f;
                         if (s < -32768.0f) s = -32768.0f;
@@ -334,6 +401,9 @@ void audioFullDuplexTask(void* /*param*/) {
             }
             if (tap_on) {
                 xStreamBufferSend(g_voice_sb, pcm16_tap, n_read * sizeof(int16_t), 0);
+            }
+            if (mic_st_on) {
+                g_mic_ring.write(pcm16_tap, n_read);
             }
 
             const float rms = sqrtf(static_cast<float>(sum_sq / static_cast<double>(n_read)));
@@ -447,9 +517,11 @@ bool start() {
         // 4096 B = 128 ms of 16 kHz mono 16-bit PCM (trigger level = 512 B = 16 ms)
         g_voice_sb = xStreamBufferCreate(4096, 512);
     }
+    g_tts_ring.init();
+    g_mic_ring.init();
 
     const BaseType_t ok = xTaskCreatePinnedToCore(
-        audioFullDuplexTask, "AudioFullDuplex", 5120, nullptr, 5, nullptr, 0);
+        audioFullDuplexTask, "AudioFullDuplex", 6144, nullptr, 5, nullptr, 0);
     if (ok != pdPASS) {
         i2s_channel_disable(g_tx_chan);
         i2s_channel_disable(g_rx_chan);
@@ -492,6 +564,25 @@ size_t readVoicePcm(void* out_buf, size_t target_bytes, uint32_t timeout_ms) {
         collected += n;
     }
     return collected;
+}
+
+size_t writeTtsPcm(const int16_t* samples, size_t count) {
+    return g_tts_ring.write(samples, count);
+}
+
+void clearTtsPcm() {
+    g_tts_ring.clear();
+}
+
+void setMicStreamEnabled(bool enabled) {
+    if (enabled && !g_mic_stream_on.load()) {
+        g_mic_ring.clear();
+    }
+    g_mic_stream_on.store(enabled);
+}
+
+size_t readMicStreamPcm(int16_t* out_samples, size_t max_count) {
+    return g_mic_ring.read(out_samples, max_count);
 }
 
 }  // namespace AudioFullDuplex

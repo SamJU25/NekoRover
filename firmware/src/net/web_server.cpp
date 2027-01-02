@@ -1,6 +1,7 @@
 #include "net/web_server.h"
 #include "behavior/behavior_brain.h"
 #include "core/shared_state.h"
+#include "drivers/audio_full_duplex.h"
 #include "drivers/camera_ov2640.h"
 #include "net/auth_session.h"
 #include "net/ota_manager.h"
@@ -28,6 +29,8 @@ struct WsAsyncMsg {
 httpd_handle_t    g_srv_ctrl   = nullptr;
 httpd_handle_t    g_srv_stream = nullptr;
 std::atomic<bool> g_fpv_live{false};
+std::atomic<bool> g_tts_busy{false};
+std::atomic<bool> g_mic_busy{false};
 std::atomic<int>  g_ws_fd{-1};
 
 void noopFreeCtx(void* /*ctx*/) {}
@@ -285,6 +288,96 @@ esp_err_t handleStream(httpd_req_t* req) {
     return res;
 }
 
+// POST /api/tts — Streams 16 kHz, 16-bit signed mono PCM audio directly to MAX98357A speaker!
+esp_err_t handleTts(httpd_req_t* req) {
+    addCorsHeaders(req);
+    if (!AuthSession::isRequestAuthorized(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+        return ESP_FAIL;
+    }
+    if (g_tts_busy.exchange(true)) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        httpd_resp_sendstr(req, "TTS playback busy");
+        return ESP_FAIL;
+    }
+    if (req->content_len <= 0 || req->content_len > (512 * 1024)) {
+        g_tts_busy.store(false);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid PCM length (1..524288 B)");
+        return ESP_FAIL;
+    }
+
+    int16_t chunk[256];  // 512 B = 16 ms @ 16 kHz
+    int     remaining = req->content_len;
+    bool    ok        = true;
+    while (remaining > 0) {
+        const int want = (remaining > static_cast<int>(sizeof(chunk))) ? static_cast<int>(sizeof(chunk)) : remaining;
+        const int got  = httpd_req_recv(req, reinterpret_cast<char*>(chunk), want);
+        if (got <= 0) {
+            if (got == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            ok = false;
+            break;
+        }
+        remaining -= got;
+        const size_t n_samp = static_cast<size_t>(got) / sizeof(int16_t);
+        size_t       sent   = 0;
+        uint32_t     t0     = millis();
+        while (sent < n_samp && (millis() - t0) < 1000u) {
+            sent += AudioFullDuplex::writeTtsPcm(chunk + sent, n_samp - sent);
+            if (sent < n_samp) vTaskDelay(pdMS_TO_TICKS(8));
+        }
+    }
+
+    g_tts_busy.store(false);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false,\"err\":\"recv\"}");
+    return ok ? ESP_OK : ESP_FAIL;
+}
+
+// GET /api/mic?ms=3000 — Streams live 16 kHz, 16-bit signed mono INMP441 mic PCM (500..8000 ms)!
+esp_err_t handleMic(httpd_req_t* req) {
+    addCorsHeaders(req);
+    if (!AuthSession::isRequestAuthorized(req)) {
+        httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+        return ESP_FAIL;
+    }
+    if (g_mic_busy.exchange(true)) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        httpd_resp_sendstr(req, "Mic stream busy");
+        return ESP_FAIL;
+    }
+
+    uint32_t dur_ms = 3000u;
+    char     qbuf[96]{};
+    if (httpd_req_get_url_query_str(req, qbuf, sizeof(qbuf)) == ESP_OK) {
+        char val[16]{};
+        if (httpd_query_key_value(qbuf, "ms", val, sizeof(val)) == ESP_OK) {
+            const long v = strtol(val, nullptr, 10);
+            if (v >= 500 && v <= 8000) dur_ms = static_cast<uint32_t>(v);
+        }
+    }
+
+    httpd_resp_set_type(req, "application/octet-stream");
+    AudioFullDuplex::setMicStreamEnabled(true);
+
+    int16_t        chunk[256];
+    const uint32_t end_ms = millis() + dur_ms;
+    esp_err_t      res    = ESP_OK;
+    while (res == ESP_OK && static_cast<int32_t>(end_ms - millis()) > 0) {
+        const size_t n = AudioFullDuplex::readMicStreamPcm(chunk, 256);
+        if (n > 0) {
+            res = httpd_resp_send_chunk(req, reinterpret_cast<const char*>(chunk), n * sizeof(int16_t));
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+    AudioFullDuplex::setMicStreamEnabled(false);
+    if (res == ESP_OK) {
+        httpd_resp_send_chunk(req, nullptr, 0);
+    }
+    g_mic_busy.store(false);
+    return res;
+}
+
 void wsTelemetryTask(void* /*param*/) {
     while (true) {
         const int fd = g_ws_fd.load();
@@ -312,7 +405,7 @@ bool start() {
     cfg80.server_port        = 80;
     cfg80.ctrl_port          = 32768;
     cfg80.stack_size         = 8192;
-    cfg80.max_uri_handlers   = 12;
+    cfg80.max_uri_handlers   = 14;
     cfg80.lru_purge_enable   = true;
     cfg80.send_wait_timeout  = 4;
     cfg80.recv_wait_timeout  = 4;
@@ -328,6 +421,10 @@ bool start() {
         {"/api/login", HTTP_POST, handleLogin, nullptr, false, false, nullptr},
         {"/api/capture", HTTP_GET, handleCapture, nullptr, false, false, nullptr},
         {"/api/capture", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+        {"/api/tts", HTTP_POST, handleTts, nullptr, false, false, nullptr},
+        {"/api/tts", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
+        {"/api/mic", HTTP_GET, handleMic, nullptr, false, false, nullptr},
+        {"/api/mic", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
         {"/api/ota", HTTP_POST, handleOta, nullptr, false, false, nullptr},
         {"/api/ota", HTTP_OPTIONS, handleOptions, nullptr, false, false, nullptr},
         {"/ws", HTTP_GET, handleWs, nullptr, true, false, nullptr},

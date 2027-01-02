@@ -20,6 +20,7 @@
 #include "drivers/voice_commands.h"
 #include "net/auth_session.h"
 #include "net/ota_manager.h"
+#include "net/protocol.h"
 #include "net/web_server.h"
 #include "net/wifi_ble_manager.h"
 #include "safety/safety_task.h"
@@ -168,7 +169,28 @@ void setup() {
 void loop() {
     static uint32_t last_log_ms = 0;
     static bool     boot_marked = false;
+    static char     ser_buf[244]{};
+    static size_t   ser_len     = 0;
     const uint32_t  now_ms      = millis();
+
+    // USB Serial JSON Bench Console (Day-1 calibration & testing without Wi-Fi/BLE!)
+    while (Serial.available() > 0) {
+        const char ch = static_cast<char>(Serial.read());
+        if (ch == '\r') continue;
+        if (ch == '\n') {
+            if (ser_len > 0 && ser_buf[0] == '{') {
+                ser_buf[ser_len] = '\0';
+                char         reply[256]{};
+                const size_t rlen = Protocol::handleCommand(ser_buf, ser_len, reply, sizeof(reply));
+                if (rlen > 0) {
+                    Serial.println(reply);
+                }
+            }
+            ser_len = 0;
+        } else if (ser_len < sizeof(ser_buf) - 1u) {
+            ser_buf[ser_len++] = ch;
+        }
+    }
 
     if (!boot_marked && now_ms >= 10000u) {
         OtaManager::markBootHealthy();

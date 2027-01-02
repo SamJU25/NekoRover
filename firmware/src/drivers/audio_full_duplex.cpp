@@ -82,22 +82,25 @@ PsramPcmRing g_tts_ring;
 PsramPcmRing g_mic_ring;
 
 // =============================================================================
-// 1. Procedural EMO / Anki Vector Voice Synthesizer (Zero SD Card!)
+// 1. Formant-Filtered Musical EMO / Anki Vector Voice Synthesizer (Zero SD Card!)
+//    Uses exponential pitch S-curves, resonant 2-pole vocal-tract filter, soft ADSR,
+//    and pentatonic/major intervals instead of harsh linear microcontroller beeps.
 // =============================================================================
 struct VoiceSegment {
     float    f0_hz;
     float    f1_hz;
     uint16_t dur_ms;
-    float    fm_hz;      // Vibrato/warble rate (Hz)
-    float    fm_depth;   // Vibrato depth (Hz)
-    float    am_hz;      // Purr/grumble AM rate (Hz)
+    float    fm_hz;      // Gentle vocal vibrato rate (Hz)
+    float    fm_depth;   // Vibrato depth (Hz, tasteful ~2-3%)
+    float    am_hz;      // Purr/trill AM rate (Hz)
     float    am_depth;   // 0..1
-    float    noise_mix;  // 0..1 breathy/gasp noise blend
-    uint8_t  wave_type;  // 0=sine, 1=triangle, 2=soft-saw
+    float    noise_mix;  // 0..1 soft breathy air blend
+    uint8_t  wave_type;  // 0=warm-vocal, 1=soft-bell, 2=purr-grumble
+    float    formant_hz; // Resonant vocal-tract filter cutoff (Hz)
 };
 
 struct SynthState {
-    VoiceSegment segs[4]{};
+    VoiceSegment segs[6]{};
     uint8_t      seg_count    = 0;
     uint8_t      seg_idx      = 0;
     uint32_t     seg_sample   = 0;
@@ -106,6 +109,8 @@ struct SynthState {
     float        fm_phase     = 0.0f;
     float        am_phase     = 0.0f;
     float        noise_lp     = 0.0f;
+    float        svf_lp       = 0.0f;  // 2-pole Chamberlin State-Variable Filter (vocal formant)
+    float        svf_bp       = 0.0f;
     uint32_t     rng          = 0x71A2B3C4u;
     float        pitch_scale  = 1.0f;
     bool         active       = false;
@@ -124,70 +129,98 @@ void loadCue(AudioCueId id, float jitter) {
     g_synth.seg_count   = 0;
     g_synth.seg_idx     = 0;
     g_synth.seg_sample  = 0;
-    g_synth.pitch_scale = (jitter < 0.85f) ? 0.85f : ((jitter > 1.15f) ? 1.15f : jitter);
+    g_synth.svf_lp      = 0.0f;
+    g_synth.svf_bp      = 0.0f;
+    g_synth.pitch_scale = (jitter < 0.90f) ? 0.90f : ((jitter > 1.10f) ? 1.10f : jitter);
 
     auto addSeg = [&](float f0, float f1, uint16_t ms, float fm_hz = 0.0f, float fm_d = 0.0f,
-                      float am_hz = 0.0f, float am_d = 0.0f, float n_mix = 0.0f, uint8_t w = 0) {
-        if (g_synth.seg_count < 4) {
-            g_synth.segs[g_synth.seg_count++] = {f0, f1, ms, fm_hz, fm_d, am_hz, am_d, n_mix, w};
+                      float am_hz = 0.0f, float am_d = 0.0f, float n_mix = 0.0f,
+                      uint8_t w = 0, float fmt_hz = 1700.0f) {
+        if (g_synth.seg_count < 6) {
+            g_synth.segs[g_synth.seg_count++] = {f0, f1, ms, fm_hz, fm_d, am_hz, am_d, n_mix, w, fmt_hz};
         }
     };
 
     switch (id) {
         case AudioCueId::WakeChirp:
-            addSeg(340, 560, 110, 10, 18);
-            addSeg(0, 0, 35);
-            addSeg(520, 740, 120, 12, 22);
+            // Bubbly 3-syllable C-major greeting: C5 -> E5 -> G5-C6 scoop ("bi-bo-bweep!")
+            addSeg(523, 587,  75,  7.5f, 10, 0, 0, 0.03f, 0, 1850);
+            addSeg(0,   0,    22);
+            addSeg(659, 784,  80,  8.0f, 12, 0, 0, 0.03f, 0, 2100);
+            addSeg(0,   0,    22);
+            addSeg(784, 1046, 130, 8.5f, 16, 0, 0, 0.04f, 1, 2400);
             break;
         case AudioCueId::HappyPurr:
-            // Classic warm 26 Hz purr + cute rising coo
-            addSeg(112, 118, 320, 0, 0, 26, 0.72f, 0.15f, 1);
-            addSeg(480, 700, 140, 11, 20, 0, 0, 0.05f, 0);
+            // Soft velvety 24 Hz kitten purr + sweet rising major-third coo
+            addSeg(118, 128, 250, 0, 0, 24, 0.62f, 0.14f, 2, 520);
+            addSeg(0,   0,    18);
+            addSeg(659, 880, 135, 7.0f, 12, 0, 0, 0.06f, 0, 1950);
             break;
         case AudioCueId::ExcitedChirp:
-            addSeg(560, 880, 85, 14, 24);
-            addSeg(0, 0, 30);
-            addSeg(820, 1280, 110, 16, 28);
+            // Joyful 4-note pentatonic sparkle: E5 -> G5 -> A5 -> C6!
+            addSeg(659, 740,  62,  9.0f, 12, 0, 0, 0.02f, 1, 2100);
+            addSeg(0,   0,    16);
+            addSeg(784, 880,  62,  9.5f, 14, 0, 0, 0.02f, 1, 2300);
+            addSeg(0,   0,    16);
+            addSeg(880, 1046, 70, 10.0f, 16, 0, 0, 0.03f, 1, 2600);
+            addSeg(1046, 1318, 120, 9.0f, 18, 0, 0, 0.04f, 1, 2800);
             break;
         case AudioCueId::CuriousWarble:
-            addSeg(490, 640, 95, 10, 15);
-            addSeg(640, 580, 90, 12, 18);
+            // Inquisitive Pixar "mm-WEE?" (gentle dip then playful rising fifth)
+            addSeg(523, 466,  85,  6.5f,  8, 0, 0, 0.05f, 0, 1450);
+            addSeg(0,   0,    20);
+            addSeg(523, 880, 155,  7.5f, 14, 0, 0, 0.04f, 0, 2200);
             break;
         case AudioCueId::StartledGasp:
-            addSeg(680, 1600, 95, 0, 0, 0, 0, 0.45f, 0);
-            addSeg(0, 0, 25);
-            addSeg(950, 1420, 80, 18, 35, 0, 0, 0.15f, 0);
+            // Crisp airy gasp + cute surprised "eep-oh!" (zero harsh sawtooth!)
+            addSeg(740, 1396,  82, 0, 0, 0, 0, 0.34f, 0, 2500);
+            addSeg(0,   0,     24);
+            addSeg(1174, 659, 115, 9.0f, 16, 0, 0, 0.10f, 0, 1650);
             break;
         case AudioCueId::GrumpyGrumble:
-            addSeg(245, 150, 230, 0, 0, 18, 0.55f, 0.12f, 2);
+            // Cute resonant 2-syllable pouting mumble ("mm-mph!")
+            addSeg(262, 196, 125, 6.0f,  6, 18, 0.42f, 0.08f, 2, 720);
+            addSeg(0,   0,    26);
+            addSeg(220, 147, 150, 5.5f,  5, 16, 0.48f, 0.10f, 2, 580);
             break;
         case AudioCueId::SleepyYawn:
-            addSeg(580, 250, 360, 5, 10, 0, 0, 0.30f, 0);
+            // Warm breathy sighing yawn ("haa-uuu...")
+            addSeg(587, 659,  95, 5.0f,  6, 0, 0, 0.20f, 0, 1350);
+            addSeg(659, 277, 320, 4.5f,  7, 0, 0, 0.26f, 0, 950);
             break;
         case AudioCueId::AffectionSigh:
-            addSeg(520, 430, 240, 7, 12, 0, 0, 0.22f, 0);
+            // Tender heart-melting "mii-iii~" major-sixth glow
+            addSeg(659, 880, 130, 6.5f, 10, 0, 0, 0.10f, 1, 1850);
+            addSeg(0,   0,    24);
+            addSeg(880, 1174, 190, 6.0f, 12, 0, 0, 0.14f, 1, 2100);
             break;
         case AudioCueId::DizzyWhimper:
-            addSeg(640, 310, 320, 15, 45, 0, 0, 0.08f, 1);
+            // Playful spinning cartoon wobble ("woo-ooo-ooo")
+            addSeg(659, 349, 340, 11.5f, 42, 0, 0, 0.08f, 0, 1500);
             break;
         case AudioCueId::ListeningHmm:
-            // Short 70 ms acknowledgment chirp so MultiNet isn't echo-gated for 300 ms!
-            addSeg(460, 720, 70, 9, 14);
+            // Short crisp 75 ms "hm?" prompt (keeps MultiNet echo-gate minimal!)
+            addSeg(587, 880, 75, 7.0f, 10, 0, 0, 0.03f, 1, 2200);
             break;
         case AudioCueId::ShutterClick:
-            addSeg(1800, 400, 28, 0, 0, 0, 0, 0.80f, 2);
+            addSeg(1600, 420, 24, 0, 0, 0, 0, 0.72f, 2, 2600);
             break;
         case AudioCueId::LowBatteryChime:
-            addSeg(520, 440, 120);
-            addSeg(440, 310, 180);
+            // Gentle descending minor-third "uh-oh..." (A4 -> F#4 -> D4)
+            addSeg(440, 415, 110, 5.0f, 6, 0, 0, 0.04f, 0, 1300);
+            addSeg(0,   0,    24);
+            addSeg(370, 294, 195, 5.0f, 6, 0, 0, 0.06f, 0, 1050);
             break;
         case AudioCueId::PairingChime:
-            addSeg(660, 660, 80);
-            addSeg(0, 0, 35);
-            addSeg(880, 990, 120);
+            // Crisp musical C5 -> E5 -> G5 chime
+            addSeg(523, 523,  75, 0, 0, 0, 0, 0.02f, 1, 2200);
+            addSeg(0,   0,    20);
+            addSeg(659, 659,  75, 0, 0, 0, 0, 0.02f, 1, 2400);
+            addSeg(0,   0,    20);
+            addSeg(784, 1046, 130, 6.0f, 10, 0, 0, 0.02f, 1, 2600);
             break;
         case AudioCueId::ResetBeep:
-            addSeg(1000, 1000, 70);
+            addSeg(880, 880, 65, 0, 0, 0, 0, 0.0f, 1, 2400);
             break;
         default:
             break;
@@ -206,8 +239,6 @@ void renderSynthBlock(int32_t* out_32bit, size_t count, float gain) {
         return;
     }
 
-    constexpr uint32_t kFadeSamples = 80u;  // 5 ms fade-in/out (zero speaker clicks!)
-
     for (size_t i = 0; i < count; ++i) {
         if (!g_synth.active) {
             out_32bit[i] = 0;
@@ -220,34 +251,44 @@ void renderSynthBlock(int32_t* out_32bit, size_t count, float gain) {
 
         float sample = 0.0f;
         if (seg.f0_hz > 1.0f || seg.noise_mix > 0.01f) {
-            float freq = (seg.f0_hz + (seg.f1_hz - seg.f0_hz) * u) * g_synth.pitch_scale;
+            // Smooth S-curve exponential pitch glide (organic vocal scoop, never robotic linear ramp!)
+            const float s_u  = u * u * (3.0f - 2.0f * u);
+            float       freq = (seg.f0_hz > 1.0f && seg.f1_hz > 1.0f)
+                                   ? (seg.f0_hz * powf(seg.f1_hz / seg.f0_hz, s_u))
+                                   : (seg.f0_hz + (seg.f1_hz - seg.f0_hz) * s_u);
+            freq *= g_synth.pitch_scale;
+
             if (seg.fm_hz > 0.1f) {
                 g_synth.fm_phase += (kTwoPi * seg.fm_hz) / kSampleRate;
                 if (g_synth.fm_phase >= kTwoPi) g_synth.fm_phase -= kTwoPi;
-                freq += sinf(g_synth.fm_phase) * seg.fm_depth;
+                // Vibrato blooms smoothly after the first 20% of the syllable
+                const float v_env = (u < 0.25f) ? (u * 4.0f) : 1.0f;
+                freq += sinf(g_synth.fm_phase) * seg.fm_depth * v_env;
             }
-            if (freq < 30.0f) freq = 30.0f;
+            if (freq < 35.0f) freq = 35.0f;
 
             g_synth.phase += (kTwoPi * freq) / kSampleRate;
             if (g_synth.phase >= kTwoPi) g_synth.phase -= kTwoPi;
 
             float osc = 0.0f;
             if (seg.wave_type == 0) {
-                // Layered 2nd harmonic gives warm EMO/Vector vocal timbre instead of bare sine beep!
-                osc = 0.78f * sinf(g_synth.phase) + 0.22f * sinf(2.0f * g_synth.phase);
+                // Warm vocal timbre (fundamental + soft 2nd + tiny 3rd harmonic)
+                osc = 0.72f * sinf(g_synth.phase) + 0.22f * sinf(2.0f * g_synth.phase) +
+                      0.06f * sinf(3.0f * g_synth.phase);
             } else if (seg.wave_type == 1) {
-                osc = (2.0f / 3.1415926f) * asinf(sinf(g_synth.phase));
+                // Clear EMO bell/marimba sparkle (pure fundamental + airy octave)
+                osc = 0.80f * sinf(g_synth.phase) + 0.16f * sinf(2.0f * g_synth.phase) +
+                      0.04f * sinf(4.0f * g_synth.phase);
             } else {
-                // Soft saw-triangle hybrid for cute grumpy grumbles
+                // Soft rounded purr/grumble (triangle + gentle 2nd harmonic, no harsh buzz)
                 const float tri = (2.0f / 3.1415926f) * asinf(sinf(g_synth.phase));
-                const float saw = (g_synth.phase / 3.1415926f) - 1.0f;
-                osc             = 0.6f * tri + 0.4f * saw;
+                osc             = 0.75f * tri + 0.25f * sinf(2.0f * g_synth.phase);
             }
 
             if (seg.noise_mix > 0.01f) {
                 const float n    = nextNoise(g_synth.rng);
-                g_synth.noise_lp = g_synth.noise_lp * 0.72f + n * 0.28f;
-                osc              = osc * (1.0f - seg.noise_mix) + g_synth.noise_lp * seg.noise_mix;
+                g_synth.noise_lp = g_synth.noise_lp * 0.78f + n * 0.22f;
+                osc              = osc * (1.0f - seg.noise_mix) + g_synth.noise_lp * seg.noise_mix * 1.4f;
             }
 
             if (seg.am_hz > 0.1f) {
@@ -257,14 +298,25 @@ void renderSynthBlock(int32_t* out_32bit, size_t count, float gain) {
                 osc *= mod;
             }
 
-            // 5 ms smooth fade-in / fade-out envelope
+            // 2-pole resonant Chamberlin SVF vocal-tract formant filter (gives signature Vector/EMO warmth!)
+            const float f_cut = fminf(3400.0f, seg.formant_hz * (0.85f + 0.30f * s_u));
+            const float f_svf = fminf(0.85f, 2.0f * sinf(3.1415926f * f_cut / kSampleRate));
+            constexpr float q_damp = 0.55f;  // Gentle Q ≈ 1.8 vocal resonance
+            const float hp         = osc - g_synth.svf_lp - q_damp * g_synth.svf_bp;
+            g_synth.svf_bp        += f_svf * hp;
+            g_synth.svf_lp        += f_svf * g_synth.svf_bp;
+            const float voiced     = 0.78f * g_synth.svf_lp + 0.22f * g_synth.svf_bp;
+
+            // Organic vocal ADSR envelope (fast smooth 12% attack, curved tail release)
             float env = 1.0f;
-            if (g_synth.seg_sample < kFadeSamples) {
-                env = static_cast<float>(g_synth.seg_sample) / static_cast<float>(kFadeSamples);
-            } else if (g_synth.seg_total > kFadeSamples && g_synth.seg_sample > (g_synth.seg_total - kFadeSamples)) {
-                env = static_cast<float>(g_synth.seg_total - g_synth.seg_sample) / static_cast<float>(kFadeSamples);
+            if (u < 0.12f) {
+                const float a = u / 0.12f;
+                env           = a * (2.0f - a);
+            } else if (u > 0.72f) {
+                const float r = (1.0f - u) / 0.28f;
+                env           = r * r;
             }
-            sample = osc * env * gain;
+            sample = voiced * env * gain;
         }
 
         if (sample > 0.95f) sample = 0.95f;

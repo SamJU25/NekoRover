@@ -326,11 +326,26 @@ function updateAudioBtn() {
   unlockAudio();
 }, { passive: true }));
 
-function scheduleSyllable(t0, fStart, fEnd, dur, type = 'triangle', vol = 0.16, vibHz = 0) {
+let noiseBufCache = null;
+function getNoiseBuffer() {
+  if (noiseBufCache || !audioCtx) return noiseBufCache;
+  const len = Math.floor(audioCtx.sampleRate * 0.5);
+  noiseBufCache = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = noiseBufCache.getChannelData(0);
+  let lp = 0;
+  for (let i = 0; i < len; i++) {
+    lp = lp * 0.78 + (Math.random() * 2 - 1) * 0.22;
+    d[i] = lp * 1.4;
+  }
+  return noiseBufCache;
+}
+
+function scheduleSyllable(t0, fStart, fEnd, dur, type = 'sine', vol = 0.16, vibHz = 7.5, vibPct = 0.022, formantHz = 1900, breath = 0.0) {
   if (!audioCtx) return;
   const osc = audioCtx.createOscillator();
   const osc2 = audioCtx.createOscillator();
-  const filt = audioCtx.createBiquadFilter();
+  const lp = audioCtx.createBiquadFilter();
+  const formant = audioCtx.createBiquadFilter();
   const gain = audioCtx.createGain();
 
   osc.type = type;
@@ -340,30 +355,55 @@ function scheduleSyllable(t0, fStart, fEnd, dur, type = 'triangle', vol = 0.16, 
   osc2.frequency.setValueAtTime(fStart * 2.0, t0);
   osc2.frequency.exponentialRampToValueAtTime(Math.max(80, fEnd * 2.0), t0 + dur);
 
-  if (vibHz > 0) {
+  if (vibHz > 0 && vibPct > 0) {
     const lfo = audioCtx.createOscillator();
     const lfoG = audioCtx.createGain();
     lfo.frequency.value = vibHz;
-    lfoG.gain.value = fStart * 0.08;
+    lfoG.gain.setValueAtTime(0.001, t0);
+    lfoG.gain.linearRampToValueAtTime(fStart * vibPct, t0 + Math.min(0.04, dur * 0.3));
     lfo.connect(lfoG);
     lfoG.connect(osc.frequency);
     lfo.start(t0); lfo.stop(t0 + dur + 0.02);
   }
 
-  filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(Math.min(3400, fStart * 2.6), t0);
-  filt.Q.value = 1.4;
+  // 2-stage vocal-tract filter (warm lowpass + resonant peaking formant sweep)
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(Math.min(3400, formantHz * 1.15), t0);
+  lp.frequency.exponentialRampToValueAtTime(Math.min(3600, formantHz * 1.4), t0 + dur);
+  lp.Q.value = 1.6;
 
-  const peakVol = Math.min(0.45, vol * 2.1);
+  formant.type = 'peaking';
+  formant.frequency.setValueAtTime(formantHz * 0.85, t0);
+  formant.frequency.exponentialRampToValueAtTime(formantHz * 1.15, t0 + dur);
+  formant.Q.value = 2.4;
+  formant.gain.value = 5.5;
+
+  const peakVol = Math.min(0.36, vol * 1.65);
   gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.linearRampToValueAtTime(peakVol, t0 + Math.min(0.02, dur * 0.25));
+  gain.gain.linearRampToValueAtTime(peakVol, t0 + Math.min(0.018, dur * 0.16));
+  gain.gain.setValueAtTime(peakVol * 0.92, t0 + dur * 0.68);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
   const mix2 = audioCtx.createGain();
-  mix2.gain.value = 0.35;
-  osc.connect(filt);
-  osc2.connect(mix2); mix2.connect(filt);
-  filt.connect(gain);
+  mix2.gain.value = 0.24;
+  osc.connect(lp);
+  osc2.connect(mix2); mix2.connect(lp);
+
+  if (breath > 0.01) {
+    const nb = getNoiseBuffer();
+    if (nb) {
+      const nsrc = audioCtx.createBufferSource();
+      nsrc.buffer = nb;
+      nsrc.loop = true;
+      const ng = audioCtx.createGain();
+      ng.gain.value = breath * 0.45;
+      nsrc.connect(ng); ng.connect(lp);
+      nsrc.start(t0); nsrc.stop(t0 + dur + 0.02);
+    }
+  }
+
+  lp.connect(formant);
+  formant.connect(gain);
   gain.connect(audioCtx.destination);
 
   osc.start(t0); osc2.start(t0);
@@ -395,71 +435,72 @@ function playVoice(cue, fromUserGesture = false) {
 function playVoiceNow(cue) {
   if (!audioCtx || audioCtx.state !== 'running') return;
   const now = audioCtx.currentTime + 0.01;
-  const j = 0.94 + Math.random() * 0.12; // organic pitch jitter
-  voiceActiveUntil = performance.now() + 450;
+  const j = 0.96 + Math.random() * 0.08; // subtle musical pitch variation
+  voiceActiveUntil = performance.now() + 420;
   document.getElementById('elVoice').textContent = cue.toUpperCase();
 
   switch (cue) {
     case 'wake':
     case 'happy':
-      // Bubbly 3-syllable EMO greeting "bi-bo-BEEP!"
-      scheduleSyllable(now,        520 * j,  740 * j, 0.09, 'triangle', 0.18, 18);
-      scheduleSyllable(now + 0.10, 680 * j,  960 * j, 0.09, 'triangle', 0.18, 22);
-      scheduleSyllable(now + 0.20, 880 * j, 1420 * j, 0.15, 'sine',     0.20, 26);
+      // Bubbly C-major 3-syllable EMO greeting: C5 -> E5 -> G5-C6 scoop
+      scheduleSyllable(now,        523 * j,  587 * j, 0.075, 'sine', 0.16, 7.5, 0.018, 1850, 0.03);
+      scheduleSyllable(now + 0.095, 659 * j,  784 * j, 0.080, 'sine', 0.17, 8.0, 0.020, 2100, 0.03);
+      scheduleSyllable(now + 0.195, 784 * j, 1046 * j, 0.130, 'sine', 0.19, 8.5, 0.022, 2400, 0.04);
       break;
     case 'excited':
-      // Rapid 4-note joyful arpeggio!
-      scheduleSyllable(now,        620 * j,  880 * j, 0.07, 'triangle', 0.20, 24);
-      scheduleSyllable(now + 0.07, 880 * j, 1180 * j, 0.07, 'triangle', 0.20, 24);
-      scheduleSyllable(now + 0.14, 1050 * j, 1480 * j, 0.08, 'sine',    0.22, 30);
-      scheduleSyllable(now + 0.23, 1320 * j, 1760 * j, 0.13, 'sine',    0.22, 28);
+      // Joyful 4-note pentatonic sparkle: E5 -> G5 -> A5 -> C6!
+      scheduleSyllable(now,         659 * j,  740 * j, 0.062, 'sine', 0.16, 9.0, 0.018, 2100, 0.02);
+      scheduleSyllable(now + 0.078, 784 * j,  880 * j, 0.062, 'sine', 0.17, 9.5, 0.020, 2300, 0.02);
+      scheduleSyllable(now + 0.156, 880 * j, 1046 * j, 0.070, 'sine', 0.18, 10.0, 0.022, 2600, 0.03);
+      scheduleSyllable(now + 0.236, 1046 * j, 1318 * j, 0.120, 'sine', 0.20, 9.0, 0.022, 2800, 0.04);
       break;
     case 'purr':
-      // Warm modulated purr + sweet rising coo
-      scheduleSyllable(now,        125 * j, 155 * j, 0.34, 'sawtooth', 0.14, 24);
-      scheduleSyllable(now + 0.18, 640 * j, 920 * j, 0.18, 'sine',     0.15, 16);
+      // Velvety warm kitten purr + sweet rising major-third coo
+      scheduleSyllable(now,         118 * j,  128 * j, 0.250, 'triangle', 0.15, 24.0, 0.035, 540, 0.16);
+      scheduleSyllable(now + 0.268, 659 * j,  880 * j, 0.135, 'sine',     0.16,  7.0, 0.018, 1950, 0.06);
       break;
     case 'love':
-      // High affectionate double-heart chime "mii-iii~"
-      scheduleSyllable(now,        820 * j, 1180 * j, 0.14, 'sine', 0.18, 14);
-      scheduleSyllable(now + 0.16, 980 * j, 1480 * j, 0.22, 'sine', 0.19, 18);
+      // Tender major-sixth affectionate chime "mii-iii~"
+      scheduleSyllable(now,         659 * j,  880 * j, 0.130, 'sine', 0.16, 6.5, 0.018, 1850, 0.10);
+      scheduleSyllable(now + 0.154, 880 * j, 1174 * j, 0.190, 'sine', 0.18, 6.0, 0.020, 2100, 0.14);
       break;
     case 'curious':
-      // Questioning EMO warble "brr-WEE?"
-      scheduleSyllable(now,        440 * j,  560 * j, 0.09, 'triangle', 0.16, 20);
-      scheduleSyllable(now + 0.10, 560 * j, 1180 * j, 0.18, 'sine',     0.19, 14);
+      // Inquisitive Pixar "mm-WEE?"
+      scheduleSyllable(now,         523 * j, 466 * j, 0.085, 'sine', 0.15, 6.5, 0.016, 1450, 0.05);
+      scheduleSyllable(now + 0.105, 523 * j, 880 * j, 0.155, 'sine', 0.18, 7.5, 0.020, 2200, 0.04);
       break;
     case 'gasp':
-      // Sharp startled upward-then-drop "WEE-oh!"
-      scheduleSyllable(now,        780 * j, 1520 * j, 0.08, 'sawtooth', 0.20, 0);
-      scheduleSyllable(now + 0.08, 1280 * j, 420 * j, 0.16, 'triangle', 0.18, 30);
+      // Crisp airy surprised "eep-oh!" (zero harsh sawtooth buzz!)
+      scheduleSyllable(now,         740 * j, 1396 * j, 0.082, 'sine', 0.18, 0.0, 0.000, 2500, 0.34);
+      scheduleSyllable(now + 0.106, 1174 * j, 659 * j, 0.115, 'sine', 0.16, 9.0, 0.022, 1650, 0.10);
       break;
     case 'grumpy':
-      // Defiant low 2-syllable growl "grr-MPH!"
-      scheduleSyllable(now,        260 * j, 170 * j, 0.14, 'sawtooth', 0.17, 28);
-      scheduleSyllable(now + 0.16, 210 * j, 130 * j, 0.16, 'sawtooth', 0.16, 22);
+      // Cute resonant 2-syllable pouting mumble "mm-mph!"
+      scheduleSyllable(now,         262 * j, 196 * j, 0.125, 'triangle', 0.16, 18.0, 0.030, 720, 0.08);
+      scheduleSyllable(now + 0.151, 220 * j, 147 * j, 0.150, 'triangle', 0.15, 16.0, 0.032, 580, 0.10);
       break;
     case 'dizzy':
-      // Wobbly cartoon warble "woo-ooo-ooo"
-      scheduleSyllable(now, 660 * j, 390 * j, 0.38, 'sine', 0.17, 14);
+      // Playful spinning cartoon wobble "woo-ooo-ooo"
+      scheduleSyllable(now,         659 * j, 349 * j, 0.340, 'sine', 0.17, 11.5, 0.072, 1500, 0.08);
       break;
     case 'yawn':
-      // Slow sleepy sigh "haaa-uuu..."
-      scheduleSyllable(now, 540 * j, 220 * j, 0.44, 'sine', 0.14, 8);
+      // Warm breathy sighing yawn "haa-uuu..."
+      scheduleSyllable(now,         587 * j, 659 * j, 0.095, 'sine', 0.13, 5.0, 0.014, 1350, 0.20);
+      scheduleSyllable(now + 0.090, 659 * j, 277 * j, 0.320, 'sine', 0.14, 4.5, 0.016,  950, 0.26);
       break;
     case 'hum':
-      // Tiny playful 3-note melody while idling
-      scheduleSyllable(now,        523 * j, 523 * j, 0.09, 'sine', 0.12, 0);
-      scheduleSyllable(now + 0.11, 659 * j, 659 * j, 0.09, 'sine', 0.12, 0);
-      scheduleSyllable(now + 0.22, 784 * j, 820 * j, 0.14, 'sine', 0.13, 10);
+      // Playful musical C5-E5-G5 idle hum
+      scheduleSyllable(now,         523 * j, 523 * j, 0.075, 'sine', 0.12, 0.0, 0.000, 2200, 0.02);
+      scheduleSyllable(now + 0.095, 659 * j, 659 * j, 0.075, 'sine', 0.12, 0.0, 0.000, 2400, 0.02);
+      scheduleSyllable(now + 0.190, 784 * j, 1046 * j, 0.130, 'sine', 0.14, 6.0, 0.016, 2600, 0.02);
       break;
     case 'beg':
-      // Soft pleading whimper "mii-uu?"
-      scheduleSyllable(now,        720 * j, 580 * j, 0.14, 'sine', 0.14, 12);
-      scheduleSyllable(now + 0.16, 560 * j, 740 * j, 0.16, 'sine', 0.15, 14);
+      // Gentle descending minor-third "uh-oh..."
+      scheduleSyllable(now,         440 * j, 415 * j, 0.110, 'sine', 0.14, 5.0, 0.014, 1300, 0.04);
+      scheduleSyllable(now + 0.134, 370 * j, 294 * j, 0.195, 'sine', 0.15, 5.0, 0.016, 1050, 0.06);
       break;
     default:
-      scheduleSyllable(now, 580 * j, 880 * j, 0.12, 'sine', 0.15, 12);
+      scheduleSyllable(now, 587 * j, 880 * j, 0.075, 'sine', 0.15, 7.0, 0.016, 2200, 0.03);
   }
 }
 

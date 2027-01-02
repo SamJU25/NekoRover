@@ -26,13 +26,19 @@ inline uint16_t swap16(uint16_t v) {
 }
 
 void buildCyanBlueLut() {
-    g_blue_lut_sw[0] = 0x0000;
-    for (int i = 1; i < 256; ++i) {
-        const float   t  = static_cast<float>(i) / 255.0f;
-        const float   hi = (i > 200) ? (static_cast<float>(i - 200) / 55.0f) : 0.0f;
-        const uint8_t r  = static_cast<uint8_t>(184.0f * hi);
-        const uint8_t g  = static_cast<uint8_t>(229.0f * powf(t, 0.85f) + 21.0f * hi);
-        const uint8_t b  = static_cast<uint8_t>(fminf(255.0f, 255.0f * powf(t, 0.80f)));
+    // Vivid electric EMO/Vector cyan (#000000 -> #0094CC edge -> #00E5FF neon body -> #78F4FF core)
+    // Crushes faint GIF quantization noise (< 22) to pure OLED black for razor-sharp edges!
+    for (int i = 0; i < 256; ++i) {
+        if (i < 22) {
+            g_blue_lut_sw[i] = 0x0000;
+            continue;
+        }
+        const float   t  = static_cast<float>(i - 22) / 233.0f;
+        const float   s  = t * t * (3.0f - 2.0f * t);  // Smooth anti-aliased S-curve
+        const float   hi = (i > 225) ? (static_cast<float>(i - 225) / 30.0f) : 0.0f;
+        const uint8_t r  = static_cast<uint8_t>(110.0f * hi * hi);
+        const uint8_t g  = static_cast<uint8_t>(fminf(255.0f, 229.0f * s + 18.0f * hi));
+        const uint8_t b  = static_cast<uint8_t>(fminf(255.0f, 255.0f * powf(s, 0.85f)));
         const uint16_t c = static_cast<uint16_t>(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
         g_blue_lut_sw[i] = swap16(c);
     }
@@ -316,9 +322,13 @@ void openEmotionGif(EmotionId emo) {
     }
 }
 
-// Streams rows 26..239 of the PSRAM canvas shifted by (dx, dy) via internal SRAM ping-pong DMA!
-void blitPsramCanvasDma(int dx, int dy) {
+// Streams rows 26..239 of the PSRAM canvas shifted by (dx, dy) + vertical squash-pop scale_y via DMA!
+void blitPsramCanvasDma(int dx, int dy, float scale_y) {
     if (!g_psram_canvas) return;
+    if (scale_y < 0.12f) scale_y = 0.12f;
+    const float inv_sy = 1.0f / scale_y;
+    constexpr float kEyeMidY = 132.0f;
+
     Display::beginBatch();
     int stripe_idx = 0;
     for (int y_dst = Display::kEyeBandY; y_dst < Display::kScreenH; y_dst += Display::kStripeH) {
@@ -331,8 +341,11 @@ void blitPsramCanvasDma(int dx, int dy) {
             return;
         }
         for (int r = 0; r < h; ++r) {
-            const int y_src = (y_dst + r) - dy;
-            uint16_t* row   = buf + r * Display::kScreenW;
+            const float yf    = static_cast<float>(y_dst + r - dy);
+            const int   y_src = (fabsf(scale_y - 1.0f) < 0.01f)
+                                    ? static_cast<int>(yf)
+                                    : static_cast<int>(kEyeMidY + (yf - kEyeMidY) * inv_sy + 0.5f);
+            uint16_t*   row   = buf + r * Display::kScreenW;
             if (y_src < Display::kEyeBandY || y_src >= Display::kScreenH) {
                 memset(row, 0, Display::kScreenW * sizeof(uint16_t));
                 continue;
@@ -417,10 +430,12 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
     }
 
 #ifndef NEKO_SIM_HOST
-    // 2. Switch embedded 280x240 Otto GIF cleanly when emotion changes
+    // 2. Smooth 115 ms liquid blink-wipe / squash-pop transition between emotions (zero hard slide-cuts!)
+    static uint32_t g_trans_start_ms = 0;
     if (eye.emotion != g_cur_emo || !g_gif_open) {
         openEmotionGif(eye.emotion);
-        g_next_gif_ms = now_ms;
+        g_next_gif_ms    = now_ms;
+        g_trans_start_ms = now_ms;
     }
 
     // 3. Advance GIF frame into persistent PSRAM canvas (zero black flash, zero stale-pixel bleed!)
@@ -499,11 +514,25 @@ void renderFrame(float dt_sec, uint32_t now_ms, const EyeStateSnapshot& eye, con
 
     // Robot-centric +gaze_x (right turn) -> screen -X (viewer's left = robot's right!)
     const int draw_dx = -static_cast<int>(roundf(g_gx_smooth));
-    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + voice_bounce + (is_neutral ? 1.5f * sinf(now_ms * 0.0028f) : 0.0f)));
+    int       draw_dy = static_cast<int>(roundf(g_gy_smooth + voice_bounce + (is_neutral ? 1.8f * sinf(now_ms * 0.0028f) : 0.0f)));
     if (draw_dy < -6) draw_dy = -6;
     if (draw_dy > 14) draw_dy = 14;
 
-    blitPsramCanvasDma(draw_dx, draw_dy);
+    // 115 ms elastic squash-pop open curve (0.18 -> 1.07 overshoot -> 1.00 settle)
+    float scale_y = 1.0f;
+    const uint32_t trans_el = now_ms - g_trans_start_ms;
+    if (trans_el < 115u) {
+        const float p = static_cast<float>(trans_el) / 115.0f;
+        if (p < 0.65f) {
+            const float k = p / 0.65f;
+            scale_y       = 0.18f + 0.89f * (1.0f - (1.0f - k) * (1.0f - k));
+        } else {
+            const float k = (p - 0.65f) / 0.35f;
+            scale_y       = 1.07f - 0.07f * k;
+        }
+    }
+
+    blitPsramCanvasDma(draw_dx, draw_dy, scale_y);
 #else
     auto& tft = Display::gfx();
     tft.fillRect(50, 70, 60, 70, swap16(g_blue_lut_sw[230]));

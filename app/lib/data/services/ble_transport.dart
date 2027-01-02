@@ -77,7 +77,10 @@ class BleTransport extends RobotTransport {
       if (target == null) return false;
       _device = target;
 
-      await target.connect(timeout: const Duration(seconds: 8));
+      await target.connect(
+        license: License.free,
+        timeout: const Duration(seconds: 8),
+      );
       try {
         await target.requestMtu(247);
       } catch (_) {}

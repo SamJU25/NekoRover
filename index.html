@@ -474,9 +474,9 @@
     .caution-strip svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1.5px; color: var(--warn-border); }
     .caution-strip strong { font-weight: 600; }
 
-    /* Fixed footer with inline explode scrubber */
+    /* Fixed footer — precision Teenage Engineering / Braun control strip */
     .bs-foot {
-      padding: 10px 16px;
+      padding: 9px 14px;
       border-top: 1px solid var(--hairline);
       background: var(--vellum-sub);
       display: flex;
@@ -486,48 +486,78 @@
       flex-shrink: 0;
     }
     .inline-scrub {
+      flex: 1;
+      min-width: 0;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10px;
-      color: var(--ink-muted);
+      font-size: 10.5px;
+      color: var(--ink-secondary);
+    }
+    .inline-scrub-pct {
+      min-width: 28px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      font-weight: 500;
     }
     .inline-scrub input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
-      width: 84px;
-      height: 2px;
-      background: rgba(20, 22, 26, 0.22);
-      border-radius: 2px;
+      flex: 1;
+      min-width: 56px;
+      height: 3px;
+      background: linear-gradient(to right, var(--ink) var(--pct, 0%), rgba(20, 22, 26, 0.16) var(--pct, 0%));
+      border-radius: 99px;
       outline: none;
       cursor: pointer;
     }
     .inline-scrub input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
-      width: 11px;
-      height: 11px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
-      background: var(--ink);
-      border: 2px solid #ffffff;
-      box-shadow: 0 1px 3px rgba(20, 22, 26, 0.25);
+      background: #ffffff;
+      border: 2px solid var(--ink);
+      box-shadow: 0 1px 3px rgba(20, 22, 26, 0.22);
+      transition: transform 0.1s ease;
     }
-    .bs-foot-links { display: flex; align-items: center; gap: 10px; }
-    .foot-link {
-      border: none;
-      background: transparent;
-      color: var(--ink-secondary);
+    .inline-scrub input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    .bs-foot-div {
+      width: 1px;
+      height: 18px;
+      background: var(--hairline);
+      flex-shrink: 0;
+    }
+    .bs-foot-links { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .foot-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(20, 22, 26, 0.15);
+      background: #ffffff;
+      color: var(--ink);
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 10.5px;
+      font-weight: 500;
       cursor: pointer;
-      padding: 0;
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
-    .foot-link:hover { color: var(--ink); }
-    .foot-link svg { width: 11px; height: 11px; display: block; }
+    .foot-btn:hover { border-color: rgba(20, 22, 26, 0.34); background: #ffffff; }
+    .foot-btn.primary {
+      background: var(--active-bg);
+      color: var(--active-ink);
+      border-color: var(--active-bg);
+    }
+    .foot-btn.primary:hover { background: #262a33; border-color: #262a33; }
+    .foot-btn svg { width: 11px; height: 11px; display: block; }
     .step-nav-btn svg,
     .close-x svg { width: 13px; height: 13px; display: block; }
 
@@ -1211,10 +1241,18 @@
       <div class="inline-scrub">
         <span>Explode</span>
         <input id="inlineExplodeSlider" type="range" min="0" max="1" step="0.005" value="0" aria-label="Step explode amount" />
+        <span id="inlineExplodePct" class="inline-scrub-pct">0%</span>
       </div>
+      <span class="bs-foot-div" aria-hidden="true"></span>
       <div class="bs-foot-links">
-        <button id="bsResetBtn" class="foot-link" type="button">Reset</button>
-        <button id="bsWiringBtn" class="foot-link" type="button">Pinout <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m0 0L8.5 4m4 4l-4 4"/></svg></button>
+        <button id="bsResetBtn" class="foot-btn" type="button" title="Reset step camera">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4L3 6.2"/><path d="M3 2.8v3.4h3.4"/></svg>
+          <span>Reset</span>
+        </button>
+        <button id="bsWiringBtn" class="foot-btn primary" type="button" title="Open full GPIO &amp; power reference">
+          <span>Pinout</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9m0 0L8.5 4m4 4l-4 4"/></svg>
+        </button>
       </div>
     </div>
   </aside>
@@ -1555,6 +1593,7 @@
     const explodeRail = document.getElementById("explodeRail");
     const explodeSlider = document.getElementById("explodeSlider");
     const inlineExplodeSlider = document.getElementById("inlineExplodeSlider");
+    const inlineExplodePct = document.getElementById("inlineExplodePct");
     const hintText = document.getElementById("hintText");
     const spinBtn = document.getElementById("spinBtn");
     const iconPause = document.getElementById("iconPause");
@@ -1824,6 +1863,9 @@
       viewer.pause();
       explodeSlider.value = currentExplode.toFixed(3);
       inlineExplodeSlider.value = currentExplode.toFixed(3);
+      const pct = Math.round(currentExplode * 100);
+      inlineExplodeSlider.style.setProperty("--pct", `${pct}%`);
+      if (inlineExplodePct) inlineExplodePct.textContent = `${pct}%`;
       updateHotspotPositions(currentExplode);
     }
 

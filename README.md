@@ -77,8 +77,8 @@ Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition r
 
 | Parameter | Value |
 | :--- | :--- |
-| Body dimensions | 78.0 × 109.0 × 71.5 mm (117 mm overall width across tires) |
-| Ground clearance | 9.0 mm (front tires sit 3.0 mm ahead of the lower chin) |
+| Body dimensions | 84.0 × 109.0 × 74.5 mm (123 mm overall width across tires) |
+| Ground clearance | 9.0 mm (front tires sit 3.5 mm ahead of the lower chin) |
 | Controller | ESP32-S3-CAM N16R8 (57 × 28 mm, bundled 20 mm OV2640 camera) |
 | Display | 1.69" ST7789V2 IPS (240 × 280, 8-pin SPI, rounded corners) |
 | Drive | 4× N20 DC 6V 200RPM metal-gear motors, 44 × 18 mm rubber tires, DRV8833 driver |
@@ -91,9 +91,9 @@ Say "Hi ESP", wait for the prompt, and speak one of these phrases. Recognition r
 
 The enclosure splits horizontally into a matte black lower chassis base and a matte white upper shell joined by four bottom M2.5 × 8 mm screws. A single flush front faceplate (`04_visor_bezel_BLACK.stl`) houses both the 1.69" IPS display (33.0 × 28.4 mm visible window) and the upper optical bay for the OV2640 camera and VL53L0X ToF sensor.
 
-The ESP32-S3-CAM mounts lengthwise on the internal deck so the bundled 20 mm camera ribbon reaches the front visor in roughly 11 mm without an extension cable. Both cliff IR boards slide into 10.4 mm guide channels along the bottom center corridor, and the rear panel provides external access to the USB-C charging port, charge status LED, SPDT power switch, and a single-screw battery door.
+The ESP32-S3-CAM mounts lengthwise on the internal deck so the bundled 20 mm camera ribbon reaches the front visor in roughly 11 mm without an extension cable. Both cliff IR boards slide into 10.8 mm guide channels along the bottom center corridor, and the rear panel provides external access to the USB-C charging port, charge status LED, SPDT power switch, and a single-screw battery door.
 
-All six printable meshes were audited across all 32 modeled parts and 496 part pairs with 0 non-manifold edges, 1 solid island per STL, and 0.000 mm³ interference ([cad/fit_audit.json](cad/fit_audit.json)).
+All six printable meshes (v6.0, rebuilt against exact RoboticsBD SKU specs) were audited across all 34 modeled parts (23 hardware components, 6 STLs, acrylic visor, and 4 wheels — 557 checked pairs) with 0 non-manifold edges, 1 solid island per STL, and 0.000 mm³ interference ([cad/fit_audit.json](cad/fit_audit.json)).
 
 ## 3D printed parts
 
@@ -101,12 +101,12 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 
 | # | Part | Color | Infill | Bounding Box (W × D × H) |
 | :-: | :--- | :---: | :---: | :--- |
-| 1 | [stl/01_chassis_base_BLACK.stl](stl/01_chassis_base_BLACK.stl) | Black | 20% | 78.0 × 107.3 × 17.9 mm |
-| 2 | [stl/02_upper_shell_WHITE.stl](stl/02_upper_shell_WHITE.stl) | White | 20% | 77.6 × 108.3 × 55.0 mm |
-| 3 | [stl/03_battery_door_BLACK.stl](stl/03_battery_door_BLACK.stl) | Black | 20% | 59.2 × 34.4 × 2.2 mm |
-| 4 | [stl/04_visor_bezel_BLACK.stl](stl/04_visor_bezel_BLACK.stl) | Black | 20% | 55.6 × 46.6 × 5.6 mm |
-| 5 | [stl/05_internal_deck_GREY.stl](stl/05_internal_deck_GREY.stl) | Grey / Black | 20% | 64.0 × 70.0 × 19.9 mm |
-| 6 | [stl/06_top_light_diffuser_WHITE.stl](stl/06_top_light_diffuser_WHITE.stl) | White | 10% | 27.6 × 6.8 × 4.1 mm |
+| 1 | [stl/01_chassis_base_BLACK.stl](stl/01_chassis_base_BLACK.stl) | Black | 20% | 84.0 × 107.3 × 17.9 mm |
+| 2 | [stl/02_upper_shell_WHITE.stl](stl/02_upper_shell_WHITE.stl) | White | 20% | 83.6 × 108.3 × 58.0 mm |
+| 3 | [stl/03_battery_door_BLACK.stl](stl/03_battery_door_BLACK.stl) | Black | 20% | 59.2 × 31.3 × 2.2 mm |
+| 4 | [stl/04_visor_bezel_BLACK.stl](stl/04_visor_bezel_BLACK.stl) | Black | 20% | 60.2 × 48.6 × 5.6 mm |
+| 5 | [stl/05_internal_deck_GREY.stl](stl/05_internal_deck_GREY.stl) | Grey / Black | 20% | 67.2 × 70.0 × 19.9 mm |
+| 6 | [stl/06_top_light_diffuser_WHITE.stl](stl/06_top_light_diffuser_WHITE.stl) | White | 10% | 31.2 × 6.8 × 4.1 mm |
 
 ## Bill of materials
 
@@ -124,7 +124,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 - 1× 1000µF 50V electrolytic capacitor (5V rail buffer)
 - 1× VL53L0X laser Time-of-Flight ranging sensor
 - 1× GY-521 MPU6050 6-DOF IMU module (optional, RBD-0104; shares `GPIO 19/20` with VL53L0X, solder wires directly without pin headers)
-- 2× slim black TCRT5000 infrared line/cliff tracker modules (32 × 10 mm)
+- 2× TCRT5000 infrared line/cliff tracker modules (42 × 10 × 10 mm, `RBD-0693`)
 - 1× MAX98357A I2S Class-D mono amplifier and 1× 3W 8Ω enclosed speaker
 - 1× INMP441 omnidirectional I2S MEMS microphone
 - 1× TTP223 capacitive touch sensor module
@@ -139,7 +139,7 @@ All four wheels are off-the-shelf 44 × 18 mm rubber tires (3PI miniQ, 3 mm D-sh
 
 ## Assembly
 
-1. Place all four N20 motors into the cradles in `01_chassis_base_BLACK.stl` and slide both cliff IR boards into the 10.4 mm center guide channels.
+1. Place all four N20 motors into the cradles in `01_chassis_base_BLACK.stl` and slide both cliff IR boards into the 10.8 mm center guide channels.
 2. Fasten `05_internal_deck_GREY.stl` across the four motor cradles using 8× M2 × 6 mm screws. Mount the DRV8833, MP1584EN buck, MAX98357A amp, and horizontal 1000µF capacitor on the deck. If using the optional GY-521 MPU6050, solder four thin wires directly to `VCC` (`5V`), `GND`, `SCL` (`GPIO 20`), and `SDA` (`GPIO 19`) without header pins and stick it flat in the empty front-right bay with 1–2 mm double-sided foam tape. Seat the ESP32-S3-CAM lengthwise in the upper rails and flash the firmware over the `UART` USB-C port.
 3. Invert `02_upper_shell_WHITE.stl` and install `06_top_light_diffuser_WHITE.stl`, the two WS2812B LEDs, the INMP441 mic, the TTP223 touch sensor, the 3W speaker between the roof stops, the 2S Type-C charger board, and the SPDT slide switch. Lower the shell onto the chassis base and secure it with 4× M2.5 × 8 mm screws from underneath.
 4. Seat the 1.69" IPS display into the rear guide rails of `04_visor_bezel_BLACK.stl` together with the OV2640 camera and VL53L0X sensor. Route the 20 mm camera ribbon into the ESP32-S3-CAM and connect the display harness through the front opening, then press the bezel flush into the shell.
@@ -174,7 +174,7 @@ Check [`WIRING.md`](WIRING.md) for the 17-pin wiring map and multimeter checklis
 ├── cad/
 │   ├── build_printable_stls.py         # Parametric Blender script for the 6 STLs and fit audit
 │   ├── build_showcase.py               # Parametric Blender script for .blend, .glb and renders
-│   ├── neko_rover_assembly.blend       # Full internal assembly with all 21 components
+│   ├── neko_rover_assembly.blend       # Full internal assembly with all 23 components
 │   ├── neko_rover_showcase.blend       # Exterior studio scene
 │   ├── neko_rover_cad.glb              # 3D CAD preview model (mm, Z-up)
 │   ├── neko_rover_web.glb              # 3D web and mobile AR model (meters, Y-up)

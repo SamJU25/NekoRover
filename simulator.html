@@ -2020,7 +2020,7 @@ function switchSimMode(target) {
     sim.nextHabitAt = performance.now() + 1400;
     camera.position.set(0.62, 0.54, 0.88);
     controls.target.set(0, 0.03, 0);
-    document.getElementById('vpHint').textContent = 'Drag to orbit · Scroll to zoom · W/A/S/D manual drive';
+    document.getElementById('vpHint').textContent = 'Drag hand/mug to move · Orbit empty space · W/A/S/D drive';
     addLog('Switched to Roam mode', 'ev-ok');
   } else {
     sim.lowBattHalt = false;
@@ -2684,22 +2684,98 @@ document.getElementById('tPickUp').onclick = (ev) => {
     setThought('Back on desk'); addLog('Set down on desk', 'ev-ok');
   }
 };
+// Interactive 3D Drag & Drop for Hand & Mug on the desk (Roam mode)
+const raycaster = new THREE.Raycaster();
+const ptrNdc = new THREE.Vector2();
+const deskPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const planeHit = new THREE.Vector3();
+let draggingProp = null;
+
+function getPointerNdc(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  ptrNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ptrNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function clampPropPos(x, z, otherProp) {
+  let nx = Math.max(-DESK_W / 2 + 0.06, Math.min(DESK_W / 2 - 0.06, x));
+  let nz = Math.max(-DESK_D / 2 + 0.06, Math.min(DESK_D / 2 - 0.06, z));
+  // Keep clear of the other dynamic prop so they never overlap
+  if (otherProp) {
+    const dx = nx - otherProp.x, dz = nz - otherProp.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.105 && d > 1e-4) {
+      nx = otherProp.x + (dx / d) * 0.105;
+      nz = otherProp.z + (dz / d) * 0.105;
+    }
+  }
+  return { x: nx, z: nz };
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (sim.simMode !== 'roam') return;
+  const targets = [];
+  if (sim.handActive) targets.push(handMesh);
+  if (sim.mugActive)  targets.push(mugMesh);
+  if (!targets.length) return;
+  getPointerNdc(e);
+  raycaster.setFromCamera(ptrNdc, camera);
+  const hits = raycaster.intersectObjects(targets, true);
+  if (hits.length > 0) {
+    let obj = hits[0].object;
+    while (obj && obj !== handMesh && obj !== mugMesh) obj = obj.parent;
+    if (obj === handMesh || obj === mugMesh) {
+      draggingProp = obj;
+      controls.enabled = false;
+      renderer.domElement.style.cursor = 'grabbing';
+      e.stopImmediatePropagation();
+    }
+  }
+}, { capture: true });
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (sim.simMode !== 'roam') return;
+  getPointerNdc(e);
+  raycaster.setFromCamera(ptrNdc, camera);
+  if (draggingProp) {
+    if (raycaster.ray.intersectPlane(deskPlane, planeHit)) {
+      const other = (draggingProp === handMesh && sim.mugActive) ? mugMesh.position
+                  : (draggingProp === mugMesh && sim.handActive) ? handMesh.position : null;
+      const p = clampPropPos(planeHit.x, planeHit.z, other);
+      draggingProp.position.set(p.x, 0, p.z);
+    }
+    return;
+  }
+  const targets = [];
+  if (sim.handActive) targets.push(handMesh);
+  if (sim.mugActive)  targets.push(mugMesh);
+  const hover = targets.length && raycaster.intersectObjects(targets, true).length > 0;
+  renderer.domElement.style.cursor = hover ? 'grab' : '';
+});
+
+window.addEventListener('pointerup', () => {
+  if (draggingProp) {
+    draggingProp = null;
+    controls.enabled = true;
+    renderer.domElement.style.cursor = '';
+  }
+});
+
 document.getElementById('tHand').onclick = (ev) => {
   sim.handActive = !sim.handActive;
   ev.target.classList.toggle('active', sim.handActive);
   if (sim.handActive) {
     let hx = sim.x + Math.sin(sim.hdg) * 0.30;
     let hz = sim.z + Math.cos(sim.hdg) * 0.30;
-    if (sim.mugActive && Math.hypot(hx - mugMesh.position.x, hz - mugMesh.position.z) < 0.11) {
-      hx += Math.cos(sim.hdg) * 0.11;
-      hz -= Math.sin(sim.hdg) * 0.11;
+    if (sim.mugActive && Math.hypot(hx - mugMesh.position.x, hz - mugMesh.position.z) < 0.13) {
+      hx += Math.cos(sim.hdg) * 0.14;
+      hz -= Math.sin(sim.hdg) * 0.14;
     }
-    hx = Math.max(-DESK_W / 2 + 0.08, Math.min(DESK_W / 2 - 0.08, hx));
-    hz = Math.max(-DESK_D / 2 + 0.08, Math.min(DESK_D / 2 - 0.08, hz));
-    handMesh.position.set(hx, 0, hz);
+    const p = clampPropPos(hx, hz, sim.mugActive ? mugMesh.position : null);
+    handMesh.position.set(p.x, 0, p.z);
     handMesh.rotation.y = sim.hdg;
     playVoice('curious', true);
-    addLog('Human hand placed', 'ev-ok');
+    addLog('Human hand placed (drag to move)', 'ev-ok');
   }
 };
 document.getElementById('tMug').onclick = (ev) => {
@@ -2708,14 +2784,13 @@ document.getElementById('tMug').onclick = (ev) => {
   if (sim.mugActive) {
     let mx = sim.x + Math.sin(sim.hdg) * 0.28;
     let mz = sim.z + Math.cos(sim.hdg) * 0.28;
-    if (sim.handActive && Math.hypot(mx - handMesh.position.x, mz - handMesh.position.z) < 0.11) {
-      mx -= Math.cos(sim.hdg) * 0.11;
-      mz += Math.sin(sim.hdg) * 0.11;
+    if (sim.handActive && Math.hypot(mx - handMesh.position.x, mz - handMesh.position.z) < 0.13) {
+      mx -= Math.cos(sim.hdg) * 0.14;
+      mz += Math.sin(sim.hdg) * 0.14;
     }
-    mx = Math.max(-DESK_W / 2 + 0.08, Math.min(DESK_W / 2 - 0.08, mx));
-    mz = Math.max(-DESK_D / 2 + 0.08, Math.min(DESK_D / 2 - 0.08, mz));
-    mugMesh.position.set(mx, 0, mz);
-    addLog('Static mug placed', 'ev-pet');
+    const p = clampPropPos(mx, mz, sim.handActive ? handMesh.position : null);
+    mugMesh.position.set(p.x, 0, p.z);
+    addLog('Mug placed (drag to move)', 'ev-pet');
   }
 };
 

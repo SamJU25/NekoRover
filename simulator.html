@@ -470,7 +470,7 @@ function playVoiceNow(cue) {
     src.buffer = clipBuf;
     src.playbackRate.value = j;
     const g = audioCtx.createGain();
-    g.gain.value = 0.58;
+    g.gain.value = 0.78;
     src.connect(g);
     g.connect(audioCtx.destination);
     src.start(now);

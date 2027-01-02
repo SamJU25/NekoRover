@@ -24,19 +24,50 @@ An open-source 4WD autonomous desk companion robot built on an ESP32-S3-CAM (N16
 
 | Feature | Description |
 | :--- | :--- |
-| 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy rendered in cyan-blue on the 1.69" IPS via 280×240 Octal PSRAM canvas and ping-pong DMA |
-| Autonomous pet brain | 50 Hz 5-drive behavior engine (energy, curiosity, affection, arousal, boredom) with Pixar-style turn-gaze anticipation, idle blinks, dark-room auto-sleep, and Auto, Manual, Follow, Dance, and Sleep modes |
-| Persistent personality | NVS v2 stores evolving playful, cuddly, and bold traits plus pet and voice counters every 15 min when stationary, surviving power-offs and OTA updates |
-| Offline voice commands | On-device ESP-SR WakeNet ("Hi ESP") and MultiNet English recognition with 10 commands (17 phrases) over echo-gated and motor-noise-gated full-duplex 16 kHz I2S audio |
-| Offline person detection | On-device TensorFlow Lite Micro int8 MobileNetV1 person detector (192 KB PSRAM arena, 0 B internal SRAM) fused with YCbCr and ego-motion-gated tracking to follow real hands/people instead of static objects |
-| Cliff and obstacle safety | 100 Hz reflex using dual bottom TCRT5000 IR sensors and front VL53L0X laser ToF, active electromagnetic braking, ledge-trap lockout, picked-up in-air brake, and USB-C charging motor interlock |
-| Fall, flip, and shake IMU | Optional auto-detected GY-521 MPU6050 on shared Wire1 I2C adds mounting-agnostic upright calibration, free-fall motor cut, upside-down flip lock, impact bump, shake-to-dizzy, and gyro-based 90°/180° cliff escape turns |
-| Two-way audio bridge | Dedicated Port 82 HTTP endpoints stream live 16 kHz mono PCM TTS to the MAX98357A speaker (/api/tts) and capture live audio from the INMP441 mic (/api/mic) without stalling driving controls |
-| Expressive sound and lighting | Procedural offline sound cues (wake chirp, purr, gasp, yawn, whimper, low-battery chime) synced with emotions and dual top WS2812B LED bar patterns |
-| Roof touch gestures | Single tap, multi-tap pet, hold to cuddle, 5+ rapid pokes for grumpy reaction, 3–5 s release for pairing PIN, and 8 s hold for factory reset |
-| Dual Wi-Fi and BLE control | 3-slot Wi-Fi with automatic fallback to low-power BLE_OFFLINE so control works without a router, secured with NimBLE 6-digit passkey bonding and Bearer/Cookie auth |
-| Live FPV and safe OTA | On-demand Port 81 MJPEG stream with a red LIVE dot on the screen, high-res JPEG snapshots, USB Serial JSON bench console (115200 baud), and roof-tap-confirmed dual-slot OTA with 10 s rollback |
-| Interactive 3D simulator | Browser-based digital twin loading the real CAD GLB with live expressions, Web Audio sound cues, cliff/ToF physics, camera CV simulation, voice command buttons, and trait bars |
+| 22 animated expressions | Neutral, happy, laughing, loving, kissy, funny, cool, winking, silly, confident, relaxed, delicious, thinking, confused, surprised, shocked, angry, embarrassed, sad, crying, sleepy, and dizzy in cyan-blue on the 1.69" IPS via 280×240 Octal PSRAM canvas, ping-pong DMA, 40 MHz SPI, zero-flash loop wrap, 15% natural double-blink, and voice-synced micro-bounce |
+| Autonomous pet brain | 50 Hz 5-drive behavior engine (energy, curiosity, affection, arousal, boredom) with utility-weighted habits (scan desk, playful zoomie, wiggle, curious arc, beg attention), Pixar-style 90 ms gaze anticipation before turns, and look-down reaction when picked up |
+| Operating modes | Auto, Manual, Follow, Dance (beat-reactive wiggles and LED chase), and Sleep (throttles ToF from 20 ms to 200 ms, auto-sleeps in dark rooms after 20 s or low energy, and wakes cleanly when lights turn on or tapped) |
+| Persistent personality | NVS v2 stores evolving playful, cuddly, and bold traits plus pet count, voice command count, and uptime every 15 min while stationary; survives reboots and OTA updates with automatic v1-to-v2 migration |
+| Offline voice commands | On-device ESP-SR WakeNet ("Hi ESP") and MultiNet English recognition with 10 commands (17 phrases) over echo-gated, motor-noise-gated full-duplex 16 kHz I2S audio; wheels pause during command listening |
+| Offline person detection | On-device TensorFlow Lite Micro int8 MobileNetV1 person detector (192 KB Octal PSRAM arena, 0 B internal SRAM) fused with YCbCr skin-tone clustering and ego-motion-gated tracking to follow real hands/people instead of static objects, with automatic OV2640 wake/off power control |
+| Sound reactions | Double-clap triggers laugh and wiggle, loud sudden noises trigger startled wake-up, music beats drive Dance mode, and fallback VAD chirps work when ESP-SR models are not flashed |
+| Expressive sound and LEDs | Procedural offline cues (wake chirp, purr, excited chirp, curious warble, gasp, grumble, yawn, sigh, whimper, shutter click, low-battery chime, pairing chime) with auto audio ducking when battery is <= 20% or FPV is active, plus dual WS2812B top bar patterns thermally capped at <= 96/255 brightness |
+| Cliff and obstacle safety | 100 Hz reflex using dual bottom TCRT5000 IR sensors and front VL53L0X laser ToF with proportional slowdown, 45% speed cap on ToF fault, 40 ms active electromagnetic brake, 45 ms reversal gear dead-time, ledge-trap lockout (3 triggers in 6 s -> 5 s pause), and picked-up in-air brake |
+| Fall, flip, and shake IMU | Optional auto-detected GY-521 MPU6050 on shared Wire1 I2C adds mounting-agnostic upright calibration (works chip-up or chip-down), 3-axis gyro bias tracking, free-fall motor cut (< 0.35 g for 120 ms), upside-down flip lock (> 115° for 250 ms), impact bump (> 2.6 g), shake-to-dizzy, gyro-accurate 90°/180° escape turns, config readback guard, and 5 s I2C auto-recovery |
+| Battery and power protection | Non-linear 2S Li-ion voltage LUT with 16× trimmed-mean ADC, sag-compensated SoC, motor-stall sag lockout (> 0.65 V drop for 600 ms), 3-tier low-battery tiers (20% warning, 10% 40% PWM cap, 5% deep-sleep halt with motor pins latched LOW), post-brownout 50% PWM cap, and USB-C charging interlock with green bolt icon and snack animation |
+| Dual Wi-Fi and BLE control | 3-slot saved Wi-Fi with automatic fallback to low-power BLE_OFFLINE so control works without a router; compact < 244 B telemetry pushes at 5 Hz over WebSocket and BLE Notify |
+| Live FPV and audio bridge | On-demand Port 81 MJPEG stream (displays a red LIVE privacy dot on screen), high-res JPEG snapshot API, and dedicated Port 82 raw 16 kHz mono PCM endpoints (/api/tts for MAX98357A speaker playback and /api/mic for INMP441 capture) that never stall driving controls |
+| Security and safe OTA | 6-digit pairing PIN displayed on the IPS screen, NimBLE LESC MITM bonding, 32-char hex TRNG session tokens, strict Bearer and Cookie boundary validation, 5-attempt / 30 s brute-force lockout, 300 ms teleop deadman, and roof-tap-confirmed dual-slot OTA (>= 25% battery required) with 10 s rollback |
+| Calibration and bench console | Live NVS tuning for motor trim, inversion, minimum PWM, turn90 timing, ToF offset/stop distance, cliff enable, and battery multiplier over Wi-Fi, BLE, or 115200 baud USB Serial JSON console plus remote hardware self-test |
+| Interactive 3D simulator | Browser-based digital twin loading the real CAD GLB with live expressions, Web Audio sound cues, cliff and ToF physics, human-hand vs static-object CV simulation, offline voice buttons, live NVS trait bars, and auto-sleep parity |
+
+### Offline voice commands
+
+Say `"Hi ESP"`, then speak any command below (recognized on-device, no internet needed):
+
+| Command | Accepted phrases |
+| :--- | :--- |
+| Come here | "Come here" |
+| Dance | "Dance now", "Dance for me" |
+| Spin | "Do a spin", "Spin around" |
+| Good boy | "Good boy", "Good kitty" |
+| Follow me | "Follow me" |
+| Be cool | "Be cool", "Show me off" |
+| Explore | "Explore", "Go play" |
+| Sleep | "Go to sleep", "Sleep now" |
+| Wake up | "Wake up" |
+| Stop | "Stop now", "Stop moving" |
+
+### Roof touch gestures
+
+| Gesture | Action |
+| :--- | :--- |
+| Single tap | Surprised glance and curious warble (also confirms pending OTA update) |
+| 2–4 taps | Petting reaction, affection and cuddly trait boost, forgiving grumpy pokes |
+| Hold 1.2–3.0 s | Cuddle mode with loving eyes, affection sigh, and soft blue breathing LED |
+| 5+ rapid taps in 2 s | Grumpy poke reaction |
+| Release at 3.0–5.5 s | Pairing mode with 6-digit PIN shown on the IPS display |
+| Hold 5.5–8.0 s | Factory reset countdown (8 s triggers reset; release early to cancel) |
 
 ## Specifications
 

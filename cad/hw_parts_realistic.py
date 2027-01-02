@@ -3,16 +3,19 @@ from mathutils import Vector
 
 MM = 0.001
 
-# Exact ESP32-S3-CAM N16R8 (RBD-2789 / DevKitC-1) 2x22 Header Pin Order (Front -Y = idx 0 -> Rear +Y = idx 21)
+# Exact REAL physical ESP32-S3-CAM N16R8 (RBD-2789 / DevKitC-1) 2x22 Header Pin Order (Front -Y = idx 0 -> Rear +Y = idx 21)
+# Looking down (-Z) with antenna at Front (-Y) and USB-C at Rear (+Y):
+#   -X (Left)  = J3 (GND, 43, 44, 1, 2, 42..19, GND, GND)
+#   +X (Right) = J1 (3V3, 3V3, RST, 4..14, 5V, GND)
 ESP_LEFT_PINS = [
-    "3V3", "3V3_B", "RST", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO15",
-    "GPIO16", "GPIO17", "GPIO18", "GPIO8", "GPIO3", "GPIO46", "GPIO9", "GPIO10",
-    "GPIO11", "GPIO12", "GPIO13", "GPIO14", "5V", "GND_L",
+    "GND_L", "GPIO43", "GPIO44", "GPIO1", "GPIO2", "GPIO42", "GPIO41", "GPIO40",
+    "GPIO39", "GPIO38", "GPIO37", "GPIO36", "GPIO35", "GPIO0", "GPIO45", "GPIO48",
+    "GPIO47", "GPIO21", "GPIO20", "GPIO19", "GND_L2", "GND_L3",
 ]
 ESP_RIGHT_PINS = [
-    "GND_R", "GPIO43", "GPIO44", "GPIO1", "GPIO2", "GPIO42", "GPIO41", "GPIO40",
-    "GPIO39", "GPIO38", "GPIO37", "GPIO36", "GPIO35", "GPIO0", "GPIO45", "GPIO48",
-    "GPIO47", "GPIO21", "GPIO20", "GPIO19", "GND_R2", "GND_R3",
+    "3V3", "3V3_B", "RST", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO15",
+    "GPIO16", "GPIO17", "GPIO18", "GPIO8", "GPIO3", "GPIO46", "GPIO9", "GPIO10",
+    "GPIO11", "GPIO12", "GPIO13", "GPIO14", "5V", "GND_R",
 ]
 
 
@@ -642,7 +645,7 @@ def build_all_realistic_hardware(cfg, mats):
     esp_p += make_pin_header("e_pr", ( 12.0, 0.0, esp_z + 1.8), 22, 2.54, 'Y', pin_dir=1, mats=mats)
     # Real black female Dupont plug housings seated on every active wired pin!
     active_esp_pins = [
-        "RST", "GPIO3", "GPIO46", "GPIO14", "5V", "GND_L",
+        "3V3", "RST", "GPIO3", "GPIO46", "GPIO14", "5V", "GND_R",
         "GPIO1", "GPIO2", "GPIO42", "GPIO41", "GPIO40", "GPIO39", "GPIO38",
         "GPIO0", "GPIO45", "GPIO48", "GPIO47", "GPIO21", "GPIO20", "GPIO19",
     ]
@@ -664,7 +667,7 @@ def build_all_realistic_hardware(cfg, mats):
     out["drv"] = join_parts("INT_RBD3456_DRV8833", drv_p)
     for i, nm in enumerate(("AOUT1", "AOUT2", "BOUT2", "BOUT1", "GND", "VM")):
         pins[f"drv_{nm}"] = (-31.0, 2.0 - 2.5 * 2.54 + i * 2.54, 34.4)
-    for i, nm in enumerate(("AIN1", "AIN2", "EEP", "BIN2", "BIN1", "ULT")):
+    for i, nm in enumerate(("AIN1", "AIN2", "BIN1", "BIN2", "EEP", "ULT")):
         pins[f"drv_{nm}"] = (-18.0, 2.0 - 2.5 * 2.54 + i * 2.54, 34.4)
 
     # 12) RBD-1769 Mini MP1584EN 5V Buck seated FLUSH on 05_internal_deck via VHB foam pad
@@ -846,24 +849,32 @@ def build_all_realistic_hardware(cfg, mats):
     pins["sw_IN"]  = (18.0, 52.6, 49.5)
     pins["sw_OUT"] = (21.0, 52.6, 49.5)
 
-    # 24) 1/4W Axial Resistors soldered onto a compact 13x15mm perfboard strip on open rear-right deck bay
-    #     (3x 15kΩ VBAT 1/3 divider -> GPIO 1, 1x 220Ω series guard -> WS2812B DIN)
+    # 24) 7x 1/4W Axial Resistors soldered onto perfboard carrier strip on rear-right deck bay
+    #     3x 15kΩ VBAT 1/3 divider (-> GPIO 1), 3x 15kΩ Cliff IR ladder (15k L + 30k R -> GPIO 2), 1x 220Ω LED data (-> GPIO 48)
     res_p = [
-        make_box("res_pad", (21.1, 20.5, 29.55), (12.8, 14.6, 0.5), mat=mats["sensor_dark"]),
-        make_box("res_pcb", (21.1, 20.5, 30.25), (13.4, 15.2, 1.0), mat=mats["pcb_green"], bevel_mm=0.2),
-        make_resistor_14w("r_vb1", (17.2, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb2", (19.8, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_vb3", (22.4, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
-        make_resistor_14w("r_led", (25.0, 20.5, 31.8), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
+        make_box("res_pad", (24.5, 20.5, 29.55), (17.6, 14.6, 0.5), mat=mats["sensor_dark"]),
+        make_box("res_pcb", (24.5, 20.5, 30.25), (18.2, 15.2, 1.0), mat=mats["pcb_green"], bevel_mm=0.2),
+        make_resistor_14w("r_vb1", (17.3, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb2", (19.7, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_vb3", (22.1, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_cl1", (24.5, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_cl2", (26.9, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_cl3", (29.3, 20.5, 31.8), 'Y', ("band_brown", "band_green", "band_orange", "gold"), mats),
+        make_resistor_14w("r_led", (31.7, 20.5, 31.8), 'Y', ("band_red", "band_red", "band_brown", "gold"), mats),
     ]
-    for rx in (17.2, 19.8, 22.4, 25.0):
+    # 90-degree vertical bent lead drops + solder fillets into perfboard pads (ZERO floating leads!)
+    for rx in (17.3, 19.7, 22.1, 24.5, 26.9, 29.3, 31.7):
         for ry in (14.7, 26.3):
-            res_p.append(make_cyl(f"r_sld_{rx}_{ry}", (rx, ry, 30.9), 0.78, 1.1, 'Z', 12, mat=mats["steel"]))
+            res_p.append(make_cyl(f"r_leg_{rx}_{ry}", (rx, ry, 31.25), 0.28, 1.3, 'Z', 10, mat=mats["steel"]))
+            res_p.append(make_cyl(f"r_sld_{rx}_{ry}", (rx, ry, 30.85), 0.72, 0.7, 'Z', 12, mat=mats["steel"]))
     out["resistors"] = join_parts("INT_Resistors_15k_220", res_p)
-    pins["r_vb1_f"] = (17.2, 14.7, 31.8); pins["r_vb1_r"] = (17.2, 26.3, 31.8)
-    pins["r_vb2_f"] = (19.8, 14.7, 31.8); pins["r_vb2_r"] = (19.8, 26.3, 31.8)
-    pins["r_vb3_f"] = (22.4, 14.7, 31.8); pins["r_vb3_r"] = (22.4, 26.3, 31.8)
-    pins["r_led_f"] = (25.0, 14.7, 31.8); pins["r_led_r"] = (25.0, 26.3, 31.8)
+    pins["r_vb1_f"] = (17.3, 14.7, 31.8); pins["r_vb1_r"] = (17.3, 26.3, 31.8)
+    pins["r_vb2_f"] = (19.7, 14.7, 31.8); pins["r_vb2_r"] = (19.7, 26.3, 31.8)
+    pins["r_vb3_f"] = (22.1, 14.7, 31.8); pins["r_vb3_r"] = (22.1, 26.3, 31.8)
+    pins["r_cl1_f"] = (24.5, 14.7, 31.8); pins["r_cl1_r"] = (24.5, 26.3, 31.8)
+    pins["r_cl2_f"] = (26.9, 14.7, 31.8); pins["r_cl2_r"] = (26.9, 26.3, 31.8)
+    pins["r_cl3_f"] = (29.3, 14.7, 31.8); pins["r_cl3_r"] = (29.3, 26.3, 31.8)
+    pins["r_led_f"] = (31.7, 14.7, 31.8); pins["r_led_r"] = (31.7, 26.3, 31.8)
 
     # 25) ALL 13 REAL FULL-SHANK PHILLIPS SCREWS
     out["bottom_screws"] = []
@@ -935,64 +946,66 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     add_w("INT_W_LiPo_BM", [pins["lipo_BM"], (17.5, 50.2, 31.5), pins["bms_BM"]], "lipo", "bms", 0.50, "wire_yel")
     add_w("INT_W_LiPo_N",  [pins["lipo_B-"], (17.5, 52.6, 26.0), pins["bms_B-"]], "lipo", "bms", 0.65, "wire_blk")
 
-    # 3) BMS P+/P- -> SPDT Switch & USB-C Charger (strictly ABOVE LiPo Z=43.5 & BEHIND deck Y>41.5!)
+    # 3) BMS P+/P- -> SPDT Switch, USB-C Charger, AND Battery Ground Return to MP1584EN IN-!
     add_w("INT_W_BMS_Sw",   [pins["bms_P+"], (23.0, 50.5, 42.5), (19.0, 52.0, 46.5), pins["sw_IN"]], "bms", "sw", 0.65, "wire_red")
     add_w("INT_W_BMS_ChgP", [pins["bms_P+"], (20.0, 44.5, 43.2), (-17.0, 44.5, 43.2), (-20.0, 26.0, 46.0), pins["chg_B+"]], "bms", "chg", 0.58, "wire_red")
     add_w("INT_W_BMS_ChgN", [pins["bms_P-"], (22.0, 43.0, 26.5), (16.5, 42.0, 35.0), (-35.5, 42.0, 36.5), (-35.5, 22.0, 46.0), pins["chg_B-"]], "bms", "chg", 0.58, "wire_blk")
+    add_w("INT_W_BMS_Gnd",  [pins["bms_P-"], (16.0, 41.5, 34.8), (16.0, 12.2, 34.8), pins["mp_IN-"]], "bms", "mp", 0.62, "wire_blk")
 
     # 4) SPDT Switch OUT -> MP1584EN IN+ -> DRV8833 VM (routed OVER ESP32 USB-C at Z=51.8, cleanly below Speaker Z=55.8!)
     add_w("INT_W_Sw_Buck",  [pins["sw_OUT"], (34.8, 48.0, 46.5), (34.8, 14.0, 35.0), pins["mp_IN+"]], "sw", "mp", 0.65, "wire_red")
     add_w("INT_W_Buck_Drv", [pins["mp_IN+"], (31.0, 18.0, 34.0), (17.0, 27.5, 34.0), (17.0, 27.5, 51.8), (-17.0, 27.5, 51.8), (-31.0, 16.0, 36.0), pins["drv_VM"]], "mp", "drv", 0.62, "wire_red")
 
-    # 5) 5V Buck OUT+ -> 1000uF Cap+ -> ESP32 5V (OVER ESP_Clip!) & MPU6050 VCC & MAX98357A VIN
+    # 5) 5V Buck OUT+ -> 1000uF Cap+ -> ESP32 5V (right J1 +X, cleanly behind Cap at Y=39.2!) & MPU6050 VCC & MAX98357A VIN
     p_5v = esp_pin_xyz("5V")
     add_w("INT_W_5V_Cap", [pins["mp_OUT+"], (34.2, -7.2, 34.5), (34.2, 39.2, 38.8), (-14.5, 39.2, 39.0), (-14.5, 31.0, 39.0), pins["cap_+"]], "mp", "cap", 0.62, "wire_red")
-    add_w("INT_W_5V_ESP", [pins["cap_+"], (-16.8, 28.0, 41.0), (-16.8, p_5v[1], 51.8), p_5v], "cap", "esp32", 0.56, "wire_red")
-    add_w("INT_W_5V_IMU", [pins["mp_OUT+"], (24.0, -9.0, 33.2), (18.2, -9.8, 33.2), pins["imu_VCC"]], "mp", "imu", 0.46, "wire_red")
-    add_w("INT_W_5V_Amp", [p_5v, (-17.2, p_5v[1], 51.8), (-17.2, -9.5, 49.0), (-17.2, -10.5, 36.0), pins["amp_VIN"]], "esp32", "amp", 0.46, "wire_red")
+    add_w("INT_W_5V_ESP", [pins["cap_+"], (-14.5, 39.2, 39.8), (16.8, 39.2, 41.0), (16.8, p_5v[1], 52.0), p_5v], "cap", "esp32", 0.56, "wire_red")
+    add_w("INT_W_5V_IMU", [pins["mp_OUT+"], (31.0, -9.8, 34.2), (18.2, -9.8, 34.2), pins["imu_VCC"]], "mp", "imu", 0.46, "wire_red")
+    add_w("INT_W_5V_Amp", [p_5v, (p_5v[0], p_5v[1], 52.4), (-17.2, p_5v[1], 52.4), (-17.2, -9.5, 49.0), (-17.2, -10.5, 36.0), pins["amp_VIN"]], "esp32", "amp", 0.46, "wire_red")
 
-    # 6) Star Ground (MP1584EN OUT- -> 1000uF Cap- -> DRV8833 GND -> ESP32 GND_L OVER ESP_Clip!)
-    p_gndl = esp_pin_xyz("GND_L")
-    add_w("INT_W_GND_Cap", [pins["mp_OUT-"], (17.2, -7.2, 33.0), (17.2, 39.2, 33.8), (-14.5, 39.2, 34.0), (-14.5, 31.0, 34.0), pins["cap_-"]], "mp", "cap", 0.62, "wire_blk")
+    # 6) Star Ground (MP1584EN OUT- -> 1000uF Cap- -> DRV8833 GND -> ESP32 GND_R cleanly behind Cap at Y=39.2!)
+    p_gndr = esp_pin_xyz("GND_R")
+    add_w("INT_W_GND_Cap", [pins["mp_OUT-"], (16.0, -7.2, 34.2), (16.0, 39.2, 34.2), (-14.5, 39.2, 34.0), (-14.5, 31.0, 34.0), pins["cap_-"]], "mp", "cap", 0.62, "wire_blk")
     add_w("INT_W_GND_Drv", [pins["cap_-"], (-17.2, 26.8, 34.5), (-32.0, 15.0, 35.0), pins["drv_GND"]], "cap", "drv", 0.58, "wire_blk")
-    add_w("INT_W_GND_ESP", [pins["cap_-"], (-16.8, 29.0, 40.0), (-16.8, p_gndl[1], 51.8), p_gndl], "cap", "esp32", 0.56, "wire_blk")
+    add_w("INT_W_GND_ESP", [pins["cap_-"], (-14.5, 39.2, 35.2), (16.4, 39.2, 39.5), (16.4, p_gndr[1], 52.2), p_gndr], "cap", "esp32", 0.56, "wire_blk")
 
-    # Helper: route neatly UP from ESP32 top pin -> ARCH cleanly OVER ESP_Clip (Z=52.0) -> DOWN outside wall (|X|=17.2) -> target pin!
-    def esp_over_wall(pin_name, target_pin, target_key, r_mm, mkey, side_x):
+    # Helper: route neatly UP from ESP32 top pin -> ARCH cleanly OVER ESP_Clip (Z=52.2) -> DOWN outside wall -> target pin!
+    def esp_over_wall(pin_name, target_pin, target_key, r_mm, mkey, side_x, z_arch=52.4):
         p0 = esp_pin_xyz(pin_name)
-        p1 = (p0[0], p0[1], 52.2)
-        p2 = (side_x, p0[1], 52.2)
+        p1 = (p0[0], p0[1], z_arch)
+        p2 = (side_x, p0[1], z_arch)
         p3 = (side_x, target_pin[1], 49.0)
         p4 = (side_x, target_pin[1], max(36.0, target_pin[2] + 2.0))
         add_w(f"INT_W_{pin_name}_{target_key}", [p0, p1, p2, p3, p4, target_pin], "esp32", target_key, r_mm, mkey)
 
-    # 7) Exact DRV8833 Control Signals from ESP32-S3 (GPIO 45/46 AIN1/AIN2, GPIO 41/42 BIN1/BIN2 — ZERO wall penetration!)
-    esp_over_wall("GPIO46", pins["drv_AIN2"], "drv", 0.42, "wire_org", -17.2)
-    # Right-side ESP pins crossing to left wing DRV8833 go cleanly OVER the ESP32 RF shield / top air gap (Z=52.4)!
-    for gname, dpin, col in (("GPIO45", "drv_AIN1", "wire_yel"), ("GPIO41", "drv_BIN1", "wire_blu"), ("GPIO42", "drv_BIN2", "wire_grn")):
-        p0 = esp_pin_xyz(gname)
-        tp = pins[dpin]
-        add_w(f"INT_W_{gname}_drv", [p0, (p0[0], p0[1], 52.4), (-17.2, p0[1], 52.4), (-17.2, tp[1], 49.0), (-17.2, tp[1], 36.5), tp], "esp32", "drv", 0.42, col)
+    # 7) Exact DRV8833 Control Signals + Mandatory 3V3 -> EEP Enable!
+    esp_over_wall("GPIO45", pins["drv_AIN1"], "drv", 0.42, "wire_yel", -17.2, 52.2)
+    esp_over_wall("GPIO46", pins["drv_AIN2"], "drv", 0.42, "wire_org", -17.2, 52.6)
+    esp_over_wall("GPIO41", pins["drv_BIN1"], "drv", 0.42, "wire_blu", -17.2, 52.2)
+    esp_over_wall("GPIO42", pins["drv_BIN2"], "drv", 0.42, "wire_grn", -17.2, 52.2)
+    esp_over_wall("3V3",    pins["drv_EEP"],  "drv", 0.42, "wire_org", -17.4, 53.0)
 
-    # 8) Shared Wire1 I2C Bus (EXACT GPIO 20 SCL yellow + GPIO 19 SDA green -> OVER right ESP_Clip -> MPU6050 & VL53L0X!)
-    esp_over_wall("GPIO20", pins["imu_SCL"], "imu", 0.44, "wire_yel", 17.5)
-    esp_over_wall("GPIO19", pins["imu_SDA"], "imu", 0.44, "wire_grn", 18.6)
+    # 8) Shared Wire1 I2C Bus (EXACT GPIO 20 SCL yellow + GPIO 19 SDA green -> OVER ESP32 -> MPU6050 & VL53L0X!)
+    esp_over_wall("GPIO20", pins["imu_SCL"], "imu", 0.44, "wire_yel", 17.5, 52.8)
+    esp_over_wall("GPIO19", pins["imu_SDA"], "imu", 0.44, "wire_grn", 18.6, 52.4)
     p_scl, p_sda = esp_pin_xyz("GPIO20"), esp_pin_xyz("GPIO19")
-    add_w("INT_W_I2C_SCL_ToF", [p_scl, (12.0, p_scl[1], 52.5), (12.0, -27.0, 52.5), pins["tof_SCL"]], "esp32", "tof", 0.44, "wire_yel")
-    add_w("INT_W_I2C_SDA_ToF", [p_sda, (13.2, p_sda[1], 52.5), (13.2, -27.0, 52.5), pins["tof_SDA"]], "esp32", "tof", 0.44, "wire_grn")
+    add_w("INT_W_I2C_SCL_ToF", [p_scl, (p_scl[0], p_scl[1], 53.4), (p_scl[0], -27.5, 53.4), (11.0, -27.5, 53.4), pins["tof_SCL"]], "esp32", "tof", 0.44, "wire_yel")
+    add_w("INT_W_I2C_SDA_ToF", [p_sda, (p_sda[0], p_sda[1], 53.0), (p_sda[0], -27.5, 53.0), (13.0, -27.5, 53.0), pins["tof_SDA"]], "esp32", "tof", 0.44, "wire_grn")
 
-    # 9) ST7789V2 IPS Display SPI Bus (EXACT GPIO 39 SCL, GPIO 38 SDA, GPIO 0 DC, RST -> cleanly OVER front of ESP32!)
+    # 9) ST7789V2 IPS Display SPI Bus + Mandatory CS->GND & BLK->3.3V straps!
     for gname, tpin, x_lane, col in (
         ("GPIO39", "tft_SCL",  4.5, "wire_blu"),
         ("GPIO38", "tft_SDA",  1.5, "wire_org"),
         ("GPIO0",  "tft_DC",   7.5, "wire_wht"),
         ("RST",    "tft_RES", -4.5, "wire_prp"),
+        ("3V3",    "tft_BLK",  9.5, "wire_red"),
     ):
         p0 = esp_pin_xyz(gname)
         tp = pins[tpin]
         add_w(f"INT_W_{gname}_tft", [p0, (p0[0], p0[1], 53.5), (p0[0], -28.5, 53.5), (x_lane, -29.5, 48.0), (x_lane, -31.0, 38.0), tp], "esp32", "disp", 0.42, col)
+    add_w("INT_W_TFT_CS_GND", [pins["tft_CS"], (2.5, pins["tft_CS"][1] + 2.2, pins["tft_CS"][2] - 1.2), pins["tft_GND"]], "disp", "disp", 0.36, "wire_blk")
 
-    # 10) Full-Duplex I2S Audio (EXACT GPIO 21 LRC, GPIO 47 BCLK, GPIO 40 DIN -> OVER ESP32 -> left wing MAX98357A!)
+    # 10) Full-Duplex I2S Audio (GPIO 21 LRC, GPIO 47 BCLK, GPIO 40 DIN -> left wing MAX98357A!)
     for gname, apin, z_arch, col in (
         ("GPIO21", "amp_LRC",  52.8, "wire_prp"),
         ("GPIO47", "amp_BCLK", 52.2, "wire_yel"),
@@ -1019,27 +1032,33 @@ def build_morph_wires(cfg, mats, deltas_mm, pins):
     add_w("INT_W_MRR", [pins["drv_BOUT2"], (-34.8,  0.5, 34.4), (-34.8,  17.5, 24.5), ( 10.5,  17.5, 23.4), pins["n20_R_R_-"]], "drv", "n20_R", 0.48, "wire_blk",
           pts_e=[pt_exp(pins["drv_BOUT2"], "drv"), (-39.5,  0.5, 86.0), (-39.5,  17.5, 48.0), ( 40.0,  17.5, 48.0), pt_exp(pins["n20_R_R_-"], "n20_R")])
 
-    # 13) Roof Sensor Harness (EXACT GPIO 3 INMP441 SD, GPIO 14 TTP223 I/O, GPIO 48 -> 220Ω resistor -> WS2812B DIN!)
-    p_g3, p_g14, p_g48, p_g1 = esp_pin_xyz("GPIO3"), esp_pin_xyz("GPIO14"), esp_pin_xyz("GPIO48"), esp_pin_xyz("GPIO1")
-    add_w("INT_W_Mic_SD", [p_g3,  (-12.0, p_g3[1], 53.0), (-8.0, -4.0, 62.0), pins["mic_SD"]],  "esp32", "roof", 0.42, "wire_blu")
-    add_w("INT_W_TTP_IO", [p_g14, (-12.0, p_g14[1], 53.5), (18.0, -12.6, 56.0), pins["ttp_IO"]], "esp32", "roof", 0.42, "wire_org")
-    # 13b) Resistor Carrier Wiring — ALL 4 resistors physically wired (ZERO detached leads!):
-    #      3x 15kΩ VBAT divider: MP1584 IN+ -> r_vb1 -> r_vb2 -> tap to GPIO 1 & r_vb3 -> Star GND
-    add_w("INT_W_VBAT_R1", [pins["mp_IN+"], (24.0, 12.6, 33.0), (17.2, 13.6, 32.6), pins["r_vb1_f"]], "mp", "res", 0.42, "wire_red")
-    add_w("INT_W_R1_R2",   [pins["r_vb1_r"], (18.5, 27.0, 32.2), pins["r_vb2_r"]], "res", "res", 0.36, "wire_org")
-    add_w("INT_W_R2_R3",   [pins["r_vb2_f"], (21.1, 14.0, 32.2), pins["r_vb3_f"]], "res", "res", 0.36, "wire_yel")
-    add_w("INT_W_VBAT_G1", [p_g1, (p_g1[0], p_g1[1], 52.8), (19.8, p_g1[1], 52.8), (19.8, 14.7, 46.0), pins["r_vb2_f"]], "esp32", "res", 0.40, "wire_yel")
-    add_w("INT_W_R3_GND",  [pins["r_vb3_r"], (22.4, 34.0, 33.5), (17.2, 34.0, 33.8), pins["mp_OUT-"]], "res", "mp", 0.42, "wire_blk")
-    #      1x 220Ω LED data guard: ESP32 GPIO 48 -> r_led -> roof WS2812B DIN
-    add_w("INT_W_G48_RLED", [p_g48, (p_g48[0], p_g48[1], 52.6), (25.0, p_g48[1], 52.6), (25.0, 14.7, 45.0), pins["r_led_f"]], "esp32", "res", 0.42, "wire_grn")
-    add_w("INT_W_RLED_LED", [pins["r_led_r"], (25.0, 26.3, 44.0), (25.0, -16.0, 56.0), (14.0, -20.0, 62.0), pins["led_DIN"]], "res", "roof", 0.44, "wire_grn")
+    # 13) Roof Sensor Harness (INMP441 SD + WS + SCK clocks, TTP223 I/O, WS2812B DIN via 220Ω resistor!)
+    p_g3, p_g14, p_g48, p_g1, p_g2 = esp_pin_xyz("GPIO3"), esp_pin_xyz("GPIO14"), esp_pin_xyz("GPIO48"), esp_pin_xyz("GPIO1"), esp_pin_xyz("GPIO2")
+    p_g21, p_g47 = esp_pin_xyz("GPIO21"), esp_pin_xyz("GPIO47")
+    add_w("INT_W_Mic_SD",  [p_g3,  (p_g3[0],  p_g3[1],  53.2), ( 2.0, -4.0, 62.0), pins["mic_SD"]],  "esp32", "roof", 0.42, "wire_blu")
+    add_w("INT_W_Mic_WS",  [p_g21, (p_g21[0], p_g21[1], 53.2), (p_g21[0], 4.0, 53.2), ( 6.0, -4.0, 61.5), pins["mic_WS"]],  "esp32", "roof", 0.40, "wire_prp")
+    add_w("INT_W_Mic_SCK", [p_g47, (p_g47[0], p_g47[1], 53.0), (p_g47[0], 4.0, 53.0), ( 6.5, -6.5, 61.5), pins["mic_SCK"]], "esp32", "roof", 0.40, "wire_yel")
+    add_w("INT_W_TTP_IO",  [p_g14, (p_g14[0], p_g14[1], 53.2), (p_g14[0], 4.0, 53.2), (20.0, -12.6, 58.0), pins["ttp_IO"]], "esp32", "roof", 0.42, "wire_org")
 
-    # 14) 2x TCRT5000 Cliff IR Ladder (UP through center Deck_Wire_Slot at t=0; cleanly IN FRONT of deck Y=-44 at t=1!)
-    p_g2 = esp_pin_xyz("GPIO2")
-    add_w("INT_W_CLL", [pins["cliff_L_DO"], (-4.5, 2.2, 26.0), (-4.5, -27.5, 36.0), (15.5, -27.5, 52.0), (15.5, p_g2[1], 52.0), p_g2], "cliff_L", "esp32", 0.42, "wire_org",
-          pts_e=[pt_exp(pins["cliff_L_DO"], "cliff_L"), (-12.0, -46.0, 42.0), (-12.0, -44.0, 82.0), (15.5, -42.0, 120.0), (15.5, p_g2[1], 120.0), pt_exp(p_g2, "esp32")])
-    add_w("INT_W_CLR", [pins["cliff_R_DO"], ( 4.5, 2.2, 26.0), ( 4.5, -27.5, 36.0), (16.5, -27.5, 52.0), (16.5, p_g2[1], 52.0), p_g2], "cliff_R", "esp32", 0.42, "wire_blu",
-          pts_e=[pt_exp(pins["cliff_R_DO"], "cliff_R"), ( 12.0, -46.0, 42.0), ( 12.0, -44.0, 82.0), (16.5, -42.0, 120.0), (16.5, p_g2[1], 120.0), pt_exp(p_g2, "esp32")])
+    # 13b) 7-Resistor Perfboard Carrier Wiring (ZERO detached leads, ZERO MP1584/resistor clipping!):
+    #      3x 15kΩ VBAT divider: MP1584 IN+ -> r_vb1 -> r_vb2 -> tap to GPIO 1 & r_vb3 -> Star GND
+    add_w("INT_W_VBAT_R1", [pins["mp_IN+"], (24.0, 12.6, 33.4), (17.3, 13.6, 32.6), pins["r_vb1_f"]], "mp", "res", 0.42, "wire_red")
+    add_w("INT_W_R1_R2",   [pins["r_vb1_r"], (18.5, 27.0, 32.2), pins["r_vb2_r"]], "res", "res", 0.36, "wire_org")
+    add_w("INT_W_R2_R3",   [pins["r_vb2_f"], (20.9, 14.0, 32.2), pins["r_vb3_f"]], "res", "res", 0.36, "wire_yel")
+    add_w("INT_W_VBAT_G1", [p_g1, (p_g1[0], p_g1[1], 53.2), (19.7, p_g1[1], 53.2), (19.7, 14.7, 46.0), pins["r_vb2_f"]], "esp32", "res", 0.40, "wire_yel")
+    add_w("INT_W_R3_GND",  [pins["r_vb3_r"], (22.1, 34.0, 34.2), (16.0, 34.0, 34.2), (16.0, -7.2, 34.2), pins["mp_OUT-"]], "res", "mp", 0.42, "wire_blk")
+    #      1x 220Ω LED data guard: ESP32 GPIO 48 -> r_led -> roof WS2812B DIN
+    add_w("INT_W_G48_RLED", [p_g48, (p_g48[0], p_g48[1], 53.0), (31.7, p_g48[1], 53.0), (31.7, 14.7, 45.0), pins["r_led_f"]], "esp32", "res", 0.42, "wire_grn")
+    add_w("INT_W_RLED_LED", [pins["r_led_r"], (31.7, 26.3, 44.0), (31.7, -16.0, 56.0), (14.0, -20.0, 62.0), pins["led_DIN"]], "res", "roof", 0.44, "wire_grn")
+
+    # 14) 2x TCRT5000 Cliff IR Ladder THROUGH 3x 15kΩ (r_cl1 = 15k L, r_cl2+r_cl3 = 30k R -> GPIO 2! NO GND pull-down!)
+    add_w("INT_W_CLL", [pins["cliff_L_DO"], (-4.5, 2.2, 26.0), (-4.5, -30.8, 36.0), (17.5, -30.8, 44.0), (17.5, 13.0, 42.0), (24.5, 13.0, 35.0), pins["r_cl1_f"]], "cliff_L", "res", 0.42, "wire_org",
+          pts_e=[pt_exp(pins["cliff_L_DO"], "cliff_L"), (-12.0, -46.0, 42.0), (-12.0, -44.0, 74.0), (24.5, -42.0, 88.0), (24.5, 12.0, 88.0), pt_exp(pins["r_cl1_f"], "res")])
+    add_w("INT_W_CLR", [pins["cliff_R_DO"], ( 4.5, 2.2, 26.0), ( 4.5, -29.5, 36.0), (18.0, -29.5, 44.0), (18.0, 13.0, 42.0), (26.9, 13.0, 35.0), pins["r_cl2_f"]], "cliff_R", "res", 0.42, "wire_blu",
+          pts_e=[pt_exp(pins["cliff_R_DO"], "cliff_R"), ( 12.0, -46.0, 42.0), ( 12.0, -44.0, 74.0), (26.9, -42.0, 88.0), (26.9, 12.0, 88.0), pt_exp(pins["r_cl2_f"], "res")])
+    add_w("INT_W_CL2_CL3", [pins["r_cl2_r"], (28.1, 27.0, 32.2), pins["r_cl3_r"]], "res", "res", 0.36, "wire_blu")
+    add_w("INT_W_CL_SUM",  [pins["r_cl1_r"], (26.9, 27.4, 33.0), pins["r_cl3_f"]], "res", "res", 0.36, "wire_prp")
+    add_w("INT_W_CL_G2",   [p_g2, (p_g2[0], p_g2[1], 53.4), (24.5, p_g2[1], 53.4), (24.5, 26.3, 46.0), pins["r_cl1_r"]], "esp32", "res", 0.40, "wire_prp")
 
     return wires
 

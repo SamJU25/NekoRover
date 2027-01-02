@@ -597,7 +597,7 @@ callout_specs = [
     ( 8, "RBD-3802",           "RBD-3802", "1.69\" ST7789V2 IPS Display",       "Slides into rear bezel guide rails (48.6 mm gap)",                    "VCC/BLK→3.3V · GND/CS→GND · SCL→G39 · SDA→G38 · DC→G0 · RES→RST", hw["disp"],    "disp"),
     ( 9, "OV2640",             "Bundled",  "OV2640 Camera + 20 mm FPC",         "Centers in upper visor window behind glass",                          "24-pin Kapton FPC ribbon → ESP32-S3 FPC latch", hw["cam"],     "cam"),
     (10, "RBD-3099",           "RBD-3099", "VL53L0X Laser ToF Sensor",          "Mounts beside OV2640 in upper optical bay",                           "VIN→3.3V · GND→GND · SCL→GPIO 20 · SDA→GPIO 19 (0x29)", hw["tof"],     "tof"),
-    (11, "RBD-0951",           "RBD-0951", "4× N20 6V 200RPM Motors",           "Seat in chassis cradles; wires route through center deck slot",       "Left pair→DRV AOUT1/2 · Right pair→DRV BOUT1/2", hw["n20s"][1][1], "n20_R"),
+    (11, "RBD-0951",           "RBD-0951", "4× N20 6V 200RPM Motors",           "Seat in chassis cradles; leads route around left deck edge to DRV8833", "Left pair→DRV AOUT1/2 · Right pair→DRV BOUT1/2", hw["n20s"][1][1], "n20_R"),
     (12, "RBD-1069",           "RBD-1069", "4× 44×18 mm Rubber Wheels",         "Press onto N20 3 mm D-shafts after closing upper shell",              "3PI miniQ 44×18 mm rubber tires", wheel_groups[("F", 1)][1][0], "wheel_R"),
     (13, "RBD-3456",           "RBD-3456", "DRV8833 Dual Motor Driver",         "Left-rear deck wing on foam pad",                                     "VM→2S VBAT+ · EEP→3.3V · AIN1/2→G45/46 · BIN1/2→G41/42", hw["drv"],     "drv"),
     (14, "RBD-1769",           "RBD-1769", "Mini MP1584EN 5V Buck",             "Right-rear deck wing; trim to 5.00 V BEFORE wiring ESP32!",           "IN+←SPDT Switch · OUT+ (5.00V)→1000µF/ESP32/Amp/IMU", hw["mp"],      "mp"),
@@ -625,7 +625,7 @@ for num, pid, sku, title, note, wiring, obj, dkey in callout_specs:
     })
 
 with open(os.path.join(CAD_DIR, "part_callouts.json"), "w", encoding="utf-8") as f:
-    json.dump({"version": "v6.5", "parts": callouts}, f, indent=2)
+    json.dump({"version": "v6.7", "parts": callouts}, f, indent=2)
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(CAD_DIR, "neko_rover_showcase.blend"))
 

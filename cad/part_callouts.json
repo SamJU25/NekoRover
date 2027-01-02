@@ -1,5 +1,5 @@
 {
-  "version": "v6.5",
+  "version": "v6.7",
   "parts": [
     {
       "num": 1,
@@ -186,7 +186,7 @@
       "id": "RBD-0951",
       "sku": "RBD-0951",
       "title": "4\u00d7 N20 6V 200RPM Motors",
-      "note": "Seat in chassis cradles; wires route through center deck slot",
+      "note": "Seat in chassis cradles; leads route around left deck edge to DRV8833",
       "wiring": "Left pair\u2192DRV AOUT1/2 \u00b7 Right pair\u2192DRV BOUT1/2",
       "closed": [
         0.03125,

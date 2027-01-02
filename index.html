@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NekoRover — 4WD Desk Companion &amp; Assembly Guide</title>
+  <title>NekoRover — 4WD Desk Companion &amp; Assembly Manual</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -15,17 +15,18 @@
       --ink: #14161a;
       --ink-secondary: #474e5c;
       --ink-muted: #68707f;
-      --surface: rgba(248, 249, 251, 0.88);
-      --surface-solid: rgba(251, 252, 253, 0.95);
-      --surface-hover: rgba(255, 255, 255, 0.98);
-      --hairline: rgba(20, 22, 26, 0.11);
+      --vellum: rgba(246, 247, 249, 0.96);
+      --vellum-sub: #eef0f4;
+      --surface: rgba(246, 247, 249, 0.92);
+      --surface-hover: #ffffff;
+      --hairline: rgba(20, 22, 26, 0.12);
+      --border-strong: rgba(20, 22, 26, 0.18);
       --active-bg: #14161a;
       --active-ink: #f7f8fa;
-      --accent: #0077b6;
-      --warn-ink: #92400e;
-      --warn-bg: rgba(180, 83, 9, 0.08);
+      --accent: #006da8;
+      --warn-ink: #7c2d12;
+      --warn-bg: rgba(180, 83, 9, 0.07);
       --warn-border: #b45309;
-      --ok-ink: #166534;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,13 +51,13 @@
       display: block;
     }
 
-    /* Top chrome */
+    /* Top bar — strict 4px grid, architectural radii */
     .topbar {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
-      padding: 18px 24px;
+      padding: 16px 20px;
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
@@ -66,94 +67,83 @@
 
     .identity { pointer-events: auto; }
     .identity h1 {
-      font-size: 19px;
+      font-size: 18px;
       font-weight: 600;
-      letter-spacing: -0.025em;
+      letter-spacing: -0.02em;
       line-height: 1.15;
       color: var(--ink);
     }
     .identity .meta {
-      margin-top: 3px;
+      margin-top: 2px;
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 11px;
+      font-variant-numeric: tabular-nums;
       color: var(--ink-secondary);
     }
 
     .top-actions {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       pointer-events: auto;
     }
 
     .top-btn {
-      height: 34px;
-      padding: 0 11px;
+      height: 32px;
+      padding: 0 12px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      border-radius: 8px;
-      border: 1px solid var(--hairline);
-      background: var(--surface);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
       color: var(--ink);
       font-family: inherit;
       font-size: 12px;
       font-weight: 500;
       text-decoration: none;
       cursor: pointer;
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
-    .top-btn:hover {
-      background: var(--surface-hover);
-      border-color: rgba(20, 22, 26, 0.2);
-      transform: translateY(-1px);
-    }
-    .top-btn.active {
-      background: var(--active-bg);
-      color: var(--active-ink);
-      border-color: var(--active-bg);
-    }
-    .top-btn.icon-only { width: 34px; padding: 0; }
+    .top-btn:hover { background: var(--surface-hover); border-color: rgba(20, 22, 26, 0.30); }
+    .top-btn.active { background: var(--active-bg); color: var(--active-ink); border-color: var(--active-bg); }
+    .top-btn.icon-only { width: 32px; padding: 0; }
     .top-btn svg { width: 16px; height: 16px; display: block; }
 
-    /* Panel close button */
     .close-x {
       width: 24px;
       height: 24px;
-      border: none;
-      border-radius: 6px;
+      border: 1px solid transparent;
+      border-radius: 4px;
       background: transparent;
       color: var(--ink-muted);
-      font-size: 16px;
+      font-size: 15px;
       line-height: 1;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
     }
-    .close-x:hover { background: rgba(20, 22, 26, 0.08); color: var(--ink); }
+    .close-x:hover { background: rgba(20, 22, 26, 0.07); color: var(--ink); }
 
-    /* Specs popover */
+    /* Hardware specs popover */
     .spec-panel {
       position: fixed;
-      top: 64px;
-      right: 24px;
-      width: 286px;
-      padding: 14px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--hairline);
-      background: var(--surface-solid);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 12px 32px rgba(20, 22, 26, 0.10);
-      z-index: 20;
+      top: 56px;
+      right: 20px;
+      width: 292px;
+      padding: 12px 16px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
+      box-shadow: 0 6px 20px rgba(20, 22, 26, 0.08);
+      z-index: 22;
       opacity: 0;
-      transform: translateY(-6px);
+      transform: translateY(-4px);
       pointer-events: none;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      transition: opacity 0.14s ease, transform 0.14s ease;
     }
     .spec-panel.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
     .spec-row {
@@ -161,7 +151,7 @@
       justify-content: space-between;
       align-items: baseline;
       gap: 12px;
-      padding: 5.5px 0;
+      padding: 6px 0;
       border-bottom: 1px solid var(--hairline);
       font-size: 12px;
     }
@@ -175,33 +165,341 @@
       text-align: right;
     }
 
-    /* Right slide-over panels (Parts BOM & Wiring Reference) — NEVER close on canvas orbit! */
-    .side-drawer {
+    /* ===================== DOCKED LEFT ARCHITECTURAL BUILD MANUAL ===================== */
+    .build-sheet {
       position: fixed;
-      top: 64px;
-      right: 24px;
+      top: 68px;
+      left: 20px;
       bottom: 84px;
-      width: 340px;
-      border-radius: 10px;
-      border: 1px solid var(--hairline);
-      background: var(--surface-solid);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 12px 32px rgba(20, 22, 26, 0.10);
+      width: 356px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
+      box-shadow: 0 4px 16px rgba(20, 22, 26, 0.07);
       z-index: 16;
       display: flex;
       flex-direction: column;
       opacity: 0;
-      transform: translateX(12px);
+      transform: translateX(-10px);
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease;
+      transition: opacity 0.16s ease, transform 0.16s ease;
       overflow: hidden;
     }
-    .side-drawer.wiring-drawer { width: 392px; }
+    .build-sheet.open { opacity: 1; transform: translateX(0); pointer-events: auto; }
+
+    .bs-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--hairline);
+      flex-shrink: 0;
+    }
+    .keycap-strip {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    .keycap {
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline);
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .keycap:hover { background: rgba(20, 22, 26, 0.06); color: var(--ink); }
+    .keycap.past { background: rgba(20, 22, 26, 0.07); color: var(--ink-secondary); border-color: transparent; }
+    .keycap.active { background: var(--active-bg); color: var(--active-ink); border-color: var(--active-bg); }
+
+    .bs-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bs-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .bs-meta {
+      margin-top: 2px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-muted);
+    }
+    .step-nav-btns { display: flex; gap: 4px; flex-shrink: 0; }
+    .step-nav-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .step-nav-btn:hover:not(:disabled) { border-color: rgba(20, 22, 26, 0.32); }
+    .step-nav-btn:disabled { opacity: 0.32; cursor: default; }
+
+    .bs-scroll {
+      flex: 1;
+      overflow-y: auto;
+    }
+    .bs-sec {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .bs-sec:last-child { border-bottom: none; }
+
+    .bs-label-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .bs-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+    .bs-label-hint {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--ink-muted);
+    }
+
+    /* Named part chips */
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .part-chip {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(20, 22, 26, 0.14);
+      background: #ffffff;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .part-chip:hover { border-color: rgba(20, 22, 26, 0.34); }
+    .part-chip.selected { background: var(--active-bg); color: var(--active-ink); border-color: var(--active-bg); }
+    .part-chip .p-num {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      opacity: 0.72;
+    }
+    .part-chip.selected .p-num { opacity: 1; }
+
+    /* Inline selected part inspector inside Build Sheet */
+    .inline-inspector {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 4px;
+      background: var(--vellum-sub);
+      border: 1px solid var(--hairline);
+    }
+    .ii-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .ii-title { font-size: 12px; font-weight: 600; color: var(--ink); }
+    .ii-sku {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--ink-muted);
+      margin-left: 6px;
+    }
+    .ii-note { font-size: 11.5px; line-height: 1.4; color: var(--ink-secondary); }
+
+    /* Mechanical mount steps */
+    .mount-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mount-list li {
+      display: grid;
+      grid-template-columns: 16px 1fr;
+      gap: 6px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--ink);
+    }
+    .mount-list .mn {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      color: var(--ink-muted);
+      padding-top: 1px;
+    }
+    .mount-list code {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      background: rgba(20, 22, 26, 0.06);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    /* Pin-to-Pin Wiring Matrix (THE HERO MOMENT) */
+    .pin-matrix { display: flex; flex-direction: column; }
+    .pm-row {
+      width: 100%;
+      text-align: left;
+      border: none;
+      border-bottom: 1px solid rgba(20, 22, 26, 0.07);
+      background: transparent;
+      padding: 6px 4px;
+      display: grid;
+      grid-template-columns: 10px 88px 12px 1fr auto;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      border-radius: 3px;
+      transition: background 0.1s ease;
+    }
+    .pm-row:last-child { border-bottom: none; }
+    .pm-row:hover { background: rgba(20, 22, 26, 0.045); }
+    .w-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 1px solid rgba(20, 22, 26, 0.24);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .pm-from {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .pm-arr { color: var(--ink-muted); font-size: 11px; text-align: center; }
+    .pm-to {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pm-tag {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    /* Caution callout */
+    .caution-strip {
+      border-left: 2px solid var(--warn-border);
+      background: var(--warn-bg);
+      padding: 8px 12px;
+      border-radius: 0 4px 4px 0;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--warn-ink);
+    }
+
+    /* Fixed footer with inline explode scrubber */
+    .bs-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--hairline);
+      background: var(--vellum-sub);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .inline-scrub {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10px;
+      color: var(--ink-muted);
+    }
+    .inline-scrub input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 84px;
+      height: 2px;
+      background: rgba(20, 22, 26, 0.22);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    .inline-scrub input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(20, 22, 26, 0.25);
+    }
+    .bs-foot-links { display: flex; align-items: center; gap: 10px; }
+    .foot-link {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      cursor: pointer;
+      padding: 0;
+      white-space: nowrap;
+    }
+    .foot-link:hover { color: var(--ink); text-decoration: underline; }
+
+    /* ===================== RIGHT SLIDE-OVER DRAWERS (PARTS & WIRING) ===================== */
+    .side-drawer {
+      position: fixed;
+      top: 68px;
+      right: 20px;
+      bottom: 84px;
+      width: 344px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
+      box-shadow: 0 4px 16px rgba(20, 22, 26, 0.07);
+      z-index: 16;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      transform: translateX(10px);
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      overflow: hidden;
+    }
+    .side-drawer.wiring-drawer { width: 396px; }
     .side-drawer.open { opacity: 1; transform: translateX(0); pointer-events: auto; }
 
     .drawer-head {
-      padding: 12px 14px 10px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--hairline);
       display: flex;
       align-items: center;
@@ -216,18 +514,32 @@
       color: var(--ink-muted);
     }
     .drawer-body {
-      padding: 10px 12px 14px;
+      padding: 10px 14px 14px;
       overflow-y: auto;
       flex: 1;
     }
 
-    /* Parts list rows */
+    .search-input {
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline);
+      background: #ffffff;
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--ink);
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .search-input:focus { border-color: rgba(20, 22, 26, 0.36); }
+
     .part-row {
       width: 100%;
       text-align: left;
       border: 1px solid transparent;
       background: transparent;
-      border-radius: 7px;
+      border-radius: 4px;
       padding: 6px 8px;
       display: grid;
       grid-template-columns: 24px 1fr auto;
@@ -235,17 +547,14 @@
       gap: 8px;
       cursor: pointer;
       font-family: inherit;
-      transition: background 0.12s ease, border-color 0.12s ease;
+      transition: background 0.1s ease, border-color 0.1s ease;
     }
     .part-row:hover { background: rgba(20, 22, 26, 0.05); }
-    .part-row.selected {
-      background: rgba(0, 119, 182, 0.08);
-      border-color: rgba(0, 119, 182, 0.25);
-    }
+    .part-row.selected { background: rgba(0, 109, 168, 0.09); border-color: rgba(0, 109, 168, 0.28); }
     .part-row-n {
       width: 22px;
       height: 22px;
-      border-radius: 50%;
+      border-radius: 4px;
       background: var(--active-bg);
       color: var(--active-ink);
       font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -263,175 +572,10 @@
       white-space: nowrap;
     }
 
-    /* Left Build Card — compact, floating, zero-slop hardware manual (never full-height, zero scrollbar) */
-    .build-rail {
-      position: fixed;
-      left: 24px;
-      bottom: 84px;
-      width: 296px;
-      border-radius: 10px;
-      border: 1px solid var(--hairline);
-      background: var(--surface-solid);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 10px 28px rgba(20, 22, 26, 0.09);
-      z-index: 16;
-      opacity: 0;
-      transform: translateY(10px);
-      pointer-events: none;
-      transition: opacity 0.16s ease, transform 0.16s ease;
-      overflow: hidden;
-    }
-    .build-rail.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
-
-    .step-progress {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 2px;
-      padding: 0;
-      background: transparent;
-    }
-    .step-seg {
-      height: 3px;
-      border: none;
-      background: rgba(20, 22, 26, 0.10);
-      cursor: pointer;
-      padding: 0;
-      transition: background 0.14s ease;
-    }
-    .step-seg:hover { background: rgba(20, 22, 26, 0.28); }
-    .step-seg.past { background: rgba(20, 22, 26, 0.32); }
-    .step-seg.active { background: var(--active-bg); }
-
-    .build-head {
-      padding: 11px 14px 9px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      border-bottom: 1px solid var(--hairline);
-    }
-    .build-head-l { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-    .step-idx {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--ink-muted);
-      flex-shrink: 0;
-    }
-    .step-heading {
-      font-size: 13.5px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-      color: var(--ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .step-nav-btns { display: flex; gap: 4px; flex-shrink: 0; }
-    .step-nav-btn {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background: transparent;
-      color: var(--ink);
-      font-size: 12px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .step-nav-btn:hover:not(:disabled) { background: rgba(20, 22, 26, 0.06); }
-    .step-nav-btn:disabled { opacity: 0.3; cursor: default; }
-
-    .build-body {
-      padding: 11px 14px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .step-lines {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .step-lines li {
-      display: grid;
-      grid-template-columns: 16px 1fr;
-      gap: 6px;
-      font-size: 12px;
-      line-height: 1.42;
-      color: var(--ink-secondary);
-    }
-    .step-lines li span.ln-n {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-      color: var(--ink-muted);
-      padding-top: 1px;
-    }
-    .step-lines code {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-      color: var(--ink);
-    }
-
-    .step-caution {
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-      line-height: 1.42;
-      color: var(--ink);
-      padding-top: 7px;
-      border-top: 1px solid var(--hairline);
-    }
-
-    .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
-    .part-chip {
-      border: 1px solid var(--hairline);
-      background: rgba(255, 255, 255, 0.65);
-      border-radius: 5px;
-      padding: 3px 7px;
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-      color: var(--ink);
-      cursor: pointer;
-      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-    }
-    .part-chip:hover { background: #fff; border-color: rgba(20, 22, 26, 0.28); }
-    .part-chip.selected {
-      background: var(--active-bg);
-      color: var(--active-ink);
-      border-color: var(--active-bg);
-    }
-
-    .build-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-top: 7px;
-      border-top: 1px solid var(--hairline);
-      font-family: "IBM Plex Mono", ui-monospace, monospace;
-      font-size: 10.5px;
-    }
-    .foot-link {
-      border: none;
-      background: transparent;
-      color: var(--ink-secondary);
-      font-family: inherit;
-      font-size: inherit;
-      cursor: pointer;
-      padding: 0;
-    }
-    .foot-link:hover { color: var(--ink); text-decoration: underline; }
-
-    /* Wiring Drawer Tabs & Table */
     .tab-row {
       display: flex;
       gap: 4px;
-      padding: 8px 12px 0;
+      padding: 6px 14px 0;
       border-bottom: 1px solid var(--hairline);
       flex-shrink: 0;
     }
@@ -449,26 +593,11 @@
     .tab-btn:hover { color: var(--ink); }
     .tab-btn.active { color: var(--ink); border-bottom-color: var(--ink); }
 
-    .search-input {
-      width: 100%;
-      height: 32px;
-      padding: 0 10px;
-      border-radius: 6px;
-      border: 1px solid var(--hairline);
-      background: rgba(255, 255, 255, 0.82);
-      font-family: inherit;
-      font-size: 12px;
-      color: var(--ink);
-      outline: none;
-      margin-bottom: 8px;
-    }
-    .search-input:focus { border-color: rgba(20, 22, 26, 0.35); }
-
     .filter-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
     .f-chip {
       border: 1px solid var(--hairline);
-      background: transparent;
-      border-radius: 999px;
+      background: #ffffff;
+      border-radius: 4px;
       padding: 2px 8px;
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 10px;
@@ -480,37 +609,34 @@
     .wire-row {
       width: 100%;
       text-align: left;
-      border: 1px solid var(--hairline);
-      background: rgba(255, 255, 255, 0.62);
-      border-radius: 6px;
-      padding: 7px 9px;
-      margin-bottom: 5px;
+      border: none;
+      border-bottom: 1px solid var(--hairline);
+      background: transparent;
+      padding: 8px 4px;
       cursor: pointer;
       display: grid;
-      grid-template-columns: 56px 1fr;
+      grid-template-columns: 10px 58px 1fr;
       gap: 8px;
       align-items: baseline;
       font-family: inherit;
     }
-    .wire-row:hover { background: #fff; border-color: rgba(0, 119, 182, 0.35); }
+    .wire-row:hover { background: rgba(20, 22, 26, 0.04); }
     .wire-gpio {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 11px;
       font-weight: 600;
-      color: var(--accent);
+      color: var(--ink);
     }
     .wire-dest { font-size: 12px; font-weight: 500; color: var(--ink); }
     .wire-note { font-size: 11px; color: var(--ink-muted); margin-top: 2px; line-height: 1.35; }
 
     .ref-card {
-      border: 1px solid var(--hairline);
-      background: rgba(255, 255, 255, 0.65);
-      border-radius: 7px;
-      padding: 9px 11px;
-      margin-bottom: 8px;
+      border-bottom: 1px solid var(--hairline);
+      padding: 10px 2px;
       font-size: 12px;
       line-height: 1.45;
     }
+    .ref-card:last-child { border-bottom: none; }
     .ref-card h4 {
       font-size: 12px;
       font-weight: 600;
@@ -524,7 +650,25 @@
       color: var(--ink);
     }
 
-    /* Bottom hardware control dock */
+    /* Properly styled Pre-Power checklist */
+    .check-list { display: flex; flex-direction: column; gap: 2px; }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--hairline);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .check-item:last-child { border-bottom: none; }
+    .check-item:hover { background: rgba(20, 22, 26, 0.03); }
+    .check-item input { margin-top: 3px; accent-color: var(--active-bg); cursor: pointer; flex-shrink: 0; }
+    .check-item.checked { color: var(--ink-muted); text-decoration: line-through; }
+
+    /* ===================== BOTTOM CONTROL DOCK ===================== */
     .dock-wrap {
       position: fixed;
       bottom: calc(16px + env(safe-area-inset-bottom, 0px));
@@ -533,7 +677,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       z-index: 15;
       max-width: calc(100vw - 24px);
     }
@@ -543,18 +687,16 @@
       align-items: center;
       gap: 10px;
       padding: 5px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--hairline);
-      background: var(--surface);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      box-shadow: 0 4px 16px rgba(20, 22, 26, 0.05);
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
+      box-shadow: 0 3px 12px rgba(20, 22, 26, 0.06);
       opacity: 0;
-      transform: translateY(6px) scale(0.98);
+      transform: translateY(4px);
       pointer-events: none;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      transition: opacity 0.14s ease, transform 0.14s ease;
     }
-    .explode-rail.visible { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .explode-rail.visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
     .explode-rail span {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 10px;
@@ -564,10 +706,10 @@
     .explode-rail input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
-      width: 154px;
+      width: 152px;
       height: 2px;
-      border-radius: 999px;
-      background: rgba(20, 22, 26, 0.2);
+      border-radius: 2px;
+      background: rgba(20, 22, 26, 0.22);
       outline: none;
       cursor: pointer;
     }
@@ -577,8 +719,8 @@
       height: 12px;
       border-radius: 50%;
       background: var(--ink);
-      border: 2px solid #f7f8fa;
-      box-shadow: 0 1px 4px rgba(20, 22, 26, 0.25);
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 3px rgba(20, 22, 26, 0.25);
     }
 
     .dock {
@@ -586,26 +728,24 @@
       align-items: center;
       gap: 3px;
       padding: 4px;
-      border-radius: 10px;
-      border: 1px solid var(--hairline);
-      background: var(--surface);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      box-shadow: 0 6px 20px rgba(20, 22, 26, 0.07);
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
+      box-shadow: 0 4px 16px rgba(20, 22, 26, 0.07);
       overflow-x: auto;
       scrollbar-width: none;
     }
     .dock::-webkit-scrollbar { display: none; }
     .dock button {
-      height: 31px;
+      height: 32px;
       border: none;
       background: transparent;
       color: var(--ink-secondary);
       font-family: inherit;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 500;
       padding: 0 10px;
-      border-radius: 6px;
+      border-radius: 4px;
       cursor: pointer;
       white-space: nowrap;
       display: inline-flex;
@@ -622,12 +762,12 @@
     }
     .dock .divider {
       width: 1px;
-      height: 17px;
+      height: 18px;
       background: var(--hairline);
       margin: 0 3px;
       flex-shrink: 0;
     }
-    .dock .spin-btn { width: 31px; padding: 0; justify-content: center; }
+    .dock .spin-btn { width: 32px; padding: 0; justify-content: center; }
     .dock .spin-btn svg { width: 14px; height: 14px; }
     .dock .spin-btn.spinning { color: var(--ink); background: rgba(20, 22, 26, 0.08); }
 
@@ -639,7 +779,7 @@
       text-align: center;
     }
 
-    /* 3D-tracked numbered assembly pins */
+    /* 3D-tracked numbered pins */
     .part-pin {
       width: 22px;
       height: 22px;
@@ -655,43 +795,38 @@
       justify-content: center;
       cursor: pointer;
       padding: 0;
-      box-shadow: 0 2px 8px rgba(20, 22, 26, 0.28);
-      transition: transform 0.14s ease, background 0.14s ease, opacity 0.16s ease;
+      box-shadow: 0 2px 6px rgba(20, 22, 26, 0.25);
+      transition: transform 0.12s ease, background 0.12s ease, opacity 0.14s ease;
       opacity: 0;
       pointer-events: none;
     }
     .part-pin.pin-active { opacity: 1; pointer-events: auto; }
-    .part-pin.pin-dim { opacity: 0.22; pointer-events: auto; transform: scale(0.86); }
+    .part-pin.pin-dim { opacity: 0.20; pointer-events: auto; transform: scale(0.84); }
     .part-pin.pin-hidden { opacity: 0; pointer-events: none; }
     .part-pin:hover,
     .part-pin.selected {
       opacity: 1;
-      transform: scale(1.24);
+      transform: scale(1.12);
       background: var(--accent);
       border-color: #ffffff;
       z-index: 5;
     }
 
-    /* Dismissible part detail card (hidden in Build mode to avoid double chrome) */
+    /* Floating Part Callout Card (X-Ray / Exploded only; Build mode uses Inline Inspector!) */
     .callout-card {
       position: fixed;
-      left: 24px;
+      left: 20px;
       bottom: 84px;
       width: 304px;
       padding: 12px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--hairline);
-      background: var(--surface-solid);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 10px 28px rgba(20, 22, 26, 0.11);
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--vellum);
+      box-shadow: 0 6px 20px rgba(20, 22, 26, 0.09);
       z-index: 16;
-      opacity: 0;
-      transform: translateY(8px);
-      pointer-events: none;
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      display: none;
     }
-    .callout-card.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
+    .callout-card.open { display: block; }
     .callout-head {
       display: flex;
       align-items: center;
@@ -703,11 +838,11 @@
     .callout-num {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 600;
       color: var(--active-ink);
       background: var(--active-bg);
-      padding: 2px 7px;
-      border-radius: 5px;
+      padding: 2px 6px;
+      border-radius: 4px;
     }
     .callout-sku {
       font-family: "IBM Plex Mono", ui-monospace, monospace;
@@ -726,25 +861,25 @@
       color: var(--ink);
     }
 
-    @media (max-width: 768px) {
-      .topbar { padding: 12px 14px; }
+    @media (max-width: 860px) {
+      .topbar { padding: 12px 12px; }
       .identity h1 { font-size: 16px; }
       .identity .meta { font-size: 10px; }
-      .build-rail {
-        left: 12px;
-        right: 12px;
+      .build-sheet {
+        left: 8px;
+        right: 8px;
         top: auto;
-        bottom: 76px;
+        bottom: 68px;
         width: auto;
-        max-height: 44vh;
+        max-height: 48dvh;
       }
       .side-drawer, .side-drawer.wiring-drawer {
-        left: 12px;
-        right: 12px;
+        left: 8px;
+        right: 8px;
         width: auto;
-        bottom: 76px;
+        bottom: 68px;
       }
-      .callout-card { left: 12px; right: 12px; bottom: 76px; width: auto; }
+      .callout-card { left: 8px; right: 8px; bottom: 68px; width: auto; }
       .hint { display: none; }
     }
   </style>
@@ -753,7 +888,7 @@
   <header class="topbar">
     <div class="identity">
       <h1>NekoRover</h1>
-      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.6 · 24 Parts</div>
+      <div class="meta">4WD · 84 × 109 × 74.5 mm · v6.7 · 24 Parts</div>
     </div>
 
     <div class="top-actions">
@@ -784,23 +919,35 @@
     <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR · MPU6050</span></div>
     <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite · 3W Spk</span></div>
     <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">2× 600mAh 25C · 5A BMS</span></div>
-    <div class="spec-row"><span class="spec-k">Verification</span><span class="spec-v">0 wire hits · 0 floor clips</span></div>
+    <div class="spec-row"><span class="spec-k">Harness</span><span class="spec-v">57 routed wires · 7 resistors</span></div>
   </aside>
 
-  <!-- Compact Floating 7-Step Build Card (Build mode) -->
-  <aside id="buildRail" class="build-rail" aria-label="Step-by-step assembly guide">
-    <div id="stepPills" class="step-progress"></div>
-    <div class="build-head">
-      <div class="build-head-l">
-        <span id="stepIdx" class="step-idx">01/07</span>
-        <span id="stepHeading" class="step-heading">Chassis &amp; Drive</span>
-      </div>
-      <div class="step-nav-btns">
-        <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step">&larr;</button>
-        <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step">&rarr;</button>
+  <!-- Docked Left Architectural Build Manual (Build mode) -->
+  <aside id="buildSheet" class="build-sheet" aria-label="Step-by-step assembly manual">
+    <div class="bs-head">
+      <div id="keycapStrip" class="keycap-strip"></div>
+      <div class="bs-title-row">
+        <div>
+          <div id="bsTitle" class="bs-title">Chassis &amp; Drive</div>
+          <div id="bsMeta" class="bs-meta">Step 01 of 07 · 3 parts</div>
+        </div>
+        <div class="step-nav-btns">
+          <button id="prevStepBtn" class="step-nav-btn" type="button" title="Previous step (Left Arrow)">&larr;</button>
+          <button id="nextStepBtn" class="step-nav-btn" type="button" title="Next step (Right Arrow)">&rarr;</button>
+        </div>
       </div>
     </div>
-    <div id="buildBody" class="build-body"></div>
+    <div id="bsScroll" class="bs-scroll"></div>
+    <div class="bs-foot">
+      <div class="inline-scrub">
+        <span>Explode</span>
+        <input id="inlineExplodeSlider" type="range" min="0" max="1" step="0.005" value="0" aria-label="Step explode amount" />
+      </div>
+      <div class="bs-foot-links">
+        <button id="bsResetBtn" class="foot-link" type="button">Reset view</button>
+        <button id="bsWiringBtn" class="foot-link" type="button">Full pinout &rarr;</button>
+      </div>
+    </div>
   </aside>
 
   <!-- Right Slide-Over: Parts BOM Drawer -->
@@ -808,11 +955,14 @@
     <div class="drawer-head">
       <div>
         <div class="drawer-title">BOM Parts (24)</div>
-        <div class="drawer-sub">Click any part to focus camera</div>
+        <div class="drawer-sub">Click to focus · click again to unselect</div>
       </div>
       <button id="partsClose" class="close-x" type="button" aria-label="Close parts drawer">&times;</button>
     </div>
-    <div id="partsList" class="drawer-body"></div>
+    <div class="drawer-body">
+      <input id="partsSearch" class="search-input" type="search" placeholder="Filter parts or SKU (e.g. MPU6050, RBD-3456)..." />
+      <div id="partsList"></div>
+    </div>
   </aside>
 
   <!-- Right Slide-Over: Wiring & Multimeter Reference Sheet -->
@@ -820,7 +970,7 @@
     <div class="drawer-head">
       <div>
         <div class="drawer-title">Wiring &amp; Pinout Reference</div>
-        <div class="drawer-sub">17/17 GPIOs · 4 Power Rails · 7 Checks</div>
+        <div class="drawer-sub">17/17 GPIOs · 4 Rails · 7 Checks</div>
       </div>
       <button id="wiringClose" class="close-x" type="button" aria-label="Close wiring sheet">&times;</button>
     </div>
@@ -832,7 +982,7 @@
     <div id="wiringBody" class="drawer-body"></div>
   </aside>
 
-  <!-- Dismissible Part Callout Card (X-Ray / Exploded) -->
+  <!-- Part Callout Card (X-Ray / Exploded only) -->
   <div id="calloutCard" class="callout-card" role="status" aria-live="polite">
     <div class="callout-head">
       <div class="callout-head-l">
@@ -848,9 +998,9 @@
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=66"
+    src="cad/neko_rover_web.glb?v=67"
     poster="renders/hero.png"
-    alt="NekoRover 4WD v6.6 3D Model with 24 numbered parts, 13 screws, and zero-collision pin-to-pin wiring"
+    alt="NekoRover 4WD v6.7 3D Model with 24 numbered parts, 13 screws, 7 resistors, and 57 zero-collision wires"
     camera-controls
     auto-rotate
     auto-rotate-delay="1600"
@@ -882,8 +1032,8 @@
       <button type="button" data-mode="exploded">Exploded</button>
       <button type="button" data-mode="build">Build Steps</button>
       <span id="layerDivider" class="divider" style="display:none;" aria-hidden="true"></span>
-      <button id="shellLayerBtn" class="layer-btn" type="button" style="display:none;" title="Cycle shell visibility: Opaque / Ghost / Hidden">Shell: On</button>
-      <button id="wiresLayerBtn" class="layer-btn" type="button" style="display:none;" title="Toggle 42 routed wires &amp; FPC ribbon">Wires: On</button>
+      <button id="shellLayerBtn" class="layer-btn" type="button" style="display:none;" title="Cycle shell visibility: On / Ghost / Off">Shell: On</button>
+      <button id="wiresLayerBtn" class="layer-btn" type="button" style="display:none;" title="Toggle 57 routed wires &amp; FPC ribbon">Wires: On</button>
       <button id="pinsLayerBtn" class="layer-btn" type="button" style="display:none;" title="Toggle numbered pins">Pins: On</button>
       <span class="divider" aria-hidden="true"></span>
       <button class="active" type="button" data-orbit="34deg 70deg 0.36m">Hero</button>
@@ -902,138 +1052,210 @@
         </svg>
       </button>
     </div>
-    <div id="hintText" class="hint">Drag to orbit · Scroll to zoom · Switch to Build Steps for guided assembly</div>
+    <div id="hintText" class="hint">Drag to orbit · Scroll to zoom · Open Build Steps for pin-to-pin manual</div>
   </div>
 
   <script>
-    // ===================== 1. PHYSICAL 7-STEP BUILD SEQUENCE =====================
+    // ===================== 1. WIRE SWATCHES (1:1 WITH BLENDER Wire_* MATERIALS) =====================
+    const WIRE_HEX = {
+      red:    "#c22727",
+      black:  "#1d2026",
+      yellow: "#d4a914",
+      green:  "#1d8542",
+      blue:   "#1d5cc2",
+      orange: "#d65f14",
+      white:  "#d8dce2",
+      purple: "#6c36a3",
+      amber:  "#c47616",
+    };
+
+    const PART_SHORT = {
+      1: "Chassis Base", 2: "Upper Shell", 3: "Battery Door", 4: "Visor Bezel",
+      5: "Internal Deck", 6: "Diffuser", 7: "ESP32-S3", 8: "1.69\" IPS",
+      9: "OV2640 Cam", 10: "VL53L0X ToF", 11: "4× N20 Motors", 12: "4× Wheels",
+      13: "DRV8833", 14: "5V Buck", 15: "MAX98357A", 16: "MPU6050 IMU",
+      17: "1000µF Cap", 18: "3W Speaker", 19: "INMP441 Mic", 20: "TTP223 Touch",
+      21: "2× WS2812B", 22: "2× Cliff IR", 23: "2S LiPo + BMS", 24: "Charger + SW",
+    };
+
+    // ===================== 2. 7-STEP PHYSICAL BUILD MANUAL WITH PIN-TO-PIN MATRIX =====================
     const BUILD_STEPS = [
       {
         title: "Chassis & Drive",
         parts: [1, 11, 22],
         explode: 0.0,
         shell: "hidden",
-        orbit: "35deg 56deg 0.30m",
-        target: "0m 0.022m 0.008m",
+        orbit: "38deg 62deg 0.34m",
+        target: "0m 0.024m 0.008m",
         wireFilter: "Motors",
-        lines: [
-          "Seat 4× N20 motors (#11) in Chassis (#1) cradles; wire L pair and R pair in parallel.",
-          "Slide 2× TCRT5000 cliff IRs (#22) into the 10.8 mm bottom channels, diodes facing down.",
-          "Route motor + cliff leads up through the center <code>16×24 mm</code> slot.",
+        mount: [
+          "Seat 4× N20 motors (<code>#11</code>) into Chassis Base (<code>#1</code>) cradles with D-shafts exiting the side slots.",
+          "Slide 2× TCRT5000 cliff IR boards (<code>#22</code>) into the <code>10.8 mm</code> front-bottom channels, IR diodes facing down.",
         ],
-        caution: "Leave wheels off until Step 7.",
+        wires: [
+          { c: "red",    from: "N20 L-Pair",   to: "DRV AOUT1 / AOUT2", tag: "Outer L", part: 11 },
+          { c: "black",  from: "N20 R-Pair",   to: "DRV BOUT1 / BOUT2", tag: "Outer L", part: 11 },
+          { c: "orange", from: "Cliff L DOUT", to: "15 kΩ → ESP G2",    tag: "Ctr slot", part: 22 },
+          { c: "blue",   from: "Cliff R DOUT", to: "30 kΩ → ESP G2",    tag: "Ctr slot", part: 22 },
+        ],
+        caution: "Check: Do not press wheels onto N20 shafts yet (install last in Step 07).",
       },
       {
         title: "Power & Rear Bay",
         parts: [23, 24, 3],
         explode: 0.22,
         shell: "ghost",
-        orbit: "152deg 64deg 0.34m",
-        target: "0m 0.042m -0.056m",
+        orbit: "156deg 66deg 0.38m",
+        target: "0m 0.044m -0.052m",
         wireFilter: "All",
-        lines: [
-          "Seat 2× 600mAh LiPo cells (#23) on rear ribs; wire series to 5A BMS (<code>B- / BM / B+</code>).",
-          "Fit Type-C charger (left) and SPDT switch (right, #24) into rear stops (<code>Z=49.5 mm</code>).",
-          "Measure <code>7.4–8.4 V</code> at BMS <code>P+/P-</code> and <code>0 V</code> past switch.",
+        mount: [
+          "Seat 2× 600mAh 25C LiPo cells (<code>#23</code>) on rear floor ribs; tuck round 5A BMS at 55° in right pocket.",
+          "Dry-fit 2S Type-C charger (left) and SPDT slide switch (right, <code>#24</code>) in rear stops (<code>Z=49.5 mm</code>).",
         ],
-        caution: "Keep SPDT switch OFF while wiring.",
+        wires: [
+          { c: "red",    from: "LiPo 2S (+)",  to: "BMS B+ / BM / B-",   tag: "7.4–8.4V", part: 23 },
+          { c: "red",    from: "BMS P+",       to: "Charger B+ & SW IN", tag: "VBAT+",    part: 24 },
+          { c: "black",  from: "BMS P-",       to: "Charger B- & Buck IN-", tag: "GND ret", part: 23 },
+          { c: "red",    from: "SW OUT",       to: "Buck IN+ & DRV VM",  tag: "Switched", part: 24 },
+        ],
+        caution: "Check: Keep SPDT switch OFF. Verify 7.4–8.4 V across BMS P+/P- and 0.0 V past switch.",
       },
       {
         title: "Internal Deck",
         parts: [5, 13, 14, 15, 16, 17],
-        explode: 0.32,
+        explode: 0.30,
         shell: "hidden",
-        orbit: "28deg 44deg 0.34m",
-        target: "0m 0.058m 0.002m",
+        orbit: "32deg 48deg 0.38m",
+        target: "0m 0.056m 0.002m",
         wireFilter: "I2C",
-        lines: [
-          "Bolt Deck (#5) to N20 cradles with <code>8× M2×6</code> screws.",
-          "Mount DRV8833 (#13), MP1584EN (#14), MAX98357A (#15), MPU6050 (#16) on foam tape.",
-          "Seat 1000µF cap (#17) in rear saddle (white stripe = <code>GND</code>); wire <code>5.00 V</code> rail.",
+        mount: [
+          "Fasten grey Internal Deck (<code>#5</code>) onto the 4 N20 cradles with <code>8× M2×6</code> screws.",
+          "Mount DRV8833 (<code>#13</code>), MP1584EN (<code>#14</code>), MAX98357A (<code>#15</code>), MPU6050 (<code>#16</code>) on <code>1.5 mm</code> foam tape.",
+          "Seat 1000µF cap (<code>#17</code>) in rear saddle (white stripe = <code>(-) GND</code>) and 7-resistor perfboard behind Buck.",
         ],
-        caution: "Trim MP1584EN to 5.00 V before wiring ESP32. Direct-solder MPU6050 (no headers).",
+        wires: [
+          { c: "red",    from: "Buck OUT+",    to: "1000µF (+) → 5V Bus", tag: "5.00 V",  part: 14 },
+          { c: "black",  from: "Buck OUT-",    to: "1000µF (-) → Star GND", tag: "Stripe", part: 17 },
+          { c: "red",    from: "5V Bus",       to: "Amp VIN & IMU VCC",   tag: "Power",   part: 15 },
+          { c: "orange", from: "ESP 3V3 (J1)", to: "DRV8833 EEP",         tag: "Enable",  part: 13 },
+        ],
+        caution: "Check: Trim MP1584EN to 5.00 V ± 0.05 V BEFORE wiring ESP32. Direct-solder MPU6050 (no headers).",
       },
       {
         title: "ESP32 & Harness",
-        parts: [7],
-        explode: 0.42,
+        parts: [7, 13, 15, 16],
+        explode: 0.40,
         shell: "hidden",
-        orbit: "145deg 45deg 0.32m",
+        orbit: "148deg 48deg 0.36m",
         target: "0m 0.074m 0.000m",
         wireFilter: "All",
-        lines: [
-          "Slide ESP32-S3-CAM (#7) into deck rails, dual USB-C rear, headers pointing UP.",
-          "Wire resistor strip: <code>3× 15kΩ</code> divider (→<code>G1</code>), <code>15k/30k</code> cliff (→<code>G2</code>), <code>220Ω</code> (→<code>G48</code>).",
-          "Plug Dupont leads over deck clips to DRV8833, MAX98357A, and MPU6050; check no shorts.",
+        mount: [
+          "Seat ESP32-S3-CAM (<code>#7</code>) in deck rails: antenna front, dual USB-C rear, gold headers pointing UP.",
+          "On real board (top view, USB-C rear): Left row = <code>J3 (G1..G19)</code>, Right row = <code>J1 (3V3..5V)</code>.",
         ],
-        caution: "TCRT5000 VCC = 3.3 V only (never 5 V).",
+        wires: [
+          { c: "red",    from: "5V / Star GND", to: "ESP J1 5V / GND",    tag: "Power", part: 7 },
+          { c: "yellow", from: "ESP G45 (J3)",  to: "DRV8833 AIN1",       tag: "L-Mtr", part: 13 },
+          { c: "orange", from: "ESP G46 (J1)",  to: "DRV8833 AIN2",       tag: "L-Mtr", part: 13 },
+          { c: "blue",   from: "ESP G41 (J3)",  to: "DRV8833 BIN1",       tag: "R-Mtr", part: 13 },
+          { c: "green",  from: "ESP G42 (J3)",  to: "DRV8833 BIN2",       tag: "R-Mtr", part: 13 },
+          { c: "purple", from: "ESP G21 (J3)",  to: "MAX98357A LRC",      tag: "I2S",   part: 15 },
+          { c: "yellow", from: "ESP G47 (J3)",  to: "MAX98357A BCLK",     tag: "I2S",   part: 15 },
+          { c: "blue",   from: "ESP G40 (J3)",  to: "MAX98357A DIN",      tag: "I2S",   part: 15 },
+          { c: "yellow", from: "ESP G20 (J3)",  to: "MPU6050 SCL",        tag: "I2C",   part: 16 },
+          { c: "green",  from: "ESP G19 (J3)",  to: "MPU6050 SDA",        tag: "I2C",   part: 16 },
+          { c: "yellow", from: "3×15kΩ VBAT",   to: "ESP G1 (J3)",        tag: "1/3 V", part: 7 },
+          { c: "purple", from: "15k/30k Cliff", to: "ESP G2 (J3)",        tag: "No PD", part: 22 },
+        ],
+        caution: "Check: Power BOTH TCRT5000 boards from 3.3 V ONLY (never 5 V) and no GND pull-down on G2.",
       },
       {
         title: "Visor & Optics",
         parts: [4, 8, 9, 10],
-        explode: 0.54,
+        explode: 0.50,
         shell: "ghost",
-        orbit: "12deg 74deg 0.36m",
-        target: "0m 0.056m 0.055m",
+        orbit: "14deg 74deg 0.40m",
+        target: "0m 0.056m 0.050m",
         wireFilter: "SPI",
-        lines: [
-          "Slide 1.69\" IPS (#8) into Bezel (#4) rails; seat OV2640 (#9) + VL53L0X (#10) above.",
-          "Latch 24-pin Kapton FPC into ESP32; wire SPI (<code>G39/38/0</code>, <code>CS→GND</code>, <code>BLK→3.3V</code>).",
-          "Daisy-chain VL53L0X onto Wire1 I2C (<code>G20 SCL / G19 SDA</code>).",
+        mount: [
+          "Slide 1.69\" IPS display (<code>#8</code>) into Front Visor Bezel (<code>#4</code>) rear <code>48.6 mm</code> rails.",
+          "Seat OV2640 camera (<code>#9</code>) centered and VL53L0X ToF (<code>#10</code>) beside it in the upper optical bay.",
         ],
-        caution: "GPIO 0 (DC) must stay ≥ 2.5 V at boot.",
+        wires: [
+          { c: "amber",  from: "OV2640 FPC",    to: "ESP32 24-pin Latch", tag: "Cam",   part: 9 },
+          { c: "blue",   from: "ESP G39 (J3)",  to: "ST7789 SCL",         tag: "40MHz", part: 8 },
+          { c: "orange", from: "ESP G38 (J3)",  to: "ST7789 SDA",         tag: "MOSI",  part: 8 },
+          { c: "white",  from: "ESP G0 (J3)",   to: "ST7789 DC",          tag: "≥2.5V", part: 8 },
+          { c: "purple", from: "ESP RST (J1)",  to: "ST7789 RES",         tag: "Reset", part: 8 },
+          { c: "red",    from: "3.3V / GND",    to: "IPS VCC+BLK / CS",   tag: "Strap", part: 8 },
+          { c: "yellow", from: "ESP G20 / G19", to: "VL53L0X SCL / SDA",  tag: "0x29",  part: 10 },
+        ],
+        caution: "Check: Verify GPIO 0 (DC) stays ≥ 2.5 V at boot; pulling it LOW traps ESP32 in download mode.",
       },
       {
         title: "Shell & Roof",
         parts: [2, 18, 19, 20, 21, 6],
         explode: 0.85,
         shell: "ghost",
-        orbit: "36deg 62deg 0.58m",
-        target: "0m 0.165m 0.000m",
+        orbit: "38deg 64deg 0.64m",
+        target: "0m 0.155m 0.000m",
         wireFilter: "I2S",
-        lines: [
-          "Seat 3W speaker (#18) between roof stops; route wire down left wall to MAX98357A.",
-          "Adhere INMP441 (#19, <code>L/R→GND</code>) over pinhole and TTP223 (#20) on right roof.",
-          "Mount 2× WS2812B (#21) from 220Ω resistor output; snap in White Diffuser (#6).",
+        mount: [
+          "Seat 3W enclosed speaker (<code>#18</code>) on inner roof between <code>Spk_Stop_F/R</code> ribs.",
+          "Adhere INMP441 mic (<code>#19</code>) over roof pinhole and TTP223 touch (<code>#20</code>) on right inner roof.",
+          "Mount 2× WS2812B LEDs (<code>#21</code>) under roof slot and snap in White Diffuser (<code>#6</code>).",
         ],
-        caution: "Keep I2S clock wires (G47 / G21) under 10 cm.",
+        wires: [
+          { c: "red",    from: "Speaker ±",     to: "MAX98357A SPK ±",    tag: "Left wall", part: 18 },
+          { c: "blue",   from: "ESP G3 (J1)",   to: "INMP441 SD",         tag: "I2S RX",    part: 19 },
+          { c: "purple", from: "ESP G21 / G47", to: "INMP441 WS / SCK",   tag: "<10 cm",    part: 19 },
+          { c: "black",  from: "INMP441 L/R",   to: "GND",                tag: "Left ch",   part: 19 },
+          { c: "orange", from: "ESP G14 (J1)",  to: "TTP223 I/O",         tag: "Touch",     part: 20 },
+          { c: "green",  from: "ESP G48 → 220Ω", to: "WS2812B DIN",       tag: "Roof LED",  part: 21 },
+        ],
+        caution: "Check: Keep I2S clock wires (G47 / G21) under 10 cm and tie INMP441 L/R strictly to GND.",
       },
       {
         title: "Close & Flash",
         parts: [1, 2, 3, 12],
         explode: 0.0,
         shell: "opaque",
-        orbit: "34deg 70deg 0.36m",
+        orbit: "34deg 70deg 0.38m",
         target: "0m 0.036m 0.000m",
         wireFilter: "All",
-        lines: [
-          "Bolt Upper Shell (#2) to Chassis (#1) with <code>4× M2.5×8</code>; Battery Door (#3) with <code>1× M2×6</code>.",
-          "Press 4× rubber wheels (#12) onto N20 D-shafts; tune TCRT5000 pots on desk (<code>&lt;0.5 V</code>).",
-          "Flash firmware (<code>pio run -t upload</code>) + voice models, then flip SPDT ON.",
+        mount: [
+          "Bolt Upper Shell (<code>#2</code>) to Chassis (<code>#1</code>) with <code>4× M2.5×8</code> screws from underneath.",
+          "Close Rear Battery Door (<code>#3</code>) with <code>1× M2×6</code> screw; press 4× wheels (<code>#12</code>) onto D-shafts.",
+          "Tune both TCRT5000 pots on desk (<code>&lt;0.50 V</code> on surface, <code>3.3 V</code> over air), then flash via <code>UART</code> USB-C.",
         ],
-        caution: "Flash via UART USB-C (never OTG) with SPDT OFF.",
+        wires: [
+          { c: "black",  from: "SPDT Switch",   to: "OFF (0.0 V past SW)", tag: "Check 1", part: 24 },
+          { c: "red",    from: "MP1584EN OUT+", to: "5.00 V ± 0.05 V",     tag: "Check 2", part: 14 },
+          { c: "green",  from: "ESP32 UART",    to: "pio run -t upload",   tag: "Flash",   part: 7 },
+        ],
+        caution: "Check: Always flash via the UART USB-C port (never OTG) with SPDT power switch OFF.",
       },
     ];
 
-    // ===================== 2. COMPLETE 17/17 GPIO & POWER REFERENCE =====================
+    // ===================== 3. COMPLETE 17/17 GPIO & POWER REFERENCE (VERIFIED VS WIRING.md + pins.h) =====================
     const GPIO_TABLE = [
-      { gpio: "GPIO 0",  bus: "SPI",    part: 8,  dest: "ST7789V2 IPS → DC",        note: "Strapping pin: keep ≥ 2.5V at boot (never hold LOW)" },
-      { gpio: "GPIO 1",  bus: "ADC",    part: 7,  dest: "VBAT Divider (3× 15kΩ)",   note: "1/3 scale: 8.4V → 2.80V (ADC1_CH0)" },
-      { gpio: "GPIO 2",  bus: "ADC",    part: 22, dest: "2× TCRT5000 Cliff Ladder", note: "L via 15kΩ + R via 30kΩ + 15kΩ→GND (3.3V ONLY!)" },
-      { gpio: "GPIO 3",  bus: "I2S",    part: 19, dest: "INMP441 Mic → SD",         note: "Shared I2S_NUM_0 RX data; tie L/R → GND" },
-      { gpio: "GPIO 14", bus: "Misc",   part: 20, dest: "TTP223 Touch → I/O",       note: "Active HIGH roof pet sensor + Deep-Sleep Ext1 wake" },
-      { gpio: "GPIO 19", bus: "I2C",    part: 16, dest: "Wire1 SDA → MPU6050 + ToF",note: "Shared 400 kHz I2C bus (0x68 IMU + 0x29 ToF)" },
-      { gpio: "GPIO 20", bus: "I2C",    part: 10, dest: "Wire1 SCL → MPU6050 + ToF",note: "Shared 400 kHz I2C bus (reclaims USB-JTAG after boot)" },
-      { gpio: "GPIO 21", bus: "I2S",    part: 15, dest: "I2S WS/LRC → Amp + Mic",   note: "Shared 16 kHz full-duplex LRCLK (< 10 cm wire)" },
-      { gpio: "GPIO 38", bus: "SPI",    part: 8,  dest: "ST7789V2 IPS → SDA (MOSI)",note: "40 MHz hardware SPI data; tie CS → GND" },
-      { gpio: "GPIO 39", bus: "SPI",    part: 8,  dest: "ST7789V2 IPS → SCL (SCLK)",note: "40 MHz hardware SPI clock; tie BLK → 3.3V" },
-      { gpio: "GPIO 40", bus: "I2S",    part: 15, dest: "MAX98357A Amp → DIN",      note: "I2S_NUM_0 TX audio; leave GAIN floating (9 dB)" },
-      { gpio: "GPIO 41", bus: "Motors", part: 13, dest: "DRV8833 → BIN1 (Right)",   note: "Right 2× N20 motor pair PWM A" },
-      { gpio: "GPIO 42", bus: "Motors", part: 13, dest: "DRV8833 → BIN2 (Right)",   note: "Right 2× N20 motor pair PWM B" },
-      { gpio: "GPIO 45", bus: "Motors", part: 13, dest: "DRV8833 → AIN1 (Left)",    note: "Left 2× N20 motor pair PWM A (strap pin, safe w/ DRV)" },
-      { gpio: "GPIO 46", bus: "Motors", part: 13, dest: "DRV8833 → AIN2 (Left)",    note: "Left 2× N20 motor pair PWM B (strap pin, safe w/ DRV)" },
-      { gpio: "GPIO 47", bus: "I2S",    part: 15, dest: "I2S BCLK/SCK → Amp + Mic", note: "Shared 16 kHz full-duplex bit clock (< 10 cm wire)" },
-      { gpio: "GPIO 48", bus: "Misc",   part: 21, dest: "2× WS2812B LEDs → DIN",    note: "Series 220 Ω resistor; shared with onboard RGB LED" },
+      { c: "white",  gpio: "GPIO 0",  bus: "SPI",    part: 8,  dest: "ST7789V2 IPS → DC",        note: "J3 · Strapping pin: keep ≥ 2.5V at boot (never pull LOW)" },
+      { c: "yellow", gpio: "GPIO 1",  bus: "ADC",    part: 7,  dest: "VBAT Divider (3× 15kΩ)",   note: "J3 · 1/3 scale: 8.4V → 2.80V (ADC1_CH0)" },
+      { c: "purple", gpio: "GPIO 2",  bus: "ADC",    part: 22, dest: "2× TCRT5000 Cliff Ladder", note: "J3 · L via 15kΩ + R via 30kΩ → G2 (NO GND pull-down! 3.3V ONLY)" },
+      { c: "blue",   gpio: "GPIO 3",  bus: "I2S",    part: 19, dest: "INMP441 Mic → SD",         note: "J1 · Shared I2S_NUM_0 RX data; tie L/R → GND" },
+      { c: "orange", gpio: "GPIO 14", bus: "Misc",   part: 20, dest: "TTP223 Touch → I/O",       note: "J1 · Active HIGH roof pet sensor + Deep-Sleep Ext1 wake" },
+      { c: "green",  gpio: "GPIO 19", bus: "I2C",    part: 16, dest: "Wire1 SDA → MPU6050 + ToF",note: "J3 · Shared 400 kHz I2C bus (0x68 IMU + 0x29 ToF)" },
+      { c: "yellow", gpio: "GPIO 20", bus: "I2C",    part: 10, dest: "Wire1 SCL → MPU6050 + ToF",note: "J3 · Shared 400 kHz I2C bus (reclaims USB-JTAG after boot)" },
+      { c: "purple", gpio: "GPIO 21", bus: "I2S",    part: 15, dest: "I2S WS/LRC → Amp + Mic",   note: "J3 · Shared 16 kHz full-duplex LRCLK (< 10 cm wire)" },
+      { c: "orange", gpio: "GPIO 38", bus: "SPI",    part: 8,  dest: "ST7789V2 IPS → SDA (MOSI)",note: "J3 · 40 MHz hardware SPI data; tie CS → GND" },
+      { c: "blue",   gpio: "GPIO 39", bus: "SPI",    part: 8,  dest: "ST7789V2 IPS → SCL (SCLK)",note: "J3 · 40 MHz hardware SPI clock; tie BLK → 3.3V" },
+      { c: "blue",   gpio: "GPIO 40", bus: "I2S",    part: 15, dest: "MAX98357A Amp → DIN",      note: "J3 · I2S_NUM_0 TX audio; leave GAIN floating (9 dB)" },
+      { c: "blue",   gpio: "GPIO 41", bus: "Motors", part: 13, dest: "DRV8833 → BIN1 (Right)",   note: "J3 · Right 2× N20 motor pair PWM A" },
+      { c: "green",  gpio: "GPIO 42", bus: "Motors", part: 13, dest: "DRV8833 → BIN2 (Right)",   note: "J3 · Right 2× N20 motor pair PWM B" },
+      { c: "yellow", gpio: "GPIO 45", bus: "Motors", part: 13, dest: "DRV8833 → AIN1 (Left)",    note: "J3 · Left 2× N20 motor pair PWM A (strap pin, safe w/ DRV)" },
+      { c: "orange", gpio: "GPIO 46", bus: "Motors", part: 13, dest: "DRV8833 → AIN2 (Left)",    note: "J1 · Left 2× N20 motor pair PWM B (strap pin, safe w/ DRV)" },
+      { c: "yellow", gpio: "GPIO 47", bus: "I2S",    part: 15, dest: "I2S BCLK/SCK → Amp + Mic", note: "J3 · Shared 16 kHz full-duplex bit clock (< 10 cm wire)" },
+      { c: "green",  gpio: "GPIO 48", bus: "Misc",   part: 21, dest: "2× WS2812B LEDs → DIN",    note: "J3 · Series 220 Ω resistor; shared with onboard RGB LED" },
     ];
 
     const PREPOWER_CHECKS = [
@@ -1041,17 +1263,18 @@
       "Continuity check: NO short between VBAT+↔GND, 5V↔GND, or 3.3V↔GND.",
       "With ESP32 disconnected, switch ON and trim MP1584EN OUT+ to 5.00 V ± 0.05 V.",
       "Verify 1000µF capacitor polarity: white stripe (-) strictly to Star GND.",
-      "Verify both TCRT5000 cliff boards are wired to 3.3 V (NEVER 5 V) and GPIO 2 ladder reads ≤ 3.30 V.",
+      "Verify both TCRT5000 cliff boards are powered from 3.3 V ONLY (no GND pull-down on GPIO 2).",
       "Verify INMP441 L/R → GND, ST7789 CS → GND / BLK → 3.3V, and DRV8833 EEP → 3.3V.",
       "Plug USB-C into ESP32 UART port (NOT OTG) with SPDT OFF to flash firmware + voice models.",
     ];
 
-    // ===================== 3. DOM & STATE =====================
+    // ===================== 4. DOM & STATE =====================
     const viewer = document.getElementById("rover");
     const viewButtons = document.querySelectorAll(".dock button[data-orbit]");
     const modeButtons = document.querySelectorAll(".dock button[data-mode]");
     const explodeRail = document.getElementById("explodeRail");
     const explodeSlider = document.getElementById("explodeSlider");
+    const inlineExplodeSlider = document.getElementById("inlineExplodeSlider");
     const hintText = document.getElementById("hintText");
     const spinBtn = document.getElementById("spinBtn");
     const iconPause = document.getElementById("iconPause");
@@ -1061,16 +1284,19 @@
     const partsBtn = document.getElementById("partsBtn");
     const partsPanel = document.getElementById("partsPanel");
     const partsClose = document.getElementById("partsClose");
+    const partsSearch = document.getElementById("partsSearch");
     const partsList = document.getElementById("partsList");
     const wiringBtn = document.getElementById("wiringBtn");
     const wiringPanel = document.getElementById("wiringPanel");
     const wiringClose = document.getElementById("wiringClose");
     const wiringBody = document.getElementById("wiringBody");
-    const buildRail = document.getElementById("buildRail");
-    const stepPills = document.getElementById("stepPills");
-    const stepIdx = document.getElementById("stepIdx");
-    const stepHeading = document.getElementById("stepHeading");
-    const buildBody = document.getElementById("buildBody");
+    const buildSheet = document.getElementById("buildSheet");
+    const keycapStrip = document.getElementById("keycapStrip");
+    const bsTitle = document.getElementById("bsTitle");
+    const bsMeta = document.getElementById("bsMeta");
+    const bsScroll = document.getElementById("bsScroll");
+    const bsResetBtn = document.getElementById("bsResetBtn");
+    const bsWiringBtn = document.getElementById("bsWiringBtn");
     const prevStepBtn = document.getElementById("prevStepBtn");
     const nextStepBtn = document.getElementById("nextStepBtn");
     const layerDivider = document.getElementById("layerDivider");
@@ -1085,16 +1311,16 @@
     const calloutNote = document.getElementById("calloutNote");
     const calloutWire = document.getElementById("calloutWire");
 
-    const STORAGE_KEY = "nekorover_build_v65";
+    const STORAGE_KEY = "nekorover_build_v67";
     let savedState = {};
     try { savedState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch {}
 
     const state = {
-      mode: "shell",         // shell | xray | exploded | build
+      mode: "shell",
       stepIndex: Math.min(BUILD_STEPS.length - 1, Math.max(0, Number(savedState.stepIndex) || 0)),
-      shellLayer: "opaque",  // opaque | ghost | hidden
+      shellLayer: "opaque",
       showWires: true,
-      pinMode: "on",         // on | off | step | all
+      pinMode: "off",
       selectedPart: null,
       wTab: "gpio",
       wSearch: "",
@@ -1111,13 +1337,44 @@
       } catch {}
     }
 
-    const isPortraitMobile = () => window.innerWidth < 680;
+    const isNarrow = () => window.innerWidth < 720;
     function scaledOrbit(orbitStr) {
-      if (!isPortraitMobile()) return orbitStr;
+      if (!isNarrow()) return orbitStr;
       return orbitStr.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 1.25).toFixed(2)}m`);
     }
 
-    // ===================== 4. MODEL-VIEWER MATERIALS & LAYERS =====================
+    // Always reset turntable rotation before applying exact camera presets so Front/Side/Rear NEVER drift 90 deg!
+    function snapTurntableZero() {
+      if (typeof viewer.resetTurntableRotation === "function") {
+        viewer.resetTurntableRotation(0);
+      }
+    }
+
+    function pauseAutoRotate() {
+      if (viewer.hasAttribute("auto-rotate")) {
+        viewer.removeAttribute("auto-rotate");
+      }
+      spinBtn.classList.remove("spinning");
+      iconPause.style.display = "none";
+      iconPlay.style.display = "block";
+      spinBtn.title = "Play rotation";
+      spinBtn.setAttribute("aria-label", "Play rotation");
+    }
+
+    function toggleAutoRotate() {
+      if (viewer.hasAttribute("auto-rotate")) {
+        pauseAutoRotate();
+      } else {
+        viewer.setAttribute("auto-rotate", "");
+        spinBtn.classList.add("spinning");
+        iconPause.style.display = "block";
+        iconPlay.style.display = "none";
+        spinBtn.title = "Pause rotation";
+        spinBtn.setAttribute("aria-label", "Pause rotation");
+      }
+    }
+
+    // ===================== 5. MODEL-VIEWER MATERIALS & LAYERS =====================
     const SHELL_MATS = {
       Matte_Pure_White:  { rgba: [0.76, 0.86, 0.96, 0.11], rough: 0.16 },
       Door_Charcoal_PLA: { rgba: [0.22, 0.27, 0.34, 0.15], rough: 0.24 },
@@ -1157,7 +1414,6 @@
     }
 
     function applyLayers() {
-      // 1) Shell materials (Opaque / Ghost / Hidden)
       for (const [name, cfg] of Object.entries(SHELL_MATS)) {
         const rec = savedMats.get(name);
         if (!rec) continue;
@@ -1175,7 +1431,6 @@
           pbr.setBaseColorFactor([rec.color[0], rec.color[1], rec.color[2], 0.0]);
         }
       }
-      // 2) Chassis/Bezel/Tire materials only ghost in full X-Ray mode
       for (const [name, cfg] of Object.entries(EXTRA_XRAY_MATS)) {
         const rec = savedMats.get(name);
         if (!rec) continue;
@@ -1189,7 +1444,6 @@
           restoreMat(rec);
         }
       }
-      // 3) Wire & FPC Ribbon layer
       for (const name of wireMats) {
         const rec = savedMats.get(name);
         if (!rec) continue;
@@ -1216,33 +1470,11 @@
       shellLayerBtn.classList.toggle("active", state.shellLayer !== "opaque");
 
       wiresLayerBtn.textContent = state.showWires ? "Wires: On" : "Wires: Off";
-      wiresLayerBtn.classList.toggle("active", !state.showWires);
+      wiresLayerBtn.classList.toggle("active", state.showWires);
 
       const pinLabels = { on: "Pins: On", off: "Pins: Off", step: "Pins: Step", all: "Pins: All" };
       pinsLayerBtn.textContent = pinLabels[state.pinMode] || "Pins";
       pinsLayerBtn.classList.toggle("active", state.pinMode !== "off");
-    }
-
-    function pauseAutoRotate() {
-      if (viewer.hasAttribute("auto-rotate")) {
-        viewer.removeAttribute("auto-rotate");
-        spinBtn.classList.remove("spinning");
-        iconPause.style.display = "none";
-        iconPlay.style.display = "block";
-        spinBtn.title = "Play rotation";
-      }
-    }
-
-    function toggleAutoRotate() {
-      if (viewer.hasAttribute("auto-rotate")) {
-        pauseAutoRotate();
-      } else {
-        viewer.setAttribute("auto-rotate", "");
-        spinBtn.classList.add("spinning");
-        iconPause.style.display = "block";
-        iconPlay.style.display = "none";
-        spinBtn.title = "Pause rotation";
-      }
     }
 
     viewer.addEventListener("load", () => {
@@ -1268,7 +1500,7 @@
       setExplodeFactor(targetExplode);
     });
 
-    // ===================== 5. EXPLODE & HOTSPOT TRACKING =====================
+    // ===================== 6. EXPLODE & HOTSPOT TRACKING =====================
     function lerpPos(a, b, f) {
       const s = f * f * (3 - 2 * f);
       return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
@@ -1291,16 +1523,17 @@
       const d = (viewer.duration && Number.isFinite(viewer.duration) && viewer.duration > 0) ? viewer.duration : animDuration;
       viewer.currentTime = currentExplode * (d - 0.001);
       viewer.pause();
+      explodeSlider.value = currentExplode.toFixed(3);
+      inlineExplodeSlider.value = currentExplode.toFixed(3);
       updateHotspotPositions(currentExplode);
     }
 
-    function animateExplodeTo(target, ms = 850) {
+    function animateExplodeTo(target, ms = 800) {
       targetExplode = Math.max(0, Math.min(1, target));
       if (animRaf) cancelAnimationFrame(animRaf);
       const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (prefersReduced || Math.abs(targetExplode - currentExplode) < 0.005) {
         setExplodeFactor(targetExplode);
-        explodeSlider.value = String(targetExplode);
         return;
       }
       const start = currentExplode;
@@ -1308,9 +1541,7 @@
       const step = (now) => {
         const u = Math.min(1, (now - t0) / ms);
         const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-        const val = start + (targetExplode - start) * ease;
-        setExplodeFactor(val);
-        explodeSlider.value = val.toFixed(3);
+        setExplodeFactor(start + (targetExplode - start) * ease);
         if (u < 1) {
           animRaf = requestAnimationFrame(step);
         } else {
@@ -1339,7 +1570,6 @@
     }
 
     function smartOrbitForPoint(p) {
-      // glTF Y-up: +Z = front, -Z = rear, +X = right, -X = left, +Y = up
       if (p[2] > 0.028)  return "14deg 74deg 0.28m";
       if (p[2] < -0.028) return "160deg 66deg 0.30m";
       if (p[0] < -0.014) return "-62deg 56deg 0.28m";
@@ -1349,6 +1579,7 @@
     }
 
     function resetCameraForMode() {
+      snapTurntableZero();
       if (state.mode === "build") {
         const step = BUILD_STEPS[state.stepIndex];
         viewer.cameraTarget = step.target;
@@ -1363,7 +1594,6 @@
     }
 
     function selectPart(num, focusCamera = false) {
-      // Clicking the already-selected part ALWAYS unselects it and restores view framing!
       const wasSelected = num !== null && state.selectedPart === num;
       state.selectedPart = wasSelected ? null : num;
       const part = calloutData.find((p) => p.num === state.selectedPart);
@@ -1372,14 +1602,18 @@
       partsList.querySelectorAll(".part-row").forEach((el) => {
         el.classList.toggle("selected", Number(el.dataset.num) === state.selectedPart);
       });
-      buildBody.querySelectorAll(".part-chip").forEach((el) => {
-        el.classList.toggle("selected", Number(el.dataset.num) === state.selectedPart);
-      });
 
       if (part) {
         if (focusCamera) {
           pauseAutoRotate();
-          if (state.mode === "shell") setMode("xray");
+          snapTurntableZero();
+          if (state.mode === "shell") {
+            setMode("xray");
+          } else if (state.mode === "build" && state.shellLayer === "opaque" && ![1, 2, 3, 4, 6, 12].includes(part.num)) {
+            // Auto-ghost shell if user inspects an internal part while shell is opaque (e.g. Step 07)
+            state.shellLayer = "ghost";
+            applyLayers();
+          }
           const p = lerpPos(part.closed, part.exploded, targetExplode);
           viewer.cameraTarget = `${p[0].toFixed(4)}m ${p[1].toFixed(4)}m ${p[2].toFixed(4)}m`;
           viewer.cameraOrbit = scaledOrbit(smartOrbitForPoint(p));
@@ -1391,25 +1625,25 @@
         calloutNote.textContent = part.note;
         calloutWire.textContent = part.wiring || "";
         calloutWire.style.display = part.wiring ? "block" : "none";
-        if (state.mode !== "build") {
-          calloutCard.classList.add("open");
-        } else {
+        if (state.mode === "build") {
           calloutCard.classList.remove("open");
-          renderBuildRail();
+          renderBuildSheet();
+        } else {
+          calloutCard.classList.add("open");
         }
       } else {
         calloutCard.classList.remove("open");
         if (wasSelected && focusCamera) resetCameraForMode();
-        if (state.mode === "build") renderBuildRail();
+        if (state.mode === "build") renderBuildSheet();
       }
     }
 
-    // ===================== 6. MODES & 7-STEP BUILD RENDERER =====================
+    // ===================== 7. MODES & ARCHITECTURAL BUILD SHEET =====================
     function setMode(mode) {
       const prevMode = state.mode;
       state.mode = mode;
       modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
-      buildRail.classList.toggle("open", mode === "build");
+      buildSheet.classList.toggle("open", mode === "build");
 
       if (mode === "shell") {
         state.shellLayer = "opaque";
@@ -1422,9 +1656,10 @@
         explodeRail.setAttribute("aria-hidden", "true");
         viewer.cameraTarget = "auto auto auto";
         if (prevMode === "exploded" || prevMode === "build") {
+          snapTurntableZero();
           viewer.cameraOrbit = scaledOrbit(lastCameraPreset);
         }
-        hintText.textContent = "Drag to orbit · Scroll to zoom · Switch to Build Steps for guided assembly";
+        hintText.textContent = "Drag to orbit · Scroll to zoom · Open Build Steps for pin-to-pin manual";
       } else if (mode === "xray") {
         state.shellLayer = "ghost";
         state.pinMode = "on";
@@ -1433,27 +1668,32 @@
         explodeRail.setAttribute("aria-hidden", "true");
         viewer.cameraTarget = "auto auto auto";
         if (prevMode === "exploded" || prevMode === "build") {
+          snapTurntableZero();
           viewer.cameraOrbit = scaledOrbit(lastCameraPreset);
         }
-        hintText.textContent = "X-Ray · Toggle Shell / Wires / Pins below · Click any # pin to inspect";
+        hintText.textContent = "X-Ray · Toggle Shell / Wires / Pins · Click any # pin to inspect";
       } else if (mode === "exploded") {
         state.shellLayer = "opaque";
         state.pinMode = "on";
-        animateExplodeTo(1, 950);
+        pauseAutoRotate();
+        snapTurntableZero();
+        animateExplodeTo(1, 900);
         explodeRail.classList.add("visible");
         explodeRail.setAttribute("aria-hidden", "false");
         viewer.cameraTarget = "0m 0.130m 0m";
         viewer.cameraOrbit = scaledOrbit("38deg 66deg 0.96m");
-        viewButtons.forEach((b) => b.classList.remove("active"));
-        hintText.textContent = "Exploded teardown · Zero-collision strata · Drag slider to scrub";
+        viewButtons.forEach((b) => b.classList.toggle("active", b.textContent === "Hero"));
+        hintText.textContent = "Exploded teardown · 57 zero-collision wires · Drag slider to scrub";
       } else if (mode === "build") {
         pauseAutoRotate();
+        snapTurntableZero();
         calloutCard.classList.remove("open");
         state.pinMode = "step";
-        explodeRail.classList.add("visible");
-        explodeRail.setAttribute("aria-hidden", "false");
+        // Hide floating explode rail in Build mode — inline scrubber lives in Build Sheet footer!
+        explodeRail.classList.remove("visible");
+        explodeRail.setAttribute("aria-hidden", "true");
         applyBuildStep(state.stepIndex, true);
-        hintText.textContent = "Build Steps · Use ← / → keys to step · Progress saved automatically";
+        hintText.textContent = "Build Steps · ← / → keys to step · Click any pinout row to focus 3D";
       }
       applyLayers();
       syncPins();
@@ -1465,79 +1705,120 @@
       persist();
       const step = BUILD_STEPS[state.stepIndex];
       state.shellLayer = step.shell;
-      animateExplodeTo(step.explode, 800);
+      animateExplodeTo(step.explode, 750);
       if (moveCamera) {
+        snapTurntableZero();
         viewer.cameraTarget = step.target;
         viewer.cameraOrbit = scaledOrbit(step.orbit);
         viewButtons.forEach((b) => b.classList.remove("active"));
       }
       applyLayers();
-      renderBuildRail();
+      renderBuildSheet();
       syncPins();
     }
 
-    function renderBuildRail() {
+    function renderBuildSheet() {
       const step = BUILD_STEPS[state.stepIndex];
-      stepIdx.textContent = `${String(state.stepIndex + 1).padStart(2, "0")}/${String(BUILD_STEPS.length).padStart(2, "0")}`;
-      stepHeading.textContent = step.title;
+      bsTitle.textContent = step.title;
+      bsMeta.textContent = `Step ${String(state.stepIndex + 1).padStart(2, "0")} of 07 · ${step.parts.length} parts · ${step.wires.length} leads`;
 
-      stepPills.innerHTML = "";
+      keycapStrip.innerHTML = "";
       BUILD_STEPS.forEach((s, i) => {
-        const seg = document.createElement("button");
-        seg.type = "button";
-        seg.className = "step-seg" + (i === state.stepIndex ? " active" : i < state.stepIndex ? " past" : "");
-        seg.title = `Step ${i + 1}: ${s.title}`;
-        seg.addEventListener("click", () => applyBuildStep(i, true));
-        stepPills.appendChild(seg);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "keycap" + (i === state.stepIndex ? " active" : i < state.stepIndex ? " past" : "");
+        btn.textContent = String(i + 1).padStart(2, "0");
+        btn.title = `Step ${i + 1}: ${s.title}`;
+        btn.addEventListener("click", () => applyBuildStep(i, true));
+        keycapStrip.appendChild(btn);
       });
       prevStepBtn.disabled = state.stepIndex === 0;
       nextStepBtn.disabled = state.stepIndex === BUILD_STEPS.length - 1;
 
-      const partChipsHtml = step.parts.map((num) => {
-        const p = calloutData.find((x) => x.num === num);
-        const shortName = p ? p.title.split(" (")[0].replace(/^(\d+×\s*)/, "") : `Part ${num}`;
+      const chipsHtml = step.parts.map((num) => {
+        const label = PART_SHORT[num] || `Part ${num}`;
         const sel = state.selectedPart === num ? " selected" : "";
-        return `<button class="part-chip${sel}" type="button" data-num="${num}" title="${shortName}">#${num}</button>`;
+        return `<button class="part-chip${sel}" type="button" data-num="${num}"><span class="p-num">#${num}</span><span>${label}</span></button>`;
       }).join("");
 
-      const linesHtml = step.lines.map((txt, i) =>
-        `<li><span class="ln-n">${i + 1}.</span><span>${txt}</span></li>`
+      const selPart = state.selectedPart ? calloutData.find((p) => p.num === state.selectedPart) : null;
+      const inspectorHtml = selPart ? `
+        <div class="inline-inspector">
+          <div class="ii-head">
+            <div><span class="ii-title">#${selPart.num} ${selPart.title}</span><span class="ii-sku">${selPart.sku}</span></div>
+            <button id="iiClose" class="close-x" type="button" aria-label="Unselect part">&times;</button>
+          </div>
+          <div class="ii-note">${selPart.note}</div>
+        </div>
+      ` : "";
+
+      const mountHtml = step.mount.map((txt, i) =>
+        `<li><span class="mn">${i + 1}.</span><span>${txt}</span></li>`
       ).join("");
 
-      buildBody.innerHTML = `
-        <ol class="step-lines">${linesHtml}</ol>
-        ${step.caution ? `<div class="step-caution">${step.caution}</div>` : ""}
-        <div class="chip-wrap">${partChipsHtml}</div>
-        <div class="build-foot">
-          <button id="resetStepViewBtn" class="foot-link" type="button">${state.selectedPart ? "Unselect #" + state.selectedPart : "Reset view"}</button>
-          <button id="openStepWireBtn" class="foot-link" type="button">Wiring &rarr;</button>
+      const wiresHtml = step.wires.map((w) => `
+        <button class="pm-row" type="button" data-wpart="${w.part}" title="Focus #${w.part} in 3D">
+          <span class="w-dot" style="background:${WIRE_HEX[w.c] || "#14161a"};"></span>
+          <span class="pm-from">${w.from}</span>
+          <span class="pm-arr">&rarr;</span>
+          <span class="pm-to">${w.to}</span>
+          <span class="pm-tag">${w.tag}</span>
+        </button>
+      `).join("");
+
+      const wireSecTitle = state.stepIndex === 6 ? "2. Pre-power verification" : "2. Pin-to-pin wiring";
+
+      bsScroll.innerHTML = `
+        <div class="bs-sec">
+          <div class="bs-label-row">
+            <span class="bs-label">Parts in this step</span>
+            <span class="bs-label-hint">Click to focus / unselect</span>
+          </div>
+          <div class="chip-wrap">${chipsHtml}</div>
+          ${inspectorHtml}
         </div>
+        <div class="bs-sec">
+          <div class="bs-label-row"><span class="bs-label">1. Mechanical mount</span></div>
+          <ol class="mount-list">${mountHtml}</ol>
+        </div>
+        <div class="bs-sec">
+          <div class="bs-label-row">
+            <span class="bs-label">${wireSecTitle}</span>
+            <span class="bs-label-hint">Click row to focus</span>
+          </div>
+          <div class="pin-matrix">${wiresHtml}</div>
+        </div>
+        ${step.caution ? `<div class="bs-sec"><div class="caution-strip">${step.caution}</div></div>` : ""}
       `;
 
-      buildBody.querySelectorAll(".part-chip").forEach((btn) => {
-        btn.addEventListener("click", () => selectPart(Number(btn.dataset.num), true));
+      bsScroll.querySelectorAll(".part-chip").forEach((b) => {
+        b.addEventListener("click", () => selectPart(Number(b.dataset.num), true));
       });
-      const resetBtn = document.getElementById("resetStepViewBtn");
-      if (resetBtn) {
-        resetBtn.addEventListener("click", () => {
-          state.selectedPart = null;
-          syncPins();
-          resetCameraForMode();
-          renderBuildRail();
-        });
-      }
-      const openWireBtn = document.getElementById("openStepWireBtn");
-      if (openWireBtn) {
-        openWireBtn.addEventListener("click", () => {
-          state.wTab = "gpio";
-          state.wFilter = step.wireFilter;
-          openDrawer("wiring");
-          renderWiringDrawer();
-        });
+      bsScroll.querySelectorAll(".pm-row").forEach((b) => {
+        b.addEventListener("click", () => selectPart(Number(b.dataset.wpart), true));
+      });
+      const iiClose = document.getElementById("iiClose");
+      if (iiClose) {
+        iiClose.addEventListener("click", () => selectPart(state.selectedPart, true));
       }
     }
 
-    // ===================== 7. WIRING & MULTIMETER DRAWER =====================
+    // ===================== 8. WIRING & PARTS DRAWERS =====================
+    function renderPartsList(filterText = "") {
+      const q = filterText.trim().toLowerCase();
+      partsList.innerHTML = "";
+      for (const part of calloutData) {
+        if (q && !`${part.num} ${part.title} ${part.sku} ${part.note}`.toLowerCase().includes(q)) continue;
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "part-row" + (state.selectedPart === part.num ? " selected" : "");
+        row.dataset.num = String(part.num);
+        row.innerHTML = `<span class="part-row-n">${part.num}</span><span class="part-row-t">${part.title}</span><span class="part-row-s">${part.sku}</span>`;
+        row.addEventListener("click", () => selectPart(part.num, true));
+        partsList.appendChild(row);
+      }
+    }
+
     function renderWiringDrawer() {
       wiringPanel.querySelectorAll(".tab-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.wtab === state.wTab);
@@ -1552,13 +1833,14 @@
           return `${r.gpio} ${r.bus} ${r.dest} ${r.note}`.toLowerCase().includes(q);
         });
         wiringBody.innerHTML = `
-          <input id="wireSearch" class="search-input" type="search" placeholder="Search GPIO, sensor, bus (e.g. G20, I2S, MPU6050)..." value="${state.wSearch.replace(/"/g, "&quot;")}" />
+          <input id="wireSearch" class="search-input" type="search" placeholder="Search GPIO, bus, or module (e.g. G20, I2S, MPU6050)..." value="${state.wSearch.replace(/"/g, "&quot;")}" />
           <div class="filter-chips">
             ${cats.map((c) => `<button class="f-chip${state.wFilter === c ? " active" : ""}" type="button" data-wf="${c}">${c}</button>`).join("")}
           </div>
           <div>
             ${rows.map((r) => `
               <button class="wire-row" type="button" data-wpart="${r.part}">
+                <span class="w-dot" style="background:${WIRE_HEX[r.c] || "#14161a"};margin-top:3px;"></span>
                 <span class="wire-gpio">${r.gpio}</span>
                 <span>
                   <div class="wire-dest">${r.dest}</div>
@@ -1567,9 +1849,9 @@
               </button>
             `).join("") || `<div class="drawer-sub" style="padding:12px 4px;">No matching GPIO pins.</div>`}
           </div>
-          <div class="ref-card" style="margin-top:10px;">
+          <div class="ref-card" style="margin-top:8px;">
             <h4><span>Forbidden GPIOs (DO NOT USE)</span></h4>
-            <div><code>4–13, 15–18</code> OV2640 Camera · <code>26–37</code> Octal PSRAM/Flash · <code>43–44</code> UART0 Console</div>
+            <div><code>4–13, 15–18</code> OV2640 Camera · <code>22–25</code> N/A on S3 · <code>26–37</code> Octal PSRAM/Flash · <code>43–44</code> UART0</div>
           </div>
         `;
         const searchEl = document.getElementById("wireSearch");
@@ -1595,7 +1877,7 @@
           </div>
           <div class="ref-card">
             <h4><span>5.00 V Buck Rail</span><code>MP1584EN</code></h4>
-            <div>Trim to <code>5.00 V ± 0.05 V</code> first! Feeds <code>1000µF</code> buffer cap → ESP32 <code>5V</code>, MAX98357A <code>VIN</code>, MPU6050 <code>VCC</code>, 2× WS2812B <code>5V</code>.</div>
+            <div>Trim to <code>5.00 V ± 0.05 V</code> first. Feeds <code>1000µF</code> cap → ESP32 <code>5V</code>, MAX98357A <code>VIN</code>, MPU6050 <code>VCC</code>, 2× WS2812B <code>5V</code>.</div>
           </div>
           <div class="ref-card">
             <h4><span>3.3 V LDO Rail</span><code>ESP32 3V3</code></h4>
@@ -1606,9 +1888,9 @@
             <div><code>VBAT+ —[15k]—[15k]—•—[15k]— GND</code> (tap to <code>GPIO 1</code>). Scales 8.40 V → 2.80 V safely inside ESP32 ADC.</div>
           </div>
           <div class="ref-card">
-            <h4><span>Network 2: Cliff IR Ladder</span><code>15k / 30k → G2</code></h4>
-            <div>Left DOUT via <code>15kΩ</code> + Right DOUT via <code>30kΩ</code> → <code>GPIO 2</code> + <code>15kΩ</code> pull-down to GND:<br/>
-            <code>0.10V</code> Safe · <code>0.97V</code> Right cliff · <code>1.85V</code> Left cliff · <code>3.30V</code> Both cliffs.</div>
+            <h4><span>Network 2: Cliff IR Ladder</span><code>3× 15 kΩ → G2</code></h4>
+            <div>Left DOUT via <code>15 kΩ</code> + Right DOUT via <code>30 kΩ</code> (2× 15kΩ series) → <code>GPIO 2</code> (NO pull-down to GND):<br/>
+            <code>0.10V</code> Safe · <code>0.97V</code> Right · <code>1.85V</code> Left · <code>3.30V</code> Both / Picked up.</div>
           </div>
           <div class="ref-card">
             <h4><span>Network 3: LED Data Guard</span><code>1× 220 Ω → G48</code></h4>
@@ -1617,7 +1899,7 @@
         `;
       } else {
         wiringBody.innerHTML = `
-          <div class="drawer-sub" style="margin-bottom:8px;">Complete all 7 checks with a multimeter before flipping SPDT ON.</div>
+          <div class="drawer-sub" style="margin-bottom:8px;">Complete all 7 multimeter checks before flipping SPDT ON.</div>
           <div class="check-list">
             ${PREPOWER_CHECKS.map((txt, i) => {
               const key = `pp_${i}`;
@@ -1655,8 +1937,8 @@
       specsBtn.setAttribute("aria-expanded", String(openSpecs));
     }
 
-    // ===================== 8. LOAD CALLOUTS & WIRE EVENTS =====================
-    fetch("cad/part_callouts.json?v=66")
+    // ===================== 9. LOAD CALLOUTS & EVENTS =====================
+    fetch("cad/part_callouts.json?v=67")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !Array.isArray(data.parts)) return;
@@ -1676,24 +1958,31 @@
             selectPart(part.num, false);
           });
           viewer.appendChild(pin);
-
-          const row = document.createElement("button");
-          row.type = "button";
-          row.className = "part-row";
-          row.dataset.num = String(part.num);
-          row.innerHTML = `<span class="part-row-n">${part.num}</span><span class="part-row-t">${part.title}</span><span class="part-row-s">${part.sku}</span>`;
-          row.addEventListener("click", () => selectPart(part.num, true));
-          partsList.appendChild(row);
         }
+        renderPartsList();
         updateHotspotPositions(currentExplode);
-        renderBuildRail();
+        renderBuildSheet();
         syncPins();
       })
       .catch(() => {});
 
+    partsSearch.addEventListener("input", (e) => renderPartsList(e.target.value));
     modeButtons.forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.mode)));
     prevStepBtn.addEventListener("click", () => applyBuildStep(state.stepIndex - 1, true));
     nextStepBtn.addEventListener("click", () => applyBuildStep(state.stepIndex + 1, true));
+
+    bsResetBtn.addEventListener("click", () => {
+      state.selectedPart = null;
+      syncPins();
+      resetCameraForMode();
+      renderBuildSheet();
+    });
+    bsWiringBtn.addEventListener("click", () => {
+      state.wTab = state.stepIndex === 6 ? "checks" : "gpio";
+      state.wFilter = BUILD_STEPS[state.stepIndex].wireFilter;
+      openDrawer("wiring");
+      renderWiringDrawer();
+    });
 
     shellLayerBtn.addEventListener("click", () => {
       const order = ["opaque", "ghost", "hidden"];
@@ -1715,16 +2004,18 @@
       syncPins();
     });
 
-    explodeSlider.addEventListener("input", () => {
+    function onScrub(val) {
       if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
-      const val = parseFloat(explodeSlider.value);
       targetExplode = val;
       setExplodeFactor(val);
-    });
+    }
+    explodeSlider.addEventListener("input", () => onScrub(parseFloat(explodeSlider.value)));
+    inlineExplodeSlider.addEventListener("input", () => onScrub(parseFloat(inlineExplodeSlider.value)));
 
     viewButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         pauseAutoRotate();
+        snapTurntableZero();
         viewButtons.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         const base = btn.dataset.orbit;
@@ -1733,6 +2024,7 @@
           viewer.cameraTarget = "0m 0.130m 0m";
           viewer.cameraOrbit = scaledOrbit(base.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 2.65).toFixed(2)}m`));
         } else {
+          viewer.cameraTarget = "auto auto auto";
           viewer.cameraOrbit = scaledOrbit(base);
         }
       });
@@ -1763,7 +2055,7 @@
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") {
         if (specPanel.classList.contains("open")) openDrawer("specs");
-        if (calloutCard.classList.contains("open")) selectPart(null, false);
+        if (state.selectedPart !== null) selectPart(state.selectedPart, true);
       } else if (state.mode === "build" && e.key === "ArrowRight") {
         applyBuildStep(state.stepIndex + 1, true);
       } else if (state.mode === "build" && e.key === "ArrowLeft") {
@@ -1771,14 +2063,13 @@
       }
     });
 
-    // Only close the lightweight Specs popover on outside click — keep Parts & Wiring drawers open while orbiting!
     document.addEventListener("click", (e) => {
       if (specPanel.classList.contains("open") && !specPanel.contains(e.target) && !specsBtn.contains(e.target)) {
         openDrawer("specs");
       }
     });
 
-    if (isPortraitMobile()) {
+    if (isNarrow()) {
       viewer.cameraOrbit = scaledOrbit("34deg 70deg 0.36m");
     }
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

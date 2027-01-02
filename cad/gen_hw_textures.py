@@ -73,7 +73,7 @@ def make_cap_sleeve_tex():
     img.save(os.path.join(OUT_DIR, "cap_sleeve.png"))
 
 
-def make_pcb_silk_tex(filename, bg_rgb, title, subtitle, pins_top=None, pins_bot=None, traces=True):
+def make_pcb_silk_tex(filename, bg_rgb, title, subtitle, pins_top=None, pins_bot=None, pins_left=None, pins_right=None, traces=True):
     img = Image.new("RGB", (512, 512), bg_rgb)
     d = ImageDraw.Draw(img)
     # Subtle lighter copper traces under solder mask
@@ -87,8 +87,9 @@ def make_pcb_silk_tex(filename, bg_rgb, title, subtitle, pins_top=None, pins_bot
             d.line([(x, 30), (x, 220), (x + 28, 250), (x + 28, 482)], fill=tc, width=4)
     # White silkscreen border
     d.rectangle([14, 14, 498, 498], outline=(235, 240, 244), width=4)
-    d.text((32, 195), title, fill=(242, 246, 250), font=get_font(44, True))
-    d.text((32, 254), subtitle, fill=(212, 220, 228), font=get_font(28, False))
+    tx = 128 if pins_left else 32
+    d.text((tx, 195), title, fill=(242, 246, 250), font=get_font(42 if pins_left else 44, True))
+    d.text((tx, 254), subtitle, fill=(212, 220, 228), font=get_font(24 if pins_left else 28, False))
     if pins_top:
         step = 440 // max(1, len(pins_top))
         for i, lbl in enumerate(pins_top):
@@ -101,6 +102,19 @@ def make_pcb_silk_tex(filename, bg_rgb, title, subtitle, pins_top=None, pins_bot
             x = 36 + i * step
             d.ellipse([x + 6, 464, x + 28, 486], fill=(212, 172, 62), outline=(240, 210, 110), width=2)
             d.text((x, 434), lbl, fill=(235, 240, 245), font=get_font(18, True))
+    if pins_left:
+        # Ordered from Front (-Y -> PIL bottom) to Rear (+Y -> PIL top)
+        n = len(pins_left)
+        for i, lbl in enumerate(pins_left):
+            y = 436 - int(i * (380 / max(1, n - 1)))
+            d.ellipse([24, y, 44, y + 20], fill=(212, 172, 62), outline=(240, 210, 110), width=2)
+            d.text((52, y), lbl, fill=(235, 240, 245), font=get_font(17, True))
+    if pins_right:
+        n = len(pins_right)
+        for i, lbl in enumerate(pins_right):
+            y = 436 - int(i * (380 / max(1, n - 1)))
+            d.ellipse([468, y, 488, y + 20], fill=(212, 172, 62), outline=(240, 210, 110), width=2)
+            d.text((406, y), lbl, fill=(235, 240, 245), font=get_font(17, True))
     img.save(os.path.join(OUT_DIR, filename))
 
 
@@ -108,33 +122,35 @@ def main():
     make_esp32_rf_tex()
     make_lipo_label_tex()
     make_cap_sleeve_tex()
+    # UV axis='Z': PIL top = +Y (rear), PIL bottom = -Y (front), PIL left = -X, PIL right = +X
     make_pcb_silk_tex("pcb_mpu6050.png", (18, 56, 134), "GY-521", "MPU-6050  6DOF",
-                      pins_bot=["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"])
-    make_pcb_silk_tex("pcb_drv8833.png", (134, 22, 28), "DRV8833", "2CH MOTOR  1.5A",
-                      pins_top=["AIN1", "AIN2", "EEP", "VM", "GND", "VCC"],
-                      pins_bot=["AOT1", "AOT2", "BOT2", "BOT1", "BIN2", "BIN1"])
+                      pins_top=["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"])
+    make_pcb_silk_tex("pcb_drv8833.png", (134, 22, 28), "DRV8833", "2CH MOTOR",
+                      pins_left=["AOT1", "AOT2", "BOT2", "BOT1", "GND", "VM"],
+                      pins_right=["AIN1", "AIN2", "BIN1", "BIN2", "EEP", "ULT"])
     make_pcb_silk_tex("pcb_mp1584.png", (18, 92, 46), "MP1584EN", "DC-DC 5.00V BUCK",
-                      pins_top=["IN+", "IN-"], pins_bot=["OUT+", "OUT-"])
+                      pins_top=["IN-", "IN+"], pins_bot=["OUT-", "OUT+"])
     make_pcb_silk_tex("pcb_max98357.png", (62, 24, 108), "MAX98357A", "I2S 3W CLASS-D",
-                      pins_bot=["LRC", "BCLK", "DIN", "GAIN", "SD", "GND", "VIN"])
+                      pins_top=["LRC", "BCLK", "DIN", "GAIN", "SD", "GND", "VIN"])
     make_pcb_silk_tex("pcb_charger.png", (18, 96, 48), "2S 8.4V 2A", "TYPE-C CHARGER",
-                      pins_top=["B+", "BM", "B-"], pins_bot=["USB-C 5V IN"])
+                      pins_top=["USB-C 5V IN"], pins_bot=["B-", "B+"])
     make_pcb_silk_tex("pcb_bms.png", (20, 62, 142), "2S 5A BMS", "7.4V PROTECT",
-                      pins_top=["B+", "BM", "B-"], pins_bot=["P+", "P-"])
+                      pins_top=["B+", "P+"], pins_bot=["B-", "P-"])
+    # TFT uses UV axis='Y' (u = 1 - x), so reverse list to align with -X..+X 3D pins
     make_pcb_silk_tex("pcb_tft.png", (20, 56, 128), "1.69\" IPS", "ST7789V 240x280",
-                      pins_bot=["GND", "VCC", "SCL", "SDA", "RES", "DC", "CS", "BLK"])
-    # Exact 44-pin (2x22) ESP32-S3-CAM N16R8 top silkscreen
-    # Note: In Blender top-view UV (u=X_left->right, v=Y_front->rear, PIL y=0 is top of image = v=1 = rear +Y!)
-    # So draw USB-C UART/OTG at TOP (small PIL y) and 3V3/ANTENNA at BOTTOM (large PIL y) so text reads upright from front!
+                      pins_bot=["BLK", "CS", "DC", "RES", "SDA", "SCL", "VCC", "GND"])
+    # Exact 44-pin (2x22) REAL physical ESP32-S3-CAM N16R8 / DevKitC-1 top silkscreen
+    # Looking down (-Z) with antenna at Front (-Y -> PIL bottom) and USB-C at Rear (+Y -> PIL top):
+    #   -X (PIL left)  = J3: GND, 43, 44, 1, 2, 42..19, GND, GND
+    #   +X (PIL right) = J1: 3V3, 3V3, RST, 4..14, 5V, GND
     img = Image.new("RGB", (512, 1024), (16, 18, 22))
     d = ImageDraw.Draw(img)
     d.rectangle([8, 8, 504, 1016], outline=(210, 216, 224), width=3)
-    left_pins = ["3V3","3V3","RST","4","5","6","7","15","16","17","18","8","3","46","9","10","11","12","13","14","5V","GND"]
-    right_pins = ["GND","43","44","1","2","42","41","40","39","38","37","36","35","0","45","48","47","21","20","19","GND","GND"]
+    left_pins  = ["GND","43","44","1","2","42","41","40","39","38","37","36","35","0","45","48","47","21","20","19","GND","GND"]
+    right_pins = ["3V3","3V3","RST","4","5","6","7","15","16","17","18","8","3","46","9","10","11","12","13","14","5V","GND"]
     used = {"3V3","RST","3","46","14","5V","GND","1","2","42","41","40","39","38","0","45","48","47","21","20","19"}
     fnt = get_font(20, True)
     for i in range(22):
-        # i=0 is Front (-Y -> PIL bottom y=968), i=21 is Rear (+Y -> PIL top y=44)
         y = 968 - i * 44
         d.ellipse([16, y, 36, y + 20], fill=(215, 175, 62))
         col_l = (0, 220, 245) if left_pins[i] in used else (165, 172, 182)

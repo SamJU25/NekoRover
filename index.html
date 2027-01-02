@@ -383,14 +383,14 @@
     <div class="spec-row"><span class="spec-k">Sensors</span><span class="spec-v">VL53L0X · 2× IR · MPU6050</span></div>
     <div class="spec-row"><span class="spec-k">Audio / AI</span><span class="spec-v">ESP-SR · TFLite · 3W Spk</span></div>
     <div class="spec-row"><span class="spec-k">Power</span><span class="spec-v">2× 600mAh 25C · 5A BMS</span></div>
-    <div class="spec-row"><span class="spec-k">Assembly</span><span class="spec-v">23 parts · 6 PLA+ STLs</span></div>
+    <div class="spec-row"><span class="spec-k">Assembly</span><span class="spec-v">23 parts · 13 screws · wired</span></div>
   </aside>
 
   <model-viewer
     id="rover"
-    src="cad/neko_rover_web.glb?v=60"
+    src="cad/neko_rover_web.glb?v=61"
     poster="renders/hero.png"
-    alt="NekoRover 4WD v6.0 3D Model with internal components"
+    alt="NekoRover 4WD v6.1 3D Model with all 23 internal components, screws, and routed wiring"
     camera-controls
     auto-rotate
     auto-rotate-delay="1400"
@@ -463,17 +463,21 @@
       viewer.removeAttribute("auto-rotate");
     }
 
-    // Track original shell material states for lossless Shell <-> X-Ray switching
+    // Track original exterior shell materials for clean frosted-glass X-Ray mode
+    // (Front-face culling prevents muddy back-wall sorting artifacts over the 23 opaque internals)
     const xrayTargets = {
-      Matte_Pure_White: 0.14,
-      Matte_Black_PLA: 0.30,
-      Obsidian_Visor: 0.22,
+      Matte_Pure_White:  { rgba: [0.76, 0.86, 0.96, 0.11], rough: 0.16 },
+      Door_Charcoal_PLA: { rgba: [0.22, 0.27, 0.34, 0.15], rough: 0.24 },
+      Matte_Black_PLA:   { rgba: [0.18, 0.22, 0.28, 0.18], rough: 0.24 },
+      Obsidian_Visor:    { rgba: [0.10, 0.14, 0.20, 0.12], rough: 0.12 },
+      Matte_Charcoal:    { rgba: [0.22, 0.26, 0.32, 0.26], rough: 0.28 },
     };
     const savedMats = new Map();
     let animDuration = 2.4;
     let animRaf = 0;
     let currentExplode = 0;
     let activeMode = "shell";
+    let lastCameraPreset = "34deg 70deg 0.36m";
 
     viewer.addEventListener("load", () => {
       if (viewer.model && viewer.model.materials) {
@@ -482,7 +486,9 @@
             savedMats.set(mat.name, {
               mat,
               color: mat.pbrMetallicRoughness.baseColorFactor.slice(),
+              rough: mat.pbrMetallicRoughness.roughnessFactor,
               alphaMode: mat.getAlphaMode(),
+              doubleSided: typeof mat.getDoubleSided === "function" ? mat.getDoubleSided() : false,
             });
           }
         }
@@ -501,13 +507,18 @@
 
     function applyXray(enabled) {
       for (const [name, rec] of savedMats.entries()) {
-        const [r, g, b, a] = rec.color;
+        const pbr = rec.mat.pbrMetallicRoughness;
         if (enabled) {
+          const cfg = xrayTargets[name];
           rec.mat.setAlphaMode("BLEND");
-          rec.mat.pbrMetallicRoughness.setBaseColorFactor([r, g, b, xrayTargets[name]]);
+          if (typeof rec.mat.setDoubleSided === "function") rec.mat.setDoubleSided(false);
+          pbr.setBaseColorFactor(cfg.rgba);
+          pbr.setRoughnessFactor(cfg.rough);
         } else {
-          rec.mat.pbrMetallicRoughness.setBaseColorFactor([r, g, b, a]);
+          pbr.setBaseColorFactor(rec.color);
+          pbr.setRoughnessFactor(rec.rough);
           rec.mat.setAlphaMode(rec.alphaMode || "OPAQUE");
+          if (typeof rec.mat.setDoubleSided === "function") rec.mat.setDoubleSided(rec.doubleSided);
         }
       }
     }
@@ -545,6 +556,7 @@
     }
 
     function setMode(mode) {
+      const prevMode = activeMode;
       activeMode = mode;
       modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
       if (mode === "shell") {
@@ -553,6 +565,9 @@
         explodeRail.classList.remove("visible");
         explodeRail.setAttribute("aria-hidden", "true");
         viewer.cameraTarget = "auto auto auto";
+        if (prevMode === "exploded") {
+          viewer.cameraOrbit = scaledOrbit(lastCameraPreset);
+        }
         hintText.textContent = "Drag to orbit · Scroll to zoom";
       } else if (mode === "xray") {
         applyXray(true);
@@ -560,14 +575,17 @@
         explodeRail.classList.remove("visible");
         explodeRail.setAttribute("aria-hidden", "true");
         viewer.cameraTarget = "auto auto auto";
-        hintText.textContent = "23 internal parts · ESP32-S3-CAM · 2S LiPo + BMS · MPU6050 · 3W Speaker";
+        if (prevMode === "exploded") {
+          viewer.cameraOrbit = scaledOrbit(lastCameraPreset);
+        }
+        hintText.textContent = "X-Ray · 23 parts · 13 screws · FPC ribbon & routed wiring";
       } else {
         applyXray(false);
         animateExplodeTo(1, 950);
         explodeRail.classList.add("visible");
         explodeRail.setAttribute("aria-hidden", "false");
-        viewer.cameraTarget = "0m 0.072m 0m";
-        viewer.cameraOrbit = scaledOrbit("38deg 66deg 0.72m");
+        viewer.cameraTarget = "0m 0.082m 0m";
+        viewer.cameraOrbit = scaledOrbit("38deg 66deg 0.76m");
         viewButtons.forEach((b) => b.classList.remove("active"));
         hintText.textContent = "Exploded teardown · Drag slider to scrub assembly";
       }
@@ -593,8 +611,9 @@
         viewButtons.forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         const base = btn.dataset.orbit;
+        lastCameraPreset = base;
         if (activeMode === "exploded") {
-          viewer.cameraOrbit = scaledOrbit(base.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 1.90).toFixed(2)}m`));
+          viewer.cameraOrbit = scaledOrbit(base.replace(/([\d.]+)m$/, (_, d) => `${(parseFloat(d) * 2.02).toFixed(2)}m`));
         } else {
           viewer.cameraOrbit = scaledOrbit(base);
         }

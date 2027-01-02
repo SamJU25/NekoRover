@@ -1364,7 +1364,7 @@ rover.add(screenMesh);
 
 const wheelsL = [], wheelsR = [];
 const gltfLoader = new GLTFLoader();
-gltfLoader.load('cad/neko_rover_web.glb?v=60', (gltf) => {
+gltfLoader.load('cad/neko_rover_web.glb?v=61', (gltf) => {
   const model = gltf.scene;
   const wheelBuckets = {
     'F_1':  { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsL, parts: [] },
@@ -1372,9 +1372,11 @@ gltfLoader.load('cad/neko_rover_web.glb?v=60', (gltf) => {
     'F_-1': { piv: new THREE.Group(), cy: 0.022, cz:  0.025, arr: wheelsR, parts: [] },
     'R_-1': { piv: new THREE.Group(), cy: 0.022, cz: -0.029, arr: wheelsR, parts: [] },
   };
+  // Keep exterior-visible modules (OV2640, VL53L0X, USB-C charger, SPDT switch) visible in simulator!
+  const keepVisibleInt = new Set(['INT_OV2640_Camera', 'INT_RBD3099_VL53L0X', 'INT_RBD3162_Charger', 'INT_RBD4501_Switch']);
   model.traverse((obj) => {
     if (!obj.isMesh) return;
-    if (obj.name.startsWith('INT_')) {
+    if (obj.name.startsWith('INT_') && !keepVisibleInt.has(obj.name)) {
       obj.visible = false;
       return;
     }
